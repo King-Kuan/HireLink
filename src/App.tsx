@@ -1,8 +1,522 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
+import React, { useState, useEffect } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { auth, db, seedDatabaseIfEmpty } from './firebase';
+import { UserRole } from './types';
+import CandidatePanel from './components/CandidatePanel';
+import RecruiterPanel from './components/RecruiterPanel';
+import DirectorPanel from './components/DirectorPanel';
+import AdminPanel from './components/AdminPanel';
+import AuthPanel from './components/AuthPanel';
+import HomePanel from './components/HomePanel';
+import { 
+  Briefcase, 
+  Users, 
+  Award, 
+  ShieldCheck, 
+  Sparkles, 
+  Fingerprint, 
+  Heart,
+  Globe,
+  Radio,
+  ExternalLink,
+  Info,
+  LogOut,
+  User,
+  Building2,
+  Lock,
+  Sun,
+  Moon,
+  Compass,
+  Menu,
+  X
+} from 'lucide-react';
 
 export default function App() {
-  return <div></div>;
+  const [currentUser, setCurrentUser] = useState<any | null>(null);
+  const [activeRole, setActiveRole] = useState<UserRole>('candidate');
+  const [seeding, setSeeding] = useState(true);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // Home Page View States
+  const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'auth'>('home');
+  const [authInitialIsLogin, setAuthInitialIsLogin] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Dynamic Theme State
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    return (localStorage.getItem('hirelink-theme') as 'light' | 'dark') || 'light';
+  });
+
+  // Apply and persist active theme
+  useEffect(() => {
+    localStorage.setItem('hirelink-theme', theme);
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+  };
+
+  // 1. Run automatic database seeding on boot
+  useEffect(() => {
+    const initializeDatabase = async () => {
+      try {
+        await seedDatabaseIfEmpty();
+        setSeeding(false);
+      } catch (e) {
+        console.error("Database seeding failed:", e);
+        setSeeding(false);
+      }
+    };
+    initializeDatabase();
+  }, []);
+
+  // 2. Setup Firebase Auth state listener and Firestore profile lookup
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        try {
+          const userRef = doc(db, 'users', firebaseUser.uid);
+          const userSnap = await getDoc(userRef);
+          
+          if (userSnap.exists()) {
+            const userData = userSnap.data();
+            setCurrentUser({ uid: firebaseUser.uid, ...userData });
+            setActiveRole(userData.role as UserRole);
+          } else {
+            const isSuperAdmin = firebaseUser.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
+            const fallbackProfile = {
+              uid: firebaseUser.uid,
+              name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Authenticated User',
+              email: firebaseUser.email,
+              role: isSuperAdmin ? 'admin' : 'candidate',
+              status: 'approved',
+              createdAt: new Date().toISOString()
+            };
+            setCurrentUser(fallbackProfile);
+            setActiveRole(fallbackProfile.role as UserRole);
+          }
+          
+          // Switch to dashboard view automatically when successfully authenticated
+          setCurrentView('dashboard');
+        } catch (err) {
+          console.error("Error loading user profile:", err);
+        }
+      } else {
+        setCurrentUser(null);
+      }
+      setAuthLoading(false);
+    });
+
+    return () => unsubAuth();
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      setCurrentUser(null);
+      setCurrentView('home');
+    } catch (err) {
+      console.error("Logout failed:", err);
+    }
+  };
+
+  // Determine dynamic companyId context based on the authenticated user
+  const resolveCompanyId = () => {
+    if (!currentUser) return 'comp_kigali_tech';
+    
+    if (currentUser.uid === 'director_kigali' || currentUser.email === 'director@kigalitech.rw') {
+      return 'comp_kigali_tech';
+    }
+    
+    if (currentUser.role === 'director') {
+      return `comp_${currentUser.uid}`;
+    }
+    
+    if (currentUser.role === 'recruiter') {
+      return currentUser.companyId || 'comp_kigali_tech';
+    }
+    
+    return 'comp_kigali_tech';
+  };
+
+  // Open Auth panel with specific login/register mode
+  const handleNavigateToAuth = (mode: 'login' | 'register') => {
+    setAuthInitialIsLogin(mode === 'login');
+    setCurrentView('auth');
+    setMobileMenuOpen(false);
+  };
+
+  // While checking authentication state, render a professional splash loader
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center space-y-4">
+        <div className="h-10 w-10 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
+        <p className="text-xs font-mono text-slate-500 tracking-widest uppercase">Initializing Palace Secure Channels...</p>
+      </div>
+    );
+  }
+
+  const companyIdContext = resolveCompanyId();
+
+  return (
+    <div className={`min-h-screen flex flex-col font-sans transition-colors duration-300 ${
+      theme === 'dark' ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'
+    }`} id="app_root_container">
+      
+      {/* SEEDING & SYNCHRONIZING BANNER */}
+      {seeding && (
+        <div className="bg-blue-600 text-white text-xs text-center py-2 font-mono flex items-center justify-center gap-2 z-50 shrink-0">
+          <span className="h-2 w-2 rounded-full bg-white animate-ping" />
+          <span>Synchronizing HireLink Firestore blueprints and pre-loading test pools...</span>
+        </div>
+      )}
+
+      {/* AUTHORITATIVE SECURITY CONTEXT BAR */}
+      <div className="bg-slate-950 text-slate-300 border-b border-slate-900 px-4 py-2.5 z-40 shadow-md shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px]">
+          <div className="flex items-center gap-2">
+            <span className="flex h-2 w-2 relative shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span className="font-mono font-bold text-slate-400">
+              Mother Company: <span className="text-slate-100">The Place, Inc. - The Palace Tech House</span>
+            </span>
+          </div>
+
+          {/* User profile details (if logged in) */}
+          {currentUser && (
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800">
+                <User className="h-3.5 w-3.5 text-indigo-400 font-bold" />
+                <span className="text-slate-200 font-bold truncate max-w-[150px]">{currentUser.name}</span>
+                <span className="text-[9px] bg-indigo-500/15 text-indigo-400 font-black uppercase px-1.5 py-0.5 rounded border border-indigo-500/25">
+                  {currentUser.role}
+                </span>
+              </div>
+
+              {/* Direct bypass for admins to switch profiles (Convenience Testing) */}
+              {currentUser.role === 'admin' && (
+                <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+                  {(['admin', 'director', 'recruiter', 'candidate'] as UserRole[]).map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => setActiveRole(r)}
+                      className={`px-2 py-0.5 rounded text-[9px] font-black uppercase transition-all cursor-pointer ${
+                        activeRole === r 
+                          ? 'bg-blue-600 text-white' 
+                          : 'text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* CORE APPLICATION HEADER */}
+      <header className="bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 py-3.5 px-6 shadow-sm sticky top-0 z-30 transition-all shrink-0">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          
+          {/* Logo Brand */}
+          <button 
+            onClick={() => setCurrentView('home')}
+            className="flex items-center gap-3 text-left focus:outline-none cursor-pointer"
+          >
+            <div className="h-10 w-10 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-xl flex items-center justify-center shadow-md shadow-blue-100 dark:shadow-none">
+              <Fingerprint className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1">
+                HireLink
+                <span className="text-[9px] uppercase font-bold tracking-wider bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-150 dark:border-indigo-900 px-1.5 py-0.5 rounded">
+                  Secure PROCTOR
+                </span>
+              </h1>
+              <p className="text-[9px] text-slate-400 font-bold tracking-wider uppercase flex items-center gap-0.5">
+                <Globe className="h-2.5 w-2.5 text-slate-400" /> Rwanda & Global Recruitment
+              </p>
+            </div>
+          </button>
+
+          {/* Desktop Navigation */}
+          <div className="hidden md:flex items-center gap-5">
+            
+            <button
+              onClick={() => setCurrentView('home')}
+              className={`text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer py-1.5 px-3 rounded-lg ${
+                currentView === 'home' 
+                  ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/20' 
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <Compass className="h-4 w-4" />
+              <span>Available Vacancies</span>
+            </button>
+
+            {/* If logged out, show Login & Register */}
+            {!currentUser ? (
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => handleNavigateToAuth('login')}
+                  className="text-xs font-black text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 py-2 px-3 rounded-xl transition-colors cursor-pointer"
+                >
+                  Login
+                </button>
+                <button
+                  onClick={() => handleNavigateToAuth('register')}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black py-2.5 px-4 rounded-xl transition-all shadow-sm cursor-pointer"
+                >
+                  Register
+                </button>
+              </div>
+            ) : (
+              // If logged in, hide Login/Register and show Dashboard & Logout
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setCurrentView('dashboard')}
+                  className={`text-xs font-bold transition-all py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer ${
+                    currentView === 'dashboard'
+                      ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Briefcase className="h-4 w-4" />
+                  <span>Go to Dashboard</span>
+                </button>
+
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-rose-600 font-bold transition-colors py-1.5 px-3 rounded-lg cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+
+            <span className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
+
+            {/* Theme Toggle Button */}
+            <button
+              onClick={toggleTheme}
+              className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-850 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 transition-all cursor-pointer shadow-sm"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? <Sun className="h-4.5 w-4.5 text-amber-500 animate-spin-slow" /> : <Moon className="h-4.5 w-4.5 text-indigo-600" />}
+            </button>
+
+          </div>
+
+          {/* Mobile Menu Action Row */}
+          <div className="flex items-center gap-2 md:hidden">
+            {/* Theme Toggle on mobile header */}
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 transition-all cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-500" /> : <Moon className="h-4 w-4 text-indigo-600" />}
+            </button>
+
+            {/* Burger toggle */}
+            <button
+              onClick={() => setMobileMenuOpen(prev => !prev)}
+              className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950 border border-slate-100 dark:border-slate-850 cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+
+        </div>
+
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden pt-4 pb-3 px-2 border-t border-slate-100 dark:border-slate-800 mt-3 space-y-3 animate-slide-down">
+            <button
+              onClick={() => {
+                setCurrentView('home');
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full text-left text-xs font-bold py-2.5 px-3 rounded-xl flex items-center gap-2 ${
+                currentView === 'home'
+                  ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/20'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Compass className="h-4 w-4" />
+              <span>Available Vacancies</span>
+            </button>
+
+            {!currentUser ? (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  onClick={() => handleNavigateToAuth('login')}
+                  className="text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 rounded-xl text-center cursor-pointer"
+                >
+                  Login
+                </button>
+                <button
+                  onClick={() => handleNavigateToAuth('register')}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl text-center cursor-pointer"
+                >
+                  Register
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2 pt-1">
+                <button
+                  onClick={() => {
+                    setCurrentView('dashboard');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full text-left text-xs font-bold py-2.5 px-3 rounded-xl flex items-center gap-2 ${
+                    currentView === 'dashboard'
+                      ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Briefcase className="h-4 w-4" />
+                  <span>Go to Dashboard</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    handleLogout();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full text-left text-rose-500 font-bold text-xs py-2.5 px-3 rounded-xl flex items-center gap-2 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      {/* MAIN APPLICATION VIEW PORTAL */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-8">
+        
+        {/* Render View: Public Vacancies Directory */}
+        {currentView === 'home' && (
+          <HomePanel 
+            currentUser={currentUser}
+            onNavigateToAuth={handleNavigateToAuth}
+            onNavigateToDashboard={() => setCurrentView('dashboard')}
+            theme={theme}
+          />
+        )}
+
+        {/* Render View: Interactive Auth Workspace */}
+        {currentView === 'auth' && (
+          <AuthPanel 
+            onAuthSuccess={(user) => {
+              setCurrentUser(user);
+              setCurrentView('dashboard');
+            }}
+            initialIsLogin={authInitialIsLogin}
+            onBackToHome={() => setCurrentView('home')}
+          />
+        )}
+
+        {/* Render View: Active User Dashboard */}
+        {currentView === 'dashboard' && currentUser && (
+          <div className="space-y-8 animate-fade-in">
+            
+            {/* Dynamic Panel Header context depending on user role */}
+            <div className="bg-indigo-950 text-indigo-200 rounded-2xl p-6 border border-indigo-900 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+              <div className="space-y-1">
+                <h2 className="text-lg font-extrabold text-white flex items-center gap-1.5">
+                  <Sparkles className="h-5 w-5 text-indigo-300" />
+                  {activeRole === 'candidate' && "Applicant Portal - Take Proctored Tests"}
+                  {activeRole === 'recruiter' && "Recruiter Portal - Verify ID & Monitor Live Exam"}
+                  {activeRole === 'director' && "Director Control - Recruiters & Active Plan"}
+                  {activeRole === 'admin' && "Palace Tech House Super Admin Hub"}
+                </h2>
+                <p className="text-xs text-indigo-300 max-w-2xl">
+                  {activeRole === 'candidate' && "Upload credential indices, review vacancy requirements, verify matching certificates, and complete securely proctored psychometric assessments."}
+                  {activeRole === 'recruiter' && "Monitor real-time anti-cheat browser window blur metrics, issue secure HL attending codes to vetted in-person sitters, and process appeal decisions."}
+                  {activeRole === 'director' && "Onboard your recruiters, upgrade institution plan limits, review diagnostic analytics, and manage active jobs."}
+                  {activeRole === 'admin' && "Manage global psychometric question pools, approve pending Director registrations, provision corporate sub-tenants, and test Levenshtein duplication checks."}
+                </p>
+              </div>
+              <div className="bg-indigo-900/60 border border-indigo-800 px-4 py-2.5 rounded-xl shrink-0 text-right">
+                <p className="text-[9px] uppercase font-bold tracking-wider text-indigo-300 font-mono">Role Access</p>
+                <p className="text-sm font-extrabold text-white capitalize">{activeRole} Workspace</p>
+              </div>
+            </div>
+
+            {/* Render role-specific control panel */}
+            <div>
+              {activeRole === 'candidate' && (
+                <CandidatePanel candidateId={currentUser.uid} />
+              )}
+
+              {activeRole === 'recruiter' && (
+                <RecruiterPanel companyId={companyIdContext} />
+              )}
+
+              {activeRole === 'director' && (
+                <div className="space-y-8">
+                  {/* For Directors, let them also access Recruiter controls for their company! */}
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-4 flex flex-col sm:flex-row items-center justify-between gap-4 transition-all">
+                    <div className="text-xs">
+                      <p className="font-bold text-slate-800 dark:text-slate-100">Director Dual Role Access Enabled</p>
+                      <p className="text-slate-400 mt-0.5">As Director, you can manage organization staff or directly execute recruiting and grading processes.</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => setActiveRole('director')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          activeRole === 'director' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-850 hover:bg-slate-200 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        Manage Institution
+                      </button>
+                      <button
+                        onClick={() => setActiveRole('recruiter')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          activeRole === 'recruiter' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-850 hover:bg-slate-200 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        Open Recruiter View
+                      </button>
+                    </div>
+                  </div>
+                  <DirectorPanel companyId={companyIdContext} />
+                </div>
+              )}
+
+              {activeRole === 'admin' && (
+                <AdminPanel />
+              )}
+            </div>
+
+          </div>
+        )}
+      </main>
+
+      {/* FOOTER */}
+      <footer className="bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 py-6 px-6 text-center text-xs text-slate-400 shrink-0 transition-all">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <p>© 2026 HireLink Inc. Rwanda & Global Secure Recruitment Ecosystem.</p>
+          <p className="flex items-center gap-1 justify-center sm:justify-start font-medium text-slate-500">
+            Engineered for <span className="font-bold text-slate-700 dark:text-slate-300">The Palace Tech House</span> with <Heart className="h-3.5 w-3.5 text-rose-500 fill-current animate-pulse" />
+          </p>
+        </div>
+      </footer>
+
+    </div>
+  );
 }

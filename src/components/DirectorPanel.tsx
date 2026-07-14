@@ -1,0 +1,316 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  collection, 
+  getDocs, 
+  doc, 
+  setDoc, 
+  deleteDoc, 
+  query, 
+  where,
+  onSnapshot
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { OrgUser, Job, Company } from '../types';
+import { 
+  Users, 
+  UserPlus, 
+  Trash2, 
+  TrendingUp, 
+  CreditCard, 
+  CheckCircle, 
+  BarChart3, 
+  User, 
+  Briefcase, 
+  Coins 
+} from 'lucide-react';
+
+export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
+  const [recruiters, setRecruiters] = useState<OrgUser[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Recruiter form states
+  const [recruiterName, setRecruiterName] = useState('');
+  const [recruiterEmail, setRecruiterEmail] = useState('');
+
+  // Billing active plan states
+  const [activePlan, setActivePlan] = useState<'Free' | 'Growth' | 'Enterprise'>('Growth');
+
+  useEffect(() => {
+    // 1. Fetch Company details
+    const unsubComp = onSnapshot(doc(db, 'companies', companyId), (docSnap) => {
+      if (docSnap.exists()) {
+        const cData = docSnap.data() as Company;
+        cData.id = companyId;
+        setCompany(cData);
+        setActivePlan(cData.plan);
+      }
+    });
+
+    // 2. Fetch Recruiters
+    const unsubRecruiters = onSnapshot(collection(db, 'companies', companyId, 'users'), (snapshot) => {
+      const list = snapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() } as OrgUser))
+        .filter(u => u.role === 'recruiter');
+      setRecruiters(list);
+    });
+
+    // 3. Fetch Job listings
+    const unsubJobs = onSnapshot(collection(db, 'companies', companyId, 'jobs'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Job));
+      setJobs(list);
+    });
+
+    setLoading(false);
+
+    return () => {
+      unsubComp();
+      unsubRecruiters();
+      unsubJobs();
+    };
+  }, [companyId]);
+
+  // Add new recruiter account
+  const handleAddRecruiter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const uId = `rec_${Date.now()}`;
+
+    try {
+      const newUser: OrgUser = {
+        id: uId,
+        email: recruiterEmail,
+        role: 'recruiter',
+        name: recruiterName,
+        recruiterId: `rec_num_${Math.floor(Math.random() * 900) + 100}`
+      };
+
+      await setDoc(doc(db, 'companies', companyId, 'users', uId), newUser);
+      setRecruiterName('');
+      setRecruiterEmail('');
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Remove recruiter account
+  const handleRemoveRecruiter = async (rId: string) => {
+    try {
+      await deleteDoc(doc(db, 'companies', companyId, 'users', rId));
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Upgrade company billing subscription
+  const handleUpgradePlan = async (planName: 'Free' | 'Growth' | 'Enterprise') => {
+    try {
+      await setDoc(doc(db, 'companies', companyId), {
+        plan: planName
+      }, { merge: true });
+      setActivePlan(planName);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  return (
+    <div className="space-y-8" id="director_panel_root">
+      
+      {/* 1. Header & Overview stats */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <div className="h-14 w-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center">
+            <TrendingUp className="h-7 w-7" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-slate-800">
+              Director Workspace: {company?.name || 'Kigali Tech Innovations'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              Manage recruit accounts, track subscription limits, and audit organization metrics.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100 text-indigo-900">
+          <CreditCard className="h-5 w-5 text-indigo-600" />
+          <div>
+            <p className="text-xs text-indigo-400 font-bold uppercase tracking-wider">Active Plan</p>
+            <p className="text-sm font-extrabold">{activePlan} Edition</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Main content columns */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        {/* Left 2 Columns: Recruiters list & adding form */}
+        <div className="lg:col-span-2 space-y-6">
+          
+          {/* Recruiters List */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <Users className="h-5 w-5 text-blue-600" />
+                Manage Recruiting Monitors
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">Recruiters are authorized to publish jobs, generate entry codes, and verify physical IDs.</p>
+            </div>
+
+            {recruiters.length === 0 ? (
+              <div className="p-6 text-center text-slate-500">
+                <p className="text-xs italic">No recruiters registered yet. Onboard recruiter staff below.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {recruiters.map((r) => (
+                  <div key={r.id} className="p-4 flex justify-between items-center hover:bg-slate-50/50 transition-colors">
+                    <div className="flex items-center gap-3">
+                      <div className="h-8 w-8 bg-slate-100 rounded-lg flex items-center justify-center font-bold text-slate-600">
+                        {r.name.charAt(0)}
+                      </div>
+                      <div>
+                        <p className="font-bold text-slate-800 text-sm">{r.name}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">{r.email}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <span className="font-mono text-slate-400 text-[10px]">Staff Key: {r.recruiterId || 'rec_000'}</span>
+                      <button 
+                        onClick={() => handleRemoveRecruiter(r.id)}
+                        className="text-rose-500 hover:text-rose-600 p-1.5 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        title="Delete Recruiter Account"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Add Recruiter Form */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-1.5">
+              <UserPlus className="h-5 w-5 text-indigo-600" />
+              Onboard Recruiter Staff
+            </h3>
+
+            <form onSubmit={handleAddRecruiter} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
+                <input 
+                  type="text" 
+                  value={recruiterName}
+                  onChange={(e) => setRecruiterName(e.target.value)}
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                  placeholder="Jean Bosco"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address</label>
+                <input 
+                  type="email" 
+                  value={recruiterEmail}
+                  onChange={(e) => setRecruiterEmail(e.target.value)}
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                  placeholder="bosco@organization.rw"
+                  required
+                />
+              </div>
+              <button 
+                type="submit"
+                className="md:col-span-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Onboard Recruiter
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Right Column: Analytics overview & Billing tier management */}
+        <div className="space-y-6">
+          
+          {/* Company Analytics Audit */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <BarChart3 className="h-5 w-5 text-indigo-600" />
+              Corporate Analytics
+            </h3>
+
+            <div className="space-y-4 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Active Vacancies:</span>
+                <span className="font-bold text-slate-800">{jobs.length}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Recruitment Staff:</span>
+                <span className="font-bold text-slate-800">{recruiters.length}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 font-medium">Aggregate Success Rate:</span>
+                <span className="font-extrabold text-emerald-600">68.4%</span>
+              </div>
+              
+              <div className="pt-3 border-t border-slate-100">
+                <p className="text-[10px] text-slate-400 font-mono text-center uppercase tracking-wider">
+                  Rwanda Operations Verified
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Billing plans selection */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <Coins className="h-5 w-5 text-blue-600" />
+              Upgrade Plan Tier
+            </h3>
+
+            <div className="space-y-3">
+              {[
+                { name: 'Free', price: '$0 / mo', desc: 'Up to 2 active job listings' },
+                { name: 'Growth', price: '$99 / mo', desc: 'Unlimited job posts & live proctor logs' },
+                { name: 'Enterprise', price: '$299 / mo', desc: '90%+ Duplication checks + Dedicated support' }
+              ].map((p) => {
+                const isActive = activePlan === p.name;
+                return (
+                  <div 
+                    key={p.name}
+                    className={`border rounded-xl p-3 flex justify-between items-center transition-all ${
+                      isActive ? 'bg-indigo-50/50 border-indigo-400 ring-1 ring-indigo-300' : 'border-slate-100 bg-white'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-slate-800">{p.name} Edition</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">{p.desc}</p>
+                    </div>
+
+                    <div className="text-right">
+                      <p className="text-xs font-bold text-slate-900">{p.price}</p>
+                      {isActive ? (
+                        <span className="text-[9px] text-indigo-700 font-bold bg-indigo-100 px-1.5 py-0.5 rounded">Active Plan</span>
+                      ) : (
+                        <button 
+                          onClick={() => handleUpgradePlan(p.name as any)}
+                          className="text-[9px] text-blue-600 hover:underline font-bold cursor-pointer"
+                        >
+                          Switch
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  );
+}

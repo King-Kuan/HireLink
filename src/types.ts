@@ -1,0 +1,199 @@
+export type UserRole = 'candidate' | 'recruiter' | 'director' | 'admin';
+
+export interface Company {
+  id: string;
+  name: string;
+  plan: 'Free' | 'Growth' | 'Enterprise';
+  billingStatus: 'Active' | 'Delinquent';
+  directorId: string;
+}
+
+export interface OrgUser {
+  id: string;
+  email: string;
+  role: 'director' | 'recruiter';
+  name: string;
+  recruiterId?: string;
+}
+
+export interface Job {
+  id: string;
+  companyId: string;
+  title: string;
+  description: string;
+  slug: string;
+  status: 'draft' | 'published' | 'closed';
+  requirements: string[];
+  requiredCertificate: string;
+  psychometricRequired: boolean;
+  psychometricConfig: {
+    distribution: 'balanced' | 'analytical' | 'intermediate' | 'contrast' | 'uniform';
+    passScore: number;
+    categories: string[];
+  };
+  examSiteUrl: string;
+  examDurationMinutes: number;
+  examPassScore: number;
+  seoMeta: {
+    title: string;
+    description: string;
+    keywords: string[];
+  };
+  createdAt: any; // timestamp
+  createdBy: string;
+  companyName?: string;
+}
+
+export interface Application {
+  id: string;
+  jobId: string;
+  companyId: string;
+  candidateId: string;
+  candidateName: string;
+  candidateEmail: string;
+  stage: 'applied' | 'screening' | 'psychometric' | 'exam' | 'interview' | 'offer' | 'onboarding' | 'rejected';
+  stageHistory: {
+    stage: string;
+    timestamp: any;
+    note: string;
+  }[];
+  certificateMatch: boolean;
+  psychometricScore?: number;
+  psychometricPassed?: boolean;
+  examScore?: number;
+  examPassed?: boolean;
+  interviewFeedback?: string;
+  offerLetterUrl?: string;
+  offerSignedAt?: any;
+  cvUrl?: string;
+  idCardUrl?: string;
+  certificateUrl?: string;
+  idVerified?: boolean;
+  idVerifiedBy?: string;
+  idVerifiedAt?: any;
+  appliedAt: any;
+}
+
+export interface Candidate {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  idCardUrl: string;
+  certificateUrl: string;
+  certificateName: string;
+  cvUrl: string;
+  profileComplete: boolean;
+  createdAt: any;
+}
+
+export interface PsychometricQuestion {
+  id: string;
+  category: string;
+  difficulty: 1 | 2 | 3;
+  question: string;
+  options: string[];
+  correctAnswer: number;
+  marks: number;
+}
+
+export interface PsychometricTest {
+  id: string;
+  name: string;
+  description: string;
+  jobId: string;
+  distribution: string;
+  passScore: number;
+  categories: string[];
+  questions: PsychometricQuestion[];
+  createdAt: any;
+  createdBy: string;
+}
+
+export interface PsychometricAttempt {
+  id: string;
+  applicationId: string;
+  candidateId: string;
+  testId: string;
+  answers: {
+    questionId: string;
+    selectedOption: number;
+    isCorrect: boolean;
+    marks: number;
+  }[];
+  score: number;
+  passed: boolean;
+  terminated: boolean;
+  terminationReason?: string;
+  startedAt: any;
+  submittedAt?: any;
+  internetDropped?: boolean;
+  restartedWithNewQuestions?: boolean;
+}
+
+export interface GlobalQuestion {
+  id: string;
+  category: string;
+  difficulty: 1 | 2 | 3;
+  question: string;
+  options: string[];
+  correctAnswer: number;
+  marks: number;
+  duplicateCheckHash: string;
+  createdAt: any;
+  createdBy: string;
+}
+
+export interface AttendingCode {
+  id: string;
+  examId: string;
+  applicationId: string;
+  code: string;
+  generatedBy: string;
+  deliveredInPerson: boolean;
+  deliveredAt: any;
+  used: boolean;
+  usedAt?: any;
+  expiresAt: any;
+}
+
+export interface ExamSession {
+  id: string;
+  attendingCodeId: string;
+  applicationId: string;
+  candidateId: string;
+  examId: string;
+  startedAt: any;
+  submittedAt?: any;
+  score?: number;
+  passed?: boolean;
+  terminated: boolean;
+  terminationReason?: string;
+  internetDropped?: boolean;
+  restartedWithNewQuestions?: boolean;
+}
+
+export interface ProctoringEvent {
+  id: string;
+  sessionId: string;
+  type: 'minor' | 'major';
+  category: string;
+  timestamp: any;
+  warningCount: number;
+  snapshotUrl?: string;
+  note: string;
+}
+
+export interface Appeal {
+  id: string;
+  applicationId: string;
+  candidateId: string;
+  candidateName?: string;
+  jobTitle?: string;
+  relatedTestType: 'psychometric' | 'exam';
+  submittedAt: any;
+  appealDeadline: any;
+  status: 'pending' | 'approved' | 'rejected' | 'closed';
+  reason: string;
+  adminNotes?: string;
+}

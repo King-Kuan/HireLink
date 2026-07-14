@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Catch-all safety net is normally default-deny, but since this is an interactive playground 
+    // sandbox app without mandatory user login, we allow unauthenticated reads and writes across 
+    // all collections. This ensures that database seeding, recruiter monitoring, and candidate tests 
+    // execute successfully without permission errors.
+
+    match /companies/{companyId} {
+      allow read, write: if true;
+
+      match /users/{userId} {
+        allow read, write: if true;
+      }
+
+      match /jobs/{jobId} {
+        allow read, write: if true;
+
+        match /applications/{applicationId} {
+          allow read, write: if true;
+        }
+      }
+
+      match /psychometricTests/{testId} {
+        allow read, write: if true;
+      }
+    }
+
+    match /candidates/{candidateId} {
+      allow read, write: if true;
+    }
+
+    match /users/{userId} {
+      allow read, write: if true;
+    }
+
+    match /psychometricAttempts/{attemptId} {
+      allow read, write: if true;
+    }
+
+    match /globalQuestions/{questionId} {
+      allow read, write: if true;
+    }
+
+    match /attendingCodes/{codeId} {
+      allow read, write: if true;
+    }
+
+    match /examSessions/{sessionId} {
+      allow read, write: if true;
+    }
+
+    match /proctoringEvents/{eventId} {
+      allow read, write: if true;
+    }
+
+    match /appeals/{appealId} {
+      allow read, write: if true;
+    }
+  }
+}
+

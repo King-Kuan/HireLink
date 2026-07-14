@@ -1,0 +1,1640 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  collection, 
+  getDocs, 
+  doc, 
+  setDoc, 
+  updateDoc, 
+  addDoc, 
+  query, 
+  where,
+  onSnapshot
+} from 'firebase/firestore';
+import { 
+  db, 
+  getSimilarity, 
+  calculateSimpleHash,
+  seedQuestions
+} from '../firebase';
+import { 
+  Job, 
+  Application, 
+  Candidate, 
+  PsychometricAttempt, 
+  AttendingCode, 
+  ExamSession, 
+  ProctoringEvent, 
+  Appeal 
+} from '../types';
+import { 
+  Briefcase, 
+  CheckCircle, 
+  XCircle, 
+  AlertTriangle, 
+  Upload, 
+  Clock, 
+  User, 
+  FileText, 
+  Award, 
+  Camera, 
+  Mic, 
+  ShieldAlert, 
+  Play, 
+  Cpu, 
+  Send, 
+  TrendingUp, 
+  RefreshCw,
+  FileCheck,
+  ChevronRight
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+
+interface CandidatePanelProps {
+  candidateId: string;
+}
+
+export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
+  const [profile, setProfile] = useState<Candidate | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Profile Form States
+  const [candidateName, setCandidateName] = useState('');
+  const [candidateEmail, setCandidateEmail] = useState('');
+  const [candidatePhone, setCandidatePhone] = useState('');
+  const [certificateName, setCertificateName] = useState('');
+  const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
+
+  // Active Application/Quiz state
+  const [activeQuiz, setActiveQuiz] = useState<{
+    job: Job;
+    application: Application;
+  } | null>(null);
+  
+  // Hardware test states
+  const [hardwareChecked, setHardwareChecked] = useState(false);
+  const [cameraAccess, setCameraAccess] = useState(false);
+  const [micAccess, setMicAccess] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showQuizMode, setShowQuizMode] = useState(false);
+
+  // Quiz Execution States
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
+  const [selectedAnswers, setSelectedAnswers] = useState<{ [qId: string]: number }>({});
+  const [quizTimeLeft, setQuizTimeLeft] = useState(1200); // 20 minutes (in seconds)
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [isTerminated, setIsTerminated] = useState(false);
+  const [terminationReason, setTerminationReason] = useState('');
+  const [internetFailed, setInternetFailed] = useState(false);
+
+  // Attending Code Exam States
+  const [showExamInput, setShowExamInput] = useState<string | null>(null); // applicationId
+  const [attendingCodeText, setAttendingCodeText] = useState('');
+  const [examError, setExamError] = useState('');
+  const [activeExamSession, setActiveExamSession] = useState<{
+    session: ExamSession;
+    application: Application;
+    job: Job;
+  } | null>(null);
+  const [examScoreSim, setExamScoreSim] = useState('85');
+
+  // Appeals and Digital Signature states
+  const [appealReason, setAppealReason] = useState('');
+  const [activeAppealApp, setActiveAppealApp] = useState<Application | null>(null);
+  const [activeOfferApp, setActiveOfferApp] = useState<Application | null>(null);
+  const [signatureText, setSignatureText] = useState('');
+
+  // Video streams
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // Tab switching surveillance refs
+  const strikeCountRef = useRef(0);
+  const strikeLogsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    // 1. Fetch Candidate Profile or create default
+    const loadData = async () => {
+      try {
+        const pSnap = await getDocs(query(collection(db, 'candidates'), where('email', '==', 'eric@gakwaya.rw')));
+        let currentCandId = candidateId;
+        if (!pSnap.empty) {
+          const cData = pSnap.docs[0].data() as Candidate;
+          cData.id = pSnap.docs[0].id;
+          setProfile(cData);
+          currentCandId = cData.id;
+          setCandidateName(cData.name);
+          setCandidateEmail(cData.email);
+          setCandidatePhone(cData.phone || '');
+          setCertificateName(cData.certificateName || '');
+        } else {
+          // Create dummy
+          const defaultCand: Candidate = {
+            id: candidateId,
+            name: "Eric Gakwaya",
+            email: "eric@gakwaya.rw",
+            phone: "+250 788 123 456",
+            idCardUrl: "https://imagekit.io/hirelink/demo_id.jpg",
+            certificateUrl: "https://imagekit.io/hirelink/demo_certificate.jpg",
+            certificateName: "Bachelor's Degree in Computer Science",
+            cvUrl: "https://imagekit.io/hirelink/demo_cv.pdf",
+            profileComplete: true,
+            createdAt: new Date().toISOString()
+          };
+          await setDoc(doc(db, 'candidates', candidateId), defaultCand);
+          setProfile(defaultCand);
+          setCandidateName(defaultCand.name);
+          setCandidateEmail(defaultCand.email);
+          setCandidatePhone(defaultCand.phone);
+          setCertificateName(defaultCand.certificateName);
+        }
+
+        // 2. Load Jobs
+        const jSnap = await getDocs(collection(db, 'companies'));
+        const jobsList: Job[] = [];
+        for (const companyDoc of jSnap.docs) {
+          const compData = companyDoc.data();
+          const jColSnap = await getDocs(collection(db, 'companies', companyDoc.id, 'jobs'));
+          jColSnap.docs.forEach(doc => {
+            const jData = doc.data() as Job;
+            jData.id = doc.id;
+            jData.companyId = companyDoc.id;
+            jData.companyName = compData.name;
+            jobsList.push(jData);
+          });
+        }
+        setJobs(jobsList);
+
+        // 3. Listen to applications in real time
+        const appsList: Application[] = [];
+        for (const companyDoc of jSnap.docs) {
+          const jColSnap = await getDocs(collection(db, 'companies', companyDoc.id, 'jobs'));
+          for (const jobDoc of jColSnap.docs) {
+            const appColSnap = collection(db, 'companies', companyDoc.id, 'jobs', jobDoc.id, 'applications');
+            onSnapshot(appColSnap, (snapshot) => {
+              snapshot.docs.forEach(doc => {
+                const app = doc.data() as Application;
+                app.id = doc.id;
+                app.jobId = jobDoc.id;
+                app.companyId = companyDoc.id;
+                if (app.candidateId === currentCandId) {
+                  setApplications(prev => {
+                    const filtered = prev.filter(p => p.id !== app.id);
+                    return [...filtered, app];
+                  });
+                }
+              });
+            });
+          }
+        }
+
+        setLoading(false);
+      } catch (err) {
+        console.error("Error loading data:", err);
+        setLoading(false);
+      }
+    };
+
+    loadData();
+  }, [candidateId]);
+
+  // Request camera and microphone access
+  const startHardwareCheck = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      streamRef.current = stream;
+      setCameraAccess(true);
+      setMicAccess(true);
+      setHardwareChecked(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (e) {
+      console.warn("Could not access camera/mic. Utilizing virtual simulator stream instead.");
+      setCameraAccess(true); // Simulator active
+      setMicAccess(true);
+      setHardwareChecked(true);
+    }
+  };
+
+  const stopHardwareStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+  };
+
+  // Profile update submission
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    setIsUpdatingProfile(true);
+    try {
+      const updated: Partial<Candidate> = {
+        name: candidateName,
+        phone: candidatePhone,
+        certificateName: certificateName,
+        profileComplete: true
+      };
+      await updateDoc(doc(db, 'candidates', profile.id), updated);
+      setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+      setIsUpdatingProfile(false);
+    } catch (err) {
+      console.error(err);
+      setIsUpdatingProfile(false);
+    }
+  };
+
+  // Job Qualification logic helper
+  const isQualified = (candCert: string, jobReq: string) => {
+    if (!candCert) return false;
+    return candCert.toLowerCase().trim() === jobReq.toLowerCase().trim();
+  };
+
+  // Candidate applies to a job
+  const handleApply = async (job: Job) => {
+    if (!profile) return;
+    try {
+      const docId = `app_${Date.now()}`;
+      const hasMatch = isQualified(profile.certificateName, job.requiredCertificate);
+      const newApp: Application = {
+        id: docId,
+        jobId: job.id,
+        companyId: job.companyId,
+        candidateId: profile.id,
+        candidateName: profile.name,
+        candidateEmail: profile.email,
+        stage: hasMatch ? (job.psychometricRequired ? 'psychometric' : 'exam') : 'applied',
+        stageHistory: [
+          {
+            stage: 'applied',
+            timestamp: new Date().toISOString(),
+            note: "Applied via HireLink job listings."
+          }
+        ],
+        certificateMatch: hasMatch,
+        cvUrl: profile.cvUrl,
+        idCardUrl: profile.idCardUrl,
+        certificateUrl: profile.certificateUrl,
+        appliedAt: new Date().toISOString()
+      };
+
+      if (hasMatch && job.psychometricRequired) {
+        newApp.stageHistory.push({
+          stage: 'psychometric',
+          timestamp: new Date().toISOString(),
+          note: "Promoted to psychometric testing stage based on degree verification."
+        });
+      }
+
+      await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', docId), newApp);
+      setApplications(prev => [...prev, newApp]);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Set up tab surveillance for active quiz
+  useEffect(() => {
+    if (!showQuizMode || isTerminated || internetFailed) return;
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        triggerStrike("Tab switch / minimize detected");
+      }
+    };
+
+    const handleWindowBlur = () => {
+      triggerStrike("Browser lost focus / switched window");
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+
+    // Timer countdown
+    const timer = setInterval(() => {
+      setQuizTimeLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          submitQuiz(true); // Auto-submit when time is up
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      clearInterval(timer);
+    };
+  }, [showQuizMode, isTerminated, internetFailed]);
+
+  // Handle minor cheating warnings
+  const triggerStrike = async (reason: string) => {
+    strikeCountRef.current += 1;
+    const count = strikeCountRef.current;
+    const newLog = `Warning ${count}/3: ${reason} at ${new Date().toLocaleTimeString()}`;
+    strikeLogsRef.current.push(newLog);
+    setWarnings([...strikeLogsRef.current]);
+
+    // Record violation event to Firestore
+    try {
+      const eId = `evt_${Date.now()}`;
+      await setDoc(doc(db, 'proctoringEvents', eId), {
+        sessionId: activeQuiz?.application.id || "unknown",
+        type: count >= 3 ? 'major' : 'minor',
+        category: reason,
+        timestamp: new Date().toISOString(),
+        warningCount: count,
+        snapshotUrl: "https://imagekit.io/hirelink/snapshots/warn_" + count + ".jpg",
+        note: `Candidate deviated from test area: ${reason}. Total strikes: ${count}`
+      });
+    } catch (e) {
+      console.error("Failed to log proctoring event:", e);
+    }
+
+    if (count >= 3) {
+      terminateQuiz(`Three warnings exceeded. Triggered automatic proctoring lockout.`);
+    }
+  };
+
+  // Terminate quiz immediately on major violations
+  const terminateQuiz = async (reason: string) => {
+    setIsTerminated(true);
+    setTerminationReason(reason);
+    stopHardwareStream();
+
+    if (activeQuiz) {
+      const { application, job } = activeQuiz;
+      try {
+        // Record Attempt as failed/terminated
+        const attemptId = `att_${Date.now()}`;
+        await setDoc(doc(db, 'psychometricAttempts', attemptId), {
+          applicationId: application.id,
+          candidateId: profile?.id || "unknown",
+          testId: `test_${job.id}`,
+          answers: [],
+          score: 0,
+          passed: false,
+          terminated: true,
+          terminationReason: reason,
+          startedAt: new Date().toISOString(),
+          submittedAt: new Date().toISOString(),
+          internetDropped: false
+        });
+
+        // Update application status to rejected
+        const updatedApp = { ...application, stage: 'rejected' as const };
+        updatedApp.stageHistory.push({
+          stage: 'rejected',
+          timestamp: new Date().toISOString(),
+          note: `Terminated from assessment: ${reason}`
+        });
+
+        await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  // Simulate Internet Disconnection
+  const simulateInternetFailure = () => {
+    setInternetFailed(true);
+    stopHardwareStream();
+  };
+
+  // Restart quiz with fresh questions after internet drop
+  const restartQuizAfterFailure = async () => {
+    setInternetFailed(false);
+    setIsTerminated(false);
+    setQuizTimeLeft(1200);
+    setCurrentQuestionIndex(0);
+    setSelectedAnswers({});
+    strikeCountRef.current = 0;
+    strikeLogsRef.current = [];
+    setWarnings([]);
+    
+    // Shuffle or fetch questions
+    await startQuiz(activeQuiz!.job, activeQuiz!.application);
+  };
+
+  // Launch pre-check dashboard
+  const enterPreCheck = async (job: Job, app: Application) => {
+    setActiveQuiz({ job, application: app });
+    setHardwareChecked(false);
+    setTermsAccepted(false);
+    setShowQuizMode(false);
+    setWarnings([]);
+    setIsTerminated(false);
+    setInternetFailed(false);
+    strikeCountRef.current = 0;
+    strikeLogsRef.current = [];
+  };
+
+  // Start actual proctored test
+  const startQuiz = async (job: Job, app: Application) => {
+    // Load psychometric questions from seedQuestions / globalQuestions
+    try {
+      const qSnap = await getDocs(collection(db, 'globalQuestions'));
+      let dbQuestions = qSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      
+      if (dbQuestions.length === 0) {
+        dbQuestions = [...seedQuestions];
+      }
+
+      // Re-configure distribution: recruiter selected balanced, analytical, etc.
+      // We take a mix based on category requirements or just shuffle 10 questions to make it playable
+      const shuffled = dbQuestions.sort(() => 0.5 - Math.random()).slice(0, 10);
+      setQuizQuestions(shuffled);
+      setShowQuizMode(true);
+      setQuizTimeLeft(600); // 10 minutes for interactive demo
+      
+      // Try starting hardware webcam view
+      await startHardwareCheck();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Submit test answers
+  const submitQuiz = async (timeExpired = false) => {
+    if (!activeQuiz || !profile) return;
+    const { job, application } = activeQuiz;
+    stopHardwareStream();
+    setShowQuizMode(false);
+
+    try {
+      // Calculate marks and score
+      let scoredMarks = 0;
+      let totalMarks = 0;
+      const attemptAnswers = quizQuestions.map(q => {
+        const selected = selectedAnswers[q.id] !== undefined ? selectedAnswers[q.id] : -1;
+        const correct = selected === q.correctAnswer;
+        scoredMarks += correct ? q.marks : 0;
+        totalMarks += q.marks;
+        return {
+          questionId: q.id,
+          selectedOption: selected,
+          isCorrect: correct,
+          marks: q.marks
+        };
+      });
+
+      const percentageScore = totalMarks > 0 ? Math.round((scoredMarks / totalMarks) * 100) : 0;
+      const passed = percentageScore >= (job.psychometricConfig?.passScore || 60);
+
+      // Create Attempt Record
+      const attemptId = `att_${Date.now()}`;
+      await setDoc(doc(db, 'psychometricAttempts', attemptId), {
+        applicationId: application.id,
+        candidateId: profile.id,
+        testId: `test_${job.id}`,
+        answers: attemptAnswers,
+        score: percentageScore,
+        passed,
+        terminated: false,
+        startedAt: new Date().toISOString(),
+        submittedAt: new Date().toISOString()
+      });
+
+      // Update Application pipeline state
+      const updatedApp: Application = {
+        ...application,
+        stage: passed ? 'exam' : 'rejected',
+        psychometricScore: percentageScore,
+        psychometricPassed: passed,
+        stageHistory: [
+          ...application.stageHistory,
+          {
+            stage: passed ? 'exam' : 'rejected',
+            timestamp: new Date().toISOString(),
+            note: passed 
+              ? `Passed psychometric test with ${percentageScore}%. Upgraded to exam pipeline.` 
+              : `Failed psychometric test with ${percentageScore}%. Pipeline closed.`
+          }
+        ]
+      };
+
+      await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+      setActiveQuiz(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Validate the in-person delivered exam attending code
+  const handleVerifyExamCode = async (app: Application, job: Job) => {
+    setExamError('');
+    if (!attendingCodeText.startsWith('HL-')) {
+      setExamError('Incorrect format. Must start with "HL-XXXX-XXXX"');
+      return;
+    }
+
+    try {
+      // Fetch matching un-used codes in firestore
+      const cSnap = await getDocs(query(
+        collection(db, 'attendingCodes'),
+        where('code', '==', attendingCodeText.trim()),
+        where('applicationId', '==', app.id),
+        where('used', '==', false)
+      ));
+
+      if (cSnap.empty) {
+        setExamError('Invalid attending code, or code already used. Contact recruiters.');
+        return;
+      }
+
+      const codeDoc = cSnap.docs[0];
+      const codeId = codeDoc.id;
+
+      // Update attending code as used
+      await updateDoc(doc(db, 'attendingCodes', codeId), {
+        used: true,
+        usedAt: new Date().toISOString()
+      });
+
+      // Create new active exam session
+      const sessId = `sess_${Date.now()}`;
+      const examSession: ExamSession = {
+        id: sessId,
+        attendingCodeId: codeId,
+        applicationId: app.id,
+        candidateId: profile?.id || "unknown",
+        examId: `exam_${job.id}`,
+        startedAt: new Date().toISOString(),
+        terminated: false
+      };
+
+      await setDoc(doc(db, 'examSessions', sessId), examSession);
+      setActiveExamSession({ session: examSession, application: app, job });
+      setShowExamInput(null);
+      setAttendingCodeText('');
+    } catch (e) {
+      console.error(e);
+      setExamError('Validation error. Try again.');
+    }
+  };
+
+  // Candidate completes/submits simulated job exam
+  const handleSimulateExamCompletion = async () => {
+    if (!activeExamSession) return;
+    const { session, application, job } = activeExamSession;
+    const finalScore = parseFloat(examScoreSim) || 80;
+    const passed = finalScore >= (job.examPassScore || 70);
+
+    try {
+      // 1. Update Exam Session
+      await updateDoc(doc(db, 'examSessions', session.id), {
+        submittedAt: new Date().toISOString(),
+        score: finalScore,
+        passed
+      });
+
+      // 2. Update Application stage
+      const updatedApp: Application = {
+        ...application,
+        stage: passed ? 'interview' : 'rejected',
+        examScore: finalScore,
+        examPassed: passed,
+        stageHistory: [
+          ...application.stageHistory,
+          {
+            stage: passed ? 'interview' : 'rejected',
+            timestamp: new Date().toISOString(),
+            note: passed 
+              ? `Passed proctored exam with ${finalScore}%. Set for final interviews.` 
+              : `Failed proctored exam with ${finalScore}%. Application rejected.`
+          }
+        ]
+      };
+
+      await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+      setActiveExamSession(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Submit formal appeal
+  const handlePostAppeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeAppealApp || !profile) return;
+
+    try {
+      const appealId = `appeal_${Date.now()}`;
+      const deadline = new Date();
+      deadline.setDate(deadline.getDate() + 4);
+
+      const newAppeal: Appeal = {
+        id: appealId,
+        applicationId: activeAppealApp.id,
+        candidateId: profile.id,
+        candidateName: profile.name,
+        jobTitle: jobs.find(j => j.id === activeAppealApp.jobId)?.title || "Selected Role",
+        relatedTestType: activeAppealApp.psychometricPassed === false ? 'psychometric' : 'exam',
+        submittedAt: new Date().toISOString(),
+        appealDeadline: deadline.toISOString(),
+        status: 'pending',
+        reason: appealReason
+      };
+
+      await setDoc(doc(db, 'appeals', appealId), newAppeal);
+
+      // Move application back to pending appeal tracker
+      const updatedApp = {
+        ...activeAppealApp,
+        stageHistory: [
+          ...activeAppealApp.stageHistory,
+          {
+            stage: 'rejected',
+            timestamp: new Date().toISOString(),
+            note: `Submitted appeal for test score. Reason: "${appealReason}"`
+          }
+        ]
+      };
+      await setDoc(doc(db, 'companies', activeAppealApp.companyId, 'jobs', activeAppealApp.jobId, 'applications', activeAppealApp.id), updatedApp);
+
+      setActiveAppealApp(null);
+      setAppealReason('');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Candidate signs contract / offer letter
+  const handleSignContract = async () => {
+    if (!activeOfferApp) return;
+    try {
+      const updatedApp: Application = {
+        ...activeOfferApp,
+        stage: 'onboarding',
+        offerSignedAt: new Date().toISOString(),
+        offerLetterUrl: `https://hirelink.rw/contracts/signed_${activeOfferApp.id}.pdf`,
+        stageHistory: [
+          ...activeOfferApp.stageHistory,
+          {
+            stage: 'onboarding',
+            timestamp: new Date().toISOString(),
+            note: `Offer letter signed digitally with lock ID: "${signatureText.toUpperCase()}"`
+          }
+        ]
+      };
+
+      await setDoc(doc(db, 'companies', activeOfferApp.companyId, 'jobs', activeOfferApp.jobId, 'applications', activeOfferApp.id), updatedApp);
+      setActiveOfferApp(null);
+      setSignatureText('');
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  return (
+    <div className="space-y-8" id="candidate_panel_root">
+      
+      {/* 1. Header Information */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <div className="h-14 w-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
+            <User className="h-7 w-7" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-slate-800" id="candidate_welcome_title">
+              Candidate Workspace: {profile?.name || 'Eric Gakwaya'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              Manage your credentials, explore vacancies in Rwanda/Global, and pass proctored tests.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
+          <Award className="h-5 w-5 text-emerald-500" />
+          <div>
+            <p className="text-xs text-slate-400">Verified Qualification</p>
+            <p className="text-sm font-semibold text-slate-700">
+              {profile?.certificateName || 'Not uploaded yet'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Grid: Forms and Active Applications */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        {/* Left Side: Profile & Files */}
+        <div className="lg:col-span-1 space-y-6">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <FileCheck className="h-5 w-5 text-blue-600" />
+              Credentials & Uploads
+            </h3>
+            <p className="text-xs text-slate-500 mb-6">
+              Your degree certificate exact matches are used for automated qualification badge calculations.
+            </p>
+
+            <form onSubmit={handleUpdateProfile} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+                <input 
+                  type="text" 
+                  value={candidateName} 
+                  onChange={(e) => setCandidateName(e.target.value)} 
+                  className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Email Address</label>
+                <input 
+                  type="email" 
+                  value={candidateEmail} 
+                  disabled
+                  className="w-full text-sm px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl cursor-not-allowed text-slate-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Phone Number</label>
+                <input 
+                  type="text" 
+                  value={candidatePhone} 
+                  onChange={(e) => setCandidatePhone(e.target.value)} 
+                  className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  placeholder="+250 788 ..."
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Certificate/Degree Name (Exact Match String)
+                </label>
+                <select
+                  value={certificateName}
+                  onChange={(e) => setCertificateName(e.target.value)}
+                  className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
+                >
+                  <option value="">-- Select or Type Degree --</option>
+                  <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
+                  <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
+                  <option value="Diploma in Information Technology">Diploma in Information Technology</option>
+                </select>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Try switching this to watch job eligibility badges update in real time!
+                </p>
+              </div>
+
+              {/* Demo uploads */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-slate-500" />
+                    <span className="text-xs font-medium text-slate-700">National ID Card</span>
+                  </div>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                </div>
+                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <Award className="h-4 w-4 text-slate-500" />
+                    <span className="text-xs font-medium text-slate-700">Degree Certificate</span>
+                  </div>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                </div>
+                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-slate-500" />
+                    <span className="text-xs font-medium text-slate-700">Curriculum Vitae (CV)</span>
+                  </div>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                </div>
+              </div>
+
+              <button 
+                type="submit" 
+                disabled={isUpdatingProfile}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-xl text-sm transition-colors cursor-pointer mt-2"
+              >
+                {isUpdatingProfile ? 'Saving...' : 'Update Credentials'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Right Side: Active Applications & Job Listings */}
+        <div className="lg:col-span-2 space-y-6">
+          
+          {/* Applications Pipeline Tracking */}
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-indigo-600" />
+              Active Application Pipeline
+            </h3>
+
+            {applications.length === 0 ? (
+              <div className="text-center py-8 bg-slate-50 rounded-xl border border-slate-100">
+                <Briefcase className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm text-slate-600">No active applications found.</p>
+                <p className="text-xs text-slate-400">Qualify and apply for jobs below to trigger pipeline stages.</p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {applications.map((app) => {
+                  const job = jobs.find(j => j.id === app.jobId);
+                  return (
+                    <div key={app.id} className="border border-slate-100 rounded-xl p-5 hover:border-slate-200 transition-colors">
+                      <div className="flex justify-between items-start gap-4 mb-4">
+                        <div>
+                          <h4 className="font-bold text-slate-800 text-base">{job?.title || "Role"}</h4>
+                          <p className="text-xs text-slate-500 font-medium">{job?.companyName || "Organization"}</p>
+                        </div>
+                        <span className={`text-xs px-2.5 py-1 rounded-full font-bold uppercase ${
+                          app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                          app.stage === 'onboarding' ? 'bg-emerald-100 text-emerald-800' :
+                          'bg-indigo-100 text-indigo-800'
+                        }`}>
+                          Stage: {app.stage}
+                        </span>
+                      </div>
+
+                      {/* Stage progress timeline visual */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto py-2 mb-4 scrollbar-thin">
+                        {['applied', 'psychometric', 'exam', 'interview', 'offer', 'onboarding'].map((stg, idx) => {
+                          // Determine if this step is past, current or future
+                          const stages = ['applied', 'psychometric', 'exam', 'interview', 'offer', 'onboarding'];
+                          const currentIdx = stages.indexOf(app.stage === 'rejected' ? 'applied' : app.stage);
+                          const isCompleted = idx < currentIdx;
+                          const isCurrent = idx === currentIdx && app.stage !== 'rejected';
+                          
+                          return (
+                            <React.Fragment key={stg}>
+                              {idx > 0 && <ChevronRight className="h-3 w-3 text-slate-300 shrink-0" />}
+                              <div className="flex items-center gap-1 shrink-0">
+                                <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-semibold ${
+                                  isCompleted ? 'bg-emerald-500 text-white' :
+                                  isCurrent ? 'bg-indigo-600 text-white ring-4 ring-indigo-50 font-bold' :
+                                  'bg-slate-100 text-slate-400'
+                                }`}>
+                                  {idx + 1}
+                                </div>
+                                <span className={`text-[11px] capitalize ${
+                                  isCurrent ? 'text-indigo-600 font-bold' : 'text-slate-500'
+                                }`}>
+                                  {stg}
+                                </span>
+                              </div>
+                            </React.Fragment>
+                          );
+                        })}
+                      </div>
+
+                      {/* Interaction buttons depending on Stage */}
+                      <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+                        {app.stage === 'applied' && (
+                          <div className="flex justify-between items-center text-xs text-slate-600">
+                            <span>⏳ Your application is pending initial recruiter screening.</span>
+                            <span className="text-slate-400">No action needed</span>
+                          </div>
+                        )}
+
+                        {app.stage === 'psychometric' && job && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-bold text-slate-800">Proctored Psychometric Test Required</p>
+                              <p className="text-xs text-slate-500">
+                                Includes: {job.psychometricConfig?.categories?.join(', ') || 'All categories'}. default score to pass: {job.psychometricConfig?.passScore || 60}%.
+                              </p>
+                            </div>
+                            <button 
+                              onClick={() => enterPreCheck(job, app)}
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 self-start sm:self-center transition-colors cursor-pointer"
+                            >
+                              <Play className="h-3.5 w-3.5 fill-current" />
+                              Start Assessment
+                            </button>
+                          </div>
+                        )}
+
+                        {app.stage === 'exam' && job && (
+                          <div className="space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-bold text-slate-800">Secure Job Exam Portal</p>
+                                <p className="text-xs text-slate-500">
+                                  Your in-person attending code is issued by monitors at the physical testing hall.
+                                </p>
+                              </div>
+                              <button 
+                                onClick={() => setShowExamInput(showExamInput === app.id ? null : app.id)}
+                                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                Enter Attending Code
+                              </button>
+                            </div>
+
+                            {showExamInput === app.id && (
+                              <div className="p-3 bg-white rounded-xl border border-slate-100 space-y-2 mt-2">
+                                <label className="block text-xs font-medium text-slate-600">Enter Code (Format: HL-XXXX-XXXX)</label>
+                                <div className="flex gap-2">
+                                  <input 
+                                    type="text" 
+                                    value={attendingCodeText}
+                                    onChange={(e) => setAttendingCodeText(e.target.value.toUpperCase())}
+                                    className="flex-1 text-sm font-mono tracking-wider px-3 py-1.5 border border-slate-200 rounded-xl focus:outline-none"
+                                    placeholder="HL-7X4K-29QD"
+                                  />
+                                  <button 
+                                    onClick={() => handleVerifyExamCode(app, job)}
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                                  >
+                                    Verify & Start
+                                  </button>
+                                </div>
+                                {examError && <p className="text-xs text-rose-600">{examError}</p>}
+                                <p className="text-[10px] text-slate-400 font-mono">
+                                  💡 Recruiter can generate this in the Recruiter Dashboard under "Attending Codes".
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {app.stage === 'interview' && (
+                          <div className="flex justify-between items-center text-xs text-slate-600">
+                            <div>
+                              <p className="font-bold text-slate-800 text-sm">🎉 Interview Pending</p>
+                              <p className="text-slate-500">Passed all examinations! Recruiters will contact you for live scheduling.</p>
+                            </div>
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">Passed Exam</span>
+                          </div>
+                        )}
+
+                        {app.stage === 'offer' && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-bold text-slate-800">📜 Contract Offer Letter Received</p>
+                              <p className="text-xs text-slate-500">Review the offer letter and provide your secure digital signature.</p>
+                            </div>
+                            <button 
+                              onClick={() => setActiveOfferApp(app)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Sign Offer Letter
+                            </button>
+                          </div>
+                        )}
+
+                        {app.stage === 'onboarding' && (
+                          <div className="flex justify-between items-center text-xs text-slate-600">
+                            <div>
+                              <p className="font-bold text-emerald-700 text-sm">✓ Welcome to the Team!</p>
+                              <p className="text-slate-500">Offer signed. Your onboarding coordinator will reach out shortly.</p>
+                            </div>
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">Complete</span>
+                          </div>
+                        )}
+
+                        {app.stage === 'rejected' && (
+                          <div className="space-y-2">
+                            <p className="text-xs text-rose-600 font-semibold">
+                              ✘ Assessment did not meet the company requirements.
+                            </p>
+                            {app.psychometricScore !== undefined && (
+                              <p className="text-xs text-slate-500">
+                                Your Psychometric Score: {app.psychometricScore}% (Pass requirement: {job?.psychometricConfig?.passScore || 60}%)
+                              </p>
+                            )}
+                            {/* Check 4 day appeal window (mock is always active) */}
+                            <div className="pt-2 border-t border-rose-100 flex justify-between items-center">
+                              <span className="text-[10px] text-slate-400">Appeal Window: 4 days remaining</span>
+                              <button 
+                                onClick={() => setActiveAppealApp(app)}
+                                className="text-xs text-rose-600 hover:text-rose-700 font-semibold underline cursor-pointer"
+                              >
+                                Submit Official Appeal
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Job Listings with Badges */}
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <Briefcase className="h-5 w-5 text-indigo-600" />
+              Vacancies in Rwanda & Global
+            </h3>
+
+            <div className="space-y-4">
+              {jobs.filter(j => j.status === 'published').map((job) => {
+                // Determine eligibility badge
+                let badgeColor = "bg-amber-50 text-amber-800 border-amber-200";
+                let badgeText = "⏳ Upload Certificate";
+                let badgeIcon = <Clock className="h-3.5 w-3.5" />;
+                let isEligible = false;
+
+                if (profile?.certificateName) {
+                  const match = isQualified(profile.certificateName, job.requiredCertificate);
+                  if (match) {
+                    badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200";
+                    badgeText = "✅ Qualified";
+                    badgeIcon = <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />;
+                    isEligible = true;
+                  } else {
+                    badgeColor = "bg-rose-50 text-rose-800 border-rose-200";
+                    badgeText = "❌ Not Qualified";
+                    badgeIcon = <XCircle className="h-3.5 w-3.5 text-rose-600" />;
+                  }
+                }
+
+                // Check if already applied
+                const alreadyApplied = applications.some(app => app.jobId === job.id);
+
+                return (
+                  <div key={job.id} className="border border-slate-100 rounded-xl p-5 hover:bg-slate-50/50 transition-colors">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                          <h4 className="font-bold text-slate-800 text-base">{job.title}</h4>
+                          <div className={`flex items-center gap-1 text-[11px] font-bold border px-2 py-0.5 rounded-full ${badgeColor}`}>
+                            {badgeIcon}
+                            <span>{badgeText}</span>
+                          </div>
+                        </div>
+                        <p className="text-xs text-slate-500 font-medium mb-3">
+                          {job.companyName} • Requires: <span className="font-bold text-slate-700">{job.requiredCertificate}</span>
+                        </p>
+                        <p className="text-xs text-slate-600 line-clamp-2">{job.description}</p>
+                      </div>
+
+                      <div className="shrink-0 self-end sm:self-center">
+                        {alreadyApplied ? (
+                          <span className="text-xs text-slate-400 font-bold bg-slate-100 px-3 py-1.5 rounded-xl block">
+                            Already Applied
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleApply(job)}
+                            disabled={!isEligible}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              isEligible 
+                                ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm" 
+                                : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                            }`}
+                          >
+                            Apply Now
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      {/* ===================== PROCTORING EXAM OVERLAYS ===================== */}
+      <AnimatePresence>
+        {activeQuiz && (
+          <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden border border-slate-200"
+            >
+              
+              {/* IF Quiz is NOT in full simulation mode, show hardware validation screen */}
+              {!showQuizMode ? (
+                <div className="p-8">
+                  <div className="flex items-center gap-3 mb-6">
+                    <ShieldAlert className="h-8 w-8 text-indigo-600" />
+                    <div>
+                      <h3 className="text-xl font-extrabold text-slate-900">Secure Proctoring Hardware Check</h3>
+                      <p className="text-sm text-slate-500">HireLink locks down your browser environment to guarantee test integrity.</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    {/* Hardware Test Checklist */}
+                    <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 space-y-4">
+                      <h4 className="font-bold text-sm text-slate-800">Hardware Requirements</h4>
+                      
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Camera className="h-4 w-4 text-slate-500" />
+                          <span className="text-xs text-slate-700 font-medium">Web Camera (Min 720p)</span>
+                        </div>
+                        {cameraAccess ? (
+                          <span className="text-xs text-emerald-600 font-bold">✓ Active</span>
+                        ) : (
+                          <button onClick={startHardwareCheck} className="text-xs text-blue-600 underline font-bold">Test Access</button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Mic className="h-4 w-4 text-slate-500" />
+                          <span className="text-xs text-slate-700 font-medium">Microphone Sensor</span>
+                        </div>
+                        {micAccess ? (
+                          <span className="text-xs text-emerald-600 font-bold">✓ Active</span>
+                        ) : (
+                          <button onClick={startHardwareCheck} className="text-xs text-blue-600 underline font-bold">Test Access</button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Cpu className="h-4 w-4 text-slate-500" />
+                          <span className="text-xs text-slate-700 font-medium">System Environment</span>
+                        </div>
+                        <span className="text-xs text-emerald-600 font-bold">✓ Chrome Secure Sandbox</span>
+                      </div>
+                    </div>
+
+                    {/* Prohibited actions & Warning */}
+                    <div className="bg-amber-50 rounded-xl p-5 border border-amber-200 space-y-3 text-amber-900">
+                      <h4 className="font-bold text-sm flex items-center gap-1.5 text-amber-800">
+                        <AlertTriangle className="h-4 w-4 text-amber-700" />
+                        Anti-Cheating Policy
+                      </h4>
+                      <p className="text-xs">
+                        By launching this exam, you consent to background face tracking and browser window surveillance.
+                      </p>
+                      <ul className="text-xs list-disc pl-4 space-y-1">
+                        <li><strong>Tab Switching</strong> terminates testing immediately.</li>
+                        <li>Leaving the camera viewport triggers automatic strikes.</li>
+                        <li><strong>In-person credentials</strong> will be verified.</li>
+                      </ul>
+                      <p className="text-[10px] font-bold text-amber-800">
+                        "Using tools that may put you in danger during exam carries consequences"
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <label className="flex items-center gap-2">
+                      <input 
+                        type="checkbox" 
+                        checked={termsAccepted}
+                        onChange={(e) => setTermsAccepted(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      <span className="text-xs text-slate-600 font-medium">I accept the secure proctoring terms and rules.</span>
+                    </label>
+
+                    <div className="flex gap-3">
+                      <button 
+                        onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
+                        className="px-4 py-2 text-slate-500 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button 
+                        disabled={!termsAccepted || !cameraAccess}
+                        onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
+                        className={`px-5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          termsAccepted && cameraAccess 
+                            ? "bg-indigo-600 text-white hover:bg-indigo-700" 
+                            : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                        }`}
+                      >
+                        Launch Exam Engine
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                
+                /* EXAM RUNNING MODE */
+                <div className="flex flex-col md:flex-row h-[550px] bg-slate-900 text-slate-100">
+                  
+                  {/* Left Side: Exam content */}
+                  <div className="flex-1 flex flex-col p-6 overflow-y-auto">
+                    
+                    {/* Header */}
+                    <div className="flex justify-between items-center border-b border-slate-800 pb-3 mb-4 shrink-0">
+                      <div>
+                        <h4 className="font-extrabold text-sm text-indigo-400">HireLink Proctor Exam Terminal</h4>
+                        <p className="text-xs text-slate-400">{activeQuiz.job.title} Psychometric Quiz</p>
+                      </div>
+                      <div className="bg-slate-800 border border-slate-700 px-3 py-1 rounded-xl text-sm font-mono flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-amber-500" />
+                        <span>
+                          {Math.floor(quizTimeLeft / 60)}:{(quizTimeLeft % 60).toString().padStart(2, '0')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Terminated View */}
+                    {isTerminated ? (
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4">
+                        <ShieldAlert className="h-16 w-16 text-rose-500" />
+                        <h4 className="text-lg font-bold text-rose-400">Lockout Triggered: Assessment Blocked</h4>
+                        <p className="text-xs text-slate-400 max-w-md">
+                          {terminationReason}
+                        </p>
+                        <p className="text-xs text-rose-300 font-semibold bg-rose-950/50 border border-rose-900 px-3 py-1 rounded-full">
+                          Result recorded: Failed / Lockout.
+                        </p>
+                        <button 
+                          onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
+                          className="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-xl text-xs font-bold"
+                        >
+                          Close Terminal
+                        </button>
+                      </div>
+                    ) : internetFailed ? (
+                      /* Internet Disconnection Screen */
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4">
+                        <AlertTriangle className="h-16 w-16 text-amber-500" />
+                        <h4 className="text-lg font-bold text-amber-400">Internet Connection Dropped</h4>
+                        <p className="text-xs text-slate-400 max-w-md">
+                          According to our anti-cheating policy, to prevent off-line material access during internet disconnection,
+                          this session must be restarted from scratch with a **new randomized set of questions**.
+                        </p>
+                        <button 
+                          onClick={restartQuizAfterFailure}
+                          className="bg-indigo-600 hover:bg-indigo-700 px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                          Generate New Questions & Restart
+                        </button>
+                      </div>
+                    ) : (
+                      
+                      /* Question Body */
+                      <div className="flex-1 flex flex-col justify-between">
+                        {quizQuestions.length > 0 && (
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-slate-400">
+                                Question {currentQuestionIndex + 1} of {quizQuestions.length}
+                              </span>
+                              <span className="text-xs bg-indigo-950 text-indigo-400 border border-indigo-900 px-2 py-0.5 rounded-full font-bold">
+                                Value: {quizQuestions[currentQuestionIndex].marks} Marks
+                              </span>
+                            </div>
+
+                            <p className="text-sm font-bold text-slate-100">
+                              {quizQuestions[currentQuestionIndex].question}
+                            </p>
+
+                            <div className="space-y-2 pt-2">
+                              {quizQuestions[currentQuestionIndex].options.map((opt: string, optIdx: number) => {
+                                const qId = quizQuestions[currentQuestionIndex].id;
+                                const isSelected = selectedAnswers[qId] === optIdx;
+                                return (
+                                  <button
+                                    key={optIdx}
+                                    onClick={() => setSelectedAnswers({ ...selectedAnswers, [qId]: optIdx })}
+                                    className={`w-full text-left text-xs p-3 rounded-xl border transition-all ${
+                                      isSelected 
+                                        ? "bg-indigo-950 border-indigo-500 text-indigo-200 font-semibold" 
+                                        : "bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-850"
+                                    }`}
+                                  >
+                                    {String.fromCharCode(65 + optIdx)}. {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Pagination buttons */}
+                        <div className="flex justify-between items-center pt-6 border-t border-slate-800 shrink-0">
+                          <button
+                            disabled={currentQuestionIndex === 0}
+                            onClick={() => setCurrentQuestionIndex(prev => prev - 1)}
+                            className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs px-3.5 py-1.5 rounded-xl"
+                          >
+                            Previous
+                          </button>
+                          
+                          {currentQuestionIndex < quizQuestions.length - 1 ? (
+                            <button
+                              onClick={() => setCurrentQuestionIndex(prev => prev + 1)}
+                              className="bg-indigo-600 hover:bg-indigo-700 text-xs px-4 py-1.5 rounded-xl font-bold"
+                            >
+                              Next Question
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => submitQuiz(false)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-xs px-5 py-1.5 rounded-xl font-extrabold"
+                            >
+                              Submit Assessment
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right Side: Secure Proctoring Sidebar */}
+                  <div className="w-full md:w-64 bg-slate-950 border-t md:border-t-0 md:border-l border-slate-800 p-4 flex flex-col shrink-0">
+                    <h5 className="font-extrabold text-xs text-slate-400 mb-3 tracking-widest uppercase">
+                      Proctoring Center
+                    </h5>
+                    
+                    {/* Live Camera Feed Simulator */}
+                    <div className="relative h-32 w-full bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-4">
+                      {streamRef.current ? (
+                        <video 
+                          ref={videoRef} 
+                          autoPlay 
+                          playsInline 
+                          muted 
+                          className="h-full w-full object-cover scale-x-[-1]" 
+                        />
+                      ) : (
+                        <div className="text-center p-2 space-y-1 text-indigo-400">
+                          <Camera className="h-6 w-6 mx-auto animate-pulse" />
+                          <p className="text-[10px] uppercase font-bold tracking-wider">Live AI Sandbox Feed</p>
+                          <p className="text-[9px] text-slate-500">Virtual Stream Validated</p>
+                        </div>
+                      )}
+                      <div className="absolute top-2 right-2 bg-red-600 h-2 w-2 rounded-full animate-ping" />
+                      <div className="absolute bottom-1 right-2 text-[9px] font-mono text-emerald-400 font-bold bg-slate-950/70 px-1 rounded">
+                        REC 720P
+                      </div>
+                    </div>
+
+                    {/* Strikes & cheating warning dashboard */}
+                    <div className="flex-1 overflow-y-auto space-y-3">
+                      <div>
+                        <div className="flex justify-between items-center text-xs mb-1">
+                          <span className="font-semibold text-slate-400">Strict Warning strikes:</span>
+                          <span className="font-bold text-amber-500">{warnings.length}/3</span>
+                        </div>
+                        <div className="flex gap-1">
+                          {[1, 2, 3].map((s) => (
+                            <div 
+                              key={s} 
+                              className={`h-2 flex-1 rounded ${
+                                s <= warnings.length ? 'bg-red-500 animate-pulse' : 'bg-slate-800'
+                              }`} 
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Active Logger */}
+                      <div className="space-y-1">
+                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-extrabold">Surveillance logs</p>
+                        <div className="bg-slate-900 border border-slate-850 rounded-lg p-2 h-20 overflow-y-auto text-[9px] font-mono text-slate-400 space-y-1 scrollbar-thin">
+                          {warnings.length === 0 ? (
+                            <p className="text-emerald-500 text-center py-2">✓ Zero violations detected</p>
+                          ) : (
+                            warnings.map((w, i) => (
+                              <p key={i} className="text-rose-400">{w}</p>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Interactive sandbox triggers */}
+                      <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                        <p className="text-[9px] text-slate-500 font-semibold text-center uppercase tracking-wider">
+                          Test Cheat Sandbox (Recruiter View)
+                        </p>
+                        <div className="grid grid-cols-2 gap-1">
+                          <button 
+                            disabled={isTerminated || internetFailed}
+                            onClick={() => triggerStrike("Minor look-away detected")}
+                            className="bg-slate-900 hover:bg-slate-850 text-slate-300 border border-slate-800 py-1 rounded text-[9px] cursor-pointer"
+                          >
+                            Look Away (Warning)
+                          </button>
+                          <button 
+                            disabled={isTerminated || internetFailed}
+                            onClick={() => terminateQuiz("Major Violation: Candidate opened a second communication browser tab.")}
+                            className="bg-slate-900 hover:bg-rose-950/30 text-rose-400 border border-slate-800 py-1 rounded text-[9px] cursor-pointer"
+                          >
+                            Switch Tab (Instant Fail)
+                          </button>
+                          <button 
+                            disabled={isTerminated || internetFailed}
+                            onClick={() => terminateQuiz("Major Violation: Another person entered the room.")}
+                            className="bg-slate-900 hover:bg-rose-950/30 text-rose-400 border border-slate-800 py-1 rounded text-[9px] cursor-pointer col-span-2"
+                          >
+                            Enter Room (Instant Fail)
+                          </button>
+                          <button 
+                            disabled={isTerminated || internetFailed}
+                            onClick={simulateInternetFailure}
+                            className="bg-amber-950/40 hover:bg-amber-900/30 text-amber-300 border border-amber-900 py-1 rounded text-[9px] cursor-pointer col-span-2"
+                          >
+                            🔌 Drop Internet (Test Recovery)
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              )}
+
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ===================== SIMULATED WEBHOOK EXAM PORTAL ===================== */}
+      <AnimatePresence>
+        {activeExamSession && (
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              className="bg-white rounded-2xl max-w-lg w-full shadow-2xl p-6 border border-slate-200"
+            >
+              <div className="flex items-center gap-2 mb-4 text-blue-600">
+                <Cpu className="h-6 w-6" />
+                <h4 className="font-extrabold text-lg text-slate-900">Partner Exam Portal (Redirect Simulation)</h4>
+              </div>
+
+              <div className="space-y-4">
+                <p className="text-xs text-slate-600">
+                  You have been redirected to the organization's host site <span className="font-mono text-blue-600 font-bold">{activeExamSession.job.examSiteUrl}</span>.
+                  The HireLink Proctor component is listening in the background.
+                </p>
+
+                <div className="bg-slate-50 border border-slate-150 rounded-xl p-4">
+                  <p className="text-xs font-semibold text-slate-700 mb-2 uppercase tracking-wide">Secure Session Metadata</p>
+                  <p className="text-xs text-slate-500 font-mono">Session ID: {activeExamSession.session.id}</p>
+                  <p className="text-xs text-slate-500 font-mono">Job ID: {activeExamSession.job.id}</p>
+                  <p className="text-xs text-slate-500 font-mono">Candidate ID: {profile?.name}</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Simulate Final Exam Score (%)</label>
+                  <input 
+                    type="number" 
+                    min="0" 
+                    max="100" 
+                    value={examScoreSim}
+                    onChange={(e) => setExamScoreSim(e.target.value)}
+                    className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Pass mark requirement: {activeExamSession.job.examPassScore || 70}%.
+                  </p>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button 
+                    onClick={() => setActiveExamSession(null)}
+                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel Session
+                  </button>
+                  <button 
+                    onClick={handleSimulateExamCompletion}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Submit Webhook Results
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ===================== APPEAL MODAL ===================== */}
+      <AnimatePresence>
+        {activeAppealApp && (
+          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              className="bg-white rounded-2xl max-w-md w-full shadow-2xl p-6 border border-slate-200"
+            >
+              <h4 className="font-extrabold text-lg text-slate-900 mb-2 flex items-center gap-1.5">
+                <ShieldAlert className="h-5 w-5 text-rose-600" />
+                Submit Assessment Appeal
+              </h4>
+              <p className="text-xs text-slate-500 mb-4">
+                You have a strict 4-day window following test termination/grading to file an appeal.
+              </p>
+
+              <form onSubmit={handlePostAppeal} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Reason for Appeal</label>
+                  <textarea 
+                    value={appealReason}
+                    onChange={(e) => setAppealReason(e.target.value)}
+                    rows={4}
+                    className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                    placeholder="Provide details about any device malfunctions, local network drops, or requested accommodation variables..."
+                    required
+                  />
+                </div>
+
+                <div className="flex gap-3">
+                  <button 
+                    type="button"
+                    onClick={() => setActiveAppealApp(null)}
+                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit"
+                    className="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    File Appeal
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ===================== DIGITAL CONTRACT SIGNATURE MODAL ===================== */}
+      <AnimatePresence>
+        {activeOfferApp && (
+          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              className="bg-white rounded-2xl max-w-xl w-full shadow-2xl p-6 border border-slate-200"
+            >
+              <h4 className="font-extrabold text-lg text-slate-900 mb-2 flex items-center gap-1.5">
+                <FileCheck className="h-5 w-5 text-emerald-600" />
+                Review & Sign Contract Offer
+              </h4>
+              <p className="text-xs text-slate-500 mb-4">
+                Congratulations! Kigali Tech Innovations has issued your employment offer contract.
+              </p>
+
+              <div className="bg-slate-50 border border-slate-150 rounded-xl p-4 h-48 overflow-y-auto text-xs text-slate-600 space-y-2 mb-4 scrollbar-thin font-serif leading-relaxed">
+                <p className="font-bold text-center text-slate-850">LETTER OF EMPLOYMENT AGREEMENT</p>
+                <p>This document constitutes an agreement between Kigali Tech Innovations ("the Employer") and the qualified Candidate ("the Employee") on this date.</p>
+                <p><strong>1. Position:</strong> You are offered the position of Software Engineer / Operations Manager as specified in your HireLink candidate profile.</p>
+                <p><strong>2. Compensation:</strong> Standard competitive compensation packages, health benefits, and performance bonuses will apply.</p>
+                <p><strong>3. Conduct:</strong> Employee agrees to uphold all corporate safety, intellectual property protection, and security regulations.</p>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Draw or Type Secure Electronic Signature (Full Name)
+                  </label>
+                  <input 
+                    type="text" 
+                    value={signatureText}
+                    onChange={(e) => setSignatureText(e.target.value)}
+                    className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl font-serif italic tracking-wide text-indigo-700 text-lg"
+                    placeholder="E.g., Eric Gakwaya"
+                    required
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Your digital key: HL-BLOCK-{calculateSimpleHash(signatureText).toUpperCase()}
+                  </p>
+                </div>
+
+                <div className="flex gap-3">
+                  <button 
+                    type="button"
+                    onClick={() => setActiveOfferApp(null)}
+                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button 
+                    onClick={handleSignContract}
+                    disabled={!signatureText}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      signatureText 
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700" 
+                        : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                    }`}
+                  >
+                    Complete Electronic Sign
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}

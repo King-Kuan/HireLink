@@ -1,1 +1,94 @@
 @import "tailwindcss";
+
+/* Smooth global transition for theme toggling */
+* {
+  transition-property: background-color, border-color, text-decoration-color, fill, stroke;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
+
+/* Global Theme Variables and Dark Mode Overrides */
+html.dark, .dark {
+  color-scheme: dark;
+}
+
+/* Ensure body respects active theme */
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.dark body {
+  background-color: #020617 !important; /* slate-950 */
+  color: #f8fafc !important; /* slate-50 */
+}
+
+/* Intelligent background, text, and border conversions for components */
+.dark .bg-white {
+  background-color: #0f172a !important; /* slate-900 */
+  color: #f1f5f9 !important;
+}
+
+.dark .bg-slate-50, 
+.dark .bg-slate-100, 
+.dark .bg-slate-150 {
+  background-color: #020617 !important; /* slate-950 */
+}
+
+.dark .bg-indigo-50,
+.dark .bg-indigo-50/50,
+.dark .bg-blue-50/40,
+.dark .bg-amber-50/40 {
+  background-color: #1e1b4b/40 !important; /* dark indigo tint */
+  color: #e0e7ff !important;
+}
+
+/* High contrast text overrides */
+.dark .text-slate-900, 
+.dark .text-slate-800, 
+.dark .text-slate-750,
+.dark .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+
+.dark .text-slate-650,
+.dark .text-slate-600, 
+.dark .text-slate-500 {
+  color: #cbd5e1 !important;
+}
+
+.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+/* Border overrides */
+.dark .border-slate-100, 
+.dark .border-slate-150, 
+.dark .border-slate-200, 
+.dark .border-slate-300 {
+  border-color: #1e293b !important; /* slate-800 */
+}
+
+/* Form input, select, and textarea styling */
+.dark input, 
+.dark textarea, 
+.dark select {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+.dark input::placeholder, 
+.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Modal and dialog specific overrides */
+.dark .shadow-sm,
+.dark .shadow-md,
+.dark .shadow-lg,
+.dark .shadow-xl,
+.dark .shadow-2xl {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.3) !important;
+}
+

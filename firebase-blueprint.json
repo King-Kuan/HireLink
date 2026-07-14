@@ -1,0 +1,260 @@
+{
+  "entities": {
+    "Company": {
+      "title": "Company",
+      "description": "Represents an organization using the HireLink platform.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Organization name." },
+        "plan": { "type": "string", "description": "Billing plan (e.g. Free, Growth, Enterprise)." },
+        "billingStatus": { "type": "string", "description": "Active or delinquent." },
+        "directorId": { "type": "string", "description": "The UID of the Director admin." }
+      },
+      "required": ["name", "plan", "billingStatus", "directorId"]
+    },
+    "OrgUser": {
+      "title": "Organization User",
+      "description": "A recruiter or director within a company.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["director", "recruiter"] },
+        "name": { "type": "string" },
+        "recruiterId": { "type": "string", "description": "Optional recruiter ID." }
+      },
+      "required": ["email", "role", "name"]
+    },
+    "Job": {
+      "title": "Job Posting",
+      "description": "A job opening published by a company recruiter.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "slug": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "published", "closed"] },
+        "requirements": { "type": "array" },
+        "requiredCertificate": { "type": "string" },
+        "psychometricRequired": { "type": "boolean" },
+        "psychometricConfig": { "type": "object" },
+        "examSiteUrl": { "type": "string" },
+        "examDurationMinutes": { "type": "number" },
+        "examPassScore": { "type": "number" },
+        "seoMeta": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["title", "description", "slug", "status", "requiredCertificate", "psychometricRequired"]
+    },
+    "Application": {
+      "title": "Job Application",
+      "description": "A candidate's application for a specific job.",
+      "type": "object",
+      "properties": {
+        "candidateId": { "type": "string" },
+        "candidateName": { "type": "string" },
+        "candidateEmail": { "type": "string" },
+        "stage": { "type": "string", "enum": ["applied", "screening", "psychometric", "exam", "interview", "offer", "onboarding", "rejected"] },
+        "stageHistory": { "type": "array" },
+        "certificateMatch": { "type": "boolean" },
+        "psychometricScore": { "type": "number" },
+        "psychometricPassed": { "type": "boolean" },
+        "examScore": { "type": "number" },
+        "examPassed": { "type": "boolean" },
+        "interviewFeedback": { "type": "string" },
+        "offerLetterUrl": { "type": "string" },
+        "offerSignedAt": { "type": "string", "format": "date-time" },
+        "cvUrl": { "type": "string" },
+        "idCardUrl": { "type": "string" },
+        "certificateUrl": { "type": "string" },
+        "idVerified": { "type": "boolean" },
+        "idVerifiedBy": { "type": "string" },
+        "idVerifiedAt": { "type": "string", "format": "date-time" },
+        "appliedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidateId", "candidateName", "candidateEmail", "stage", "appliedAt"]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "A job seeker profile.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "idCardUrl": { "type": "string" },
+        "certificateUrl": { "type": "string" },
+        "certificateName": { "type": "string" },
+        "cvUrl": { "type": "string" },
+        "profileComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "profileComplete"]
+    },
+    "PsychometricTest": {
+      "title": "Psychometric Test",
+      "description": "A psychometric test configuration created for a job.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "jobId": { "type": "string" },
+        "distribution": { "type": "string" },
+        "passScore": { "type": "number" },
+        "categories": { "type": "array" },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      }
+    },
+    "PsychometricAttempt": {
+      "title": "Psychometric Attempt",
+      "description": "A candidate's attempt at a psychometric test.",
+      "type": "object",
+      "properties": {
+        "applicationId": { "type": "string" },
+        "candidateId": { "type": "string" },
+        "testId": { "type": "string" },
+        "answers": { "type": "array" },
+        "score": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "terminated": { "type": "boolean" },
+        "terminationReason": { "type": "string" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "internetDropped": { "type": "boolean" },
+        "restartedWithNewQuestions": { "type": "boolean" }
+      }
+    },
+    "GlobalQuestion": {
+      "title": "Global Psychometric Question",
+      "description": "A question in the global psychometric bank (Super Admin only).",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string" },
+        "difficulty": { "type": "number" },
+        "question": { "type": "string" },
+        "options": { "type": "array" },
+        "correctAnswer": { "type": "number" },
+        "marks": { "type": "number" },
+        "duplicateCheckHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      }
+    },
+    "AttendingCode": {
+      "title": "Attending Code",
+      "description": "An in-person code to unlock an exam session.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "applicationId": { "type": "string" },
+        "code": { "type": "string" },
+        "generatedBy": { "type": "string" },
+        "deliveredInPerson": { "type": "boolean" },
+        "deliveredAt": { "type": "string", "format": "date-time" },
+        "used": { "type": "boolean" },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ExamSession": {
+      "title": "Exam Session",
+      "description": "An active or completed exam session for a job.",
+      "type": "object",
+      "properties": {
+        "attendingCodeId": { "type": "string" },
+        "applicationId": { "type": "string" },
+        "candidateId": { "type": "string" },
+        "examId": { "type": "string" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "score": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "terminated": { "type": "boolean" },
+        "terminationReason": { "type": "string" },
+        "internetDropped": { "type": "boolean" },
+        "restartedWithNewQuestions": { "type": "boolean" }
+      }
+    },
+    "ProctoringEvent": {
+      "title": "Proctoring Event",
+      "description": "A detected cheating attempt or warning during a test or exam.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "type": { "type": "string" },
+        "category": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "warningCount": { "type": "number" },
+        "snapshotUrl": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "Appeal": {
+      "title": "Candidate Appeal",
+      "description": "An appeal against a failed exam or psychometric test.",
+      "type": "object",
+      "properties": {
+        "applicationId": { "type": "string" },
+        "candidateId": { "type": "string" },
+        "relatedTestType": { "type": "string" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "appealDeadline": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" },
+        "reason": { "type": "string" },
+        "adminNotes": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/companies/{companyId}": {
+      "schema": "Company",
+      "description": "Organization documents."
+    },
+    "/companies/{companyId}/users/{userId}": {
+      "schema": "OrgUser",
+      "description": "Recruiters and directors of the company."
+    },
+    "/companies/{companyId}/jobs/{jobId}": {
+      "schema": "Job",
+      "description": "Job postings."
+    },
+    "/companies/{companyId}/jobs/{jobId}/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Applications submitted for a job."
+    },
+    "/candidates/{candidateId}": {
+      "schema": "Candidate",
+      "description": "Candidate profiles."
+    },
+    "/companies/{companyId}/psychometricTests/{testId}": {
+      "schema": "PsychometricTest",
+      "description": "Company psychometric test configs."
+    },
+    "/psychometricAttempts/{attemptId}": {
+      "schema": "PsychometricAttempt",
+      "description": "Candidate psychometric quiz attempts."
+    },
+    "/globalQuestions/{questionId}": {
+      "schema": "GlobalQuestion",
+      "description": "Global psychometric question bank (Super Admin)."
+    },
+    "/attendingCodes/{codeId}": {
+      "schema": "AttendingCode",
+      "description": "Generated exam attending codes."
+    },
+    "/examSessions/{sessionId}": {
+      "schema": "ExamSession",
+      "description": "Exam sessions."
+    },
+    "/proctoringEvents/{eventId}": {
+      "schema": "ProctoringEvent",
+      "description": "cheating violation logs."
+    },
+    "/appeals/{appealId}": {
+      "schema": "Appeal",
+      "description": "Job application appeals."
+    }
+  }
+}

@@ -1,0 +1,689 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  collection, 
+  getDocs, 
+  doc, 
+  getDoc, 
+  setDoc, 
+  query, 
+  where 
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { Job, Application, Candidate } from '../types';
+import { 
+  Briefcase, 
+  Search, 
+  Filter, 
+  Award, 
+  ShieldCheck, 
+  CheckCircle, 
+  AlertTriangle, 
+  ArrowRight, 
+  Building2, 
+  Clock, 
+  Sparkles, 
+  FileText, 
+  Lock, 
+  X,
+  HelpCircle,
+  GraduationCap,
+  ListRestart
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+
+interface HomePanelProps {
+  currentUser: any | null;
+  onNavigateToAuth: (mode: 'login' | 'register') => void;
+  onNavigateToDashboard: () => void;
+  theme: 'light' | 'dark';
+}
+
+export default function HomePanel({ 
+  currentUser, 
+  onNavigateToAuth, 
+  onNavigateToDashboard,
+  theme 
+}: HomePanelProps) {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [loading, setLoading] = useState(true);
+  
+  // Filtering & Search states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCertificate, setSelectedCertificate] = useState('all');
+  const [proctorRequiredFilter, setProctorRequiredFilter] = useState('all');
+  const [institutionCategoryFilter, setInstitutionCategoryFilter] = useState('all');
+
+  // Application Modal States
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [candidateProfile, setCandidateProfile] = useState<Candidate | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applicationSuccess, setApplicationSuccess] = useState(false);
+  const [hasAlreadyApplied, setHasAlreadyApplied] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  // 1. Fetch public jobs
+  useEffect(() => {
+    const fetchJobs = async () => {
+      try {
+        const companiesSnap = await getDocs(collection(db, 'companies'));
+        const allJobs: Job[] = [];
+        
+        for (const compDoc of companiesSnap.docs) {
+          const compData = compDoc.data();
+          const jobsSnap = await getDocs(collection(db, 'companies', compDoc.id, 'jobs'));
+          
+          jobsSnap.docs.forEach(jDoc => {
+            const jData = jDoc.data() as Job;
+            // Only list published jobs
+            if (jData.status === 'published') {
+              jData.id = jDoc.id;
+              jData.companyId = compDoc.id;
+              jData.companyName = compData.name;
+              // Add custom billing tier category for filtering
+              (jData as any).companyCategory = compData.plan || 'Growth';
+              allJobs.push(jData);
+            }
+          });
+        }
+        setJobs(allJobs);
+      } catch (err) {
+        console.error("Error fetching jobs for public directory:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchJobs();
+  }, []);
+
+  // 2. Fetch candidate profile when opening the apply modal
+  const handleOpenApplyModal = async (job: Job) => {
+    setSelectedJob(job);
+    setApplicationSuccess(false);
+    setErrorMessage('');
+    setHasAlreadyApplied(false);
+
+    if (!currentUser) {
+      // User is not logged in, prompt to authenticate
+      return;
+    }
+
+    if (currentUser.role !== 'candidate') {
+      // User is logged in but not as candidate
+      return;
+    }
+
+    setLoadingProfile(true);
+    try {
+      // Fetch Candidate profile
+      const candDoc = await getDoc(doc(db, 'candidates', currentUser.uid));
+      if (candDoc.exists()) {
+        const candData = candDoc.data() as Candidate;
+        setCandidateProfile(candData);
+      }
+
+      // Check if already applied
+      const appRef = doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', `app_${currentUser.uid}`);
+      const appSnap = await getDoc(appRef);
+      
+      // Also query by candidateId as fallback
+      const appsCol = collection(db, 'companies', job.companyId, 'jobs', job.id, 'applications');
+      const q = query(appsCol, where('candidateId', '==', currentUser.uid));
+      const qSnap = await getDocs(q);
+
+      if (appSnap.exists() || !qSnap.empty) {
+        setHasAlreadyApplied(true);
+      }
+    } catch (err) {
+      console.error("Error checking profile or application state:", err);
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const handleConfirmApply = async () => {
+    if (!currentUser || !selectedJob) return;
+    setApplying(true);
+    setErrorMessage('');
+
+    try {
+      const docId = `app_${Date.now()}`;
+      const candidateCert = candidateProfile?.certificateName || '';
+      
+      // Qualification logic
+      const hasMatch = candidateCert.toLowerCase().trim() === selectedJob.requiredCertificate.toLowerCase().trim();
+      
+      const newApp: Application = {
+        id: docId,
+        jobId: selectedJob.id,
+        companyId: selectedJob.companyId,
+        candidateId: currentUser.uid,
+        candidateName: currentUser.name,
+        candidateEmail: currentUser.email,
+        stage: hasMatch ? (selectedJob.psychometricRequired ? 'psychometric' : 'exam') : 'applied',
+        stageHistory: [
+          {
+            stage: 'applied',
+            timestamp: new Date().toISOString(),
+            note: "Applied via HireLink public directory listings."
+          }
+        ],
+        certificateMatch: hasMatch,
+        cvUrl: candidateProfile?.cvUrl || '',
+        idCardUrl: candidateProfile?.idCardUrl || '',
+        certificateUrl: candidateProfile?.certificateUrl || '',
+        appliedAt: new Date().toISOString()
+      };
+
+      if (hasMatch && selectedJob.psychometricRequired) {
+        newApp.stageHistory.push({
+          stage: 'psychometric',
+          timestamp: new Date().toISOString(),
+          note: "Auto-promoted to psychometric evaluation based on matching credentials."
+        });
+      }
+
+      // Save application
+      await setDoc(doc(db, 'companies', selectedJob.companyId, 'jobs', selectedJob.id, 'applications', docId), newApp);
+      setApplicationSuccess(true);
+    } catch (err: any) {
+      console.error("Error submitting application:", err);
+      setErrorMessage(err.message || "Failed to submit application. Please try again.");
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  // Filter logic
+  const filteredJobs = jobs.filter(job => {
+    const matchesSearch = 
+      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (job.companyName && job.companyName.toLowerCase().includes(searchQuery.toLowerCase()));
+
+    const matchesCertificate = 
+      selectedCertificate === 'all' || 
+      job.requiredCertificate.toLowerCase() === selectedCertificate.toLowerCase();
+
+    const matchesProctor = 
+      proctorRequiredFilter === 'all' || 
+      (proctorRequiredFilter === 'required' && job.psychometricRequired) ||
+      (proctorRequiredFilter === 'not_required' && !job.psychometricRequired);
+
+    const matchesCategory =
+      institutionCategoryFilter === 'all' ||
+      (job as any).companyCategory === institutionCategoryFilter;
+
+    return matchesSearch && matchesCertificate && matchesProctor && matchesCategory;
+  });
+
+  // Unique certificates for filter dropdown
+  const uniqueCertificates = Array.from(new Set(jobs.map(j => j.requiredCertificate)));
+
+  return (
+    <div className="space-y-8" id="public_home_panel">
+      
+      {/* GORGEOUS HERO HEADER */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 rounded-3xl p-8 md:p-12 border border-slate-800 shadow-xl text-white">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,_var(--tw-gradient-stops))] from-blue-500/10 via-transparent to-transparent pointer-events-none" />
+        
+        <div className="max-w-3xl space-y-4 relative z-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/10 border border-indigo-500/25 rounded-full text-xs font-bold text-indigo-300 uppercase tracking-widest">
+            <Sparkles className="h-3.5 w-3.5 animate-pulse text-indigo-400" />
+            <span>Active Vacancy Pool</span>
+          </div>
+          
+          <h1 className="text-3xl md:text-4xl font-black tracking-tight leading-tight">
+            Explore Elite Tech & Management Vacancies
+          </h1>
+          <p className="text-sm md:text-base text-slate-300 leading-relaxed max-w-2xl">
+            HireLink connects qualified applicants with proctored evaluation workspaces. Search current openings, verify certificate requirements, and complete secure psychometric assessments.
+          </p>
+
+          {!currentUser && (
+            <div className="pt-4 flex flex-wrap gap-3">
+              <button
+                onClick={() => onNavigateToAuth('register')}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-5 py-3 rounded-xl transition-all shadow-lg shadow-indigo-950/40 hover:-translate-y-0.5 cursor-pointer"
+              >
+                Create Candidate Account
+              </button>
+              <button
+                onClick={() => onNavigateToAuth('login')}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs px-5 py-3 rounded-xl transition-all hover:-translate-y-0.5 cursor-pointer"
+              >
+                Sign In to Apply
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* FILTER & SEARCH PANEL */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-5 shadow-sm space-y-4 transition-all">
+        <div className="flex flex-col lg:flex-row gap-4 items-center justify-between">
+          
+          {/* Text Search */}
+          <div className="relative w-full lg:max-w-md">
+            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search by role, company, or tech stack..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 pl-10 pr-4 py-3 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-100 transition-all"
+            />
+          </div>
+
+          {/* Controls dropdowns */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full lg:w-auto">
+            
+            {/* Certificate filter */}
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-850">
+              <GraduationCap className="h-4 w-4 text-indigo-500 shrink-0" />
+              <select
+                value={selectedCertificate}
+                onChange={(e) => setSelectedCertificate(e.target.value)}
+                className="bg-transparent border-0 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none py-1 w-full cursor-pointer"
+              >
+                <option value="all">All Certificates</option>
+                {uniqueCertificates.map((cert, idx) => (
+                  <option key={idx} value={cert}>{cert}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Proctor required filter */}
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-850">
+              <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+              <select
+                value={proctorRequiredFilter}
+                onChange={(e) => setProctorRequiredFilter(e.target.value)}
+                className="bg-transparent border-0 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none py-1 w-full cursor-pointer"
+              >
+                <option value="all">All Evaluators</option>
+                <option value="required">Psychometrics Required</option>
+                <option value="not_required">No Psychometrics</option>
+              </select>
+            </div>
+
+            {/* Institutional category filter */}
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-850">
+              <Building2 className="h-4 w-4 text-blue-500 shrink-0" />
+              <select
+                value={institutionCategoryFilter}
+                onChange={(e) => setInstitutionCategoryFilter(e.target.value)}
+                className="bg-transparent border-0 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none py-1 w-full cursor-pointer"
+              >
+                <option value="all">All Tier Tiers</option>
+                <option value="Free">Free Workspaces</option>
+                <option value="Growth">Growth Institutions</option>
+                <option value="Enterprise">Sovereign Enterprises</option>
+              </select>
+            </div>
+
+          </div>
+
+        </div>
+
+        {/* Filters Summary */}
+        {(searchQuery || selectedCertificate !== 'all' || proctorRequiredFilter !== 'all' || institutionCategoryFilter !== 'all') && (
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-850 flex items-center justify-between text-[11px] text-slate-500">
+            <span>Found <span className="font-bold text-indigo-600">{filteredJobs.length}</span> active vacancies matching filters</span>
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCertificate('all');
+                setProctorRequiredFilter('all');
+                setInstitutionCategoryFilter('all');
+              }}
+              className="text-indigo-600 font-bold hover:underline cursor-pointer flex items-center gap-1"
+            >
+              <ListRestart className="h-3.5 w-3.5" />
+              <span>Reset Filters</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* VACANCY CARDS GRID */}
+      {loading ? (
+        <div className="py-20 text-center space-y-4">
+          <div className="h-8 w-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs text-slate-400 uppercase tracking-widest font-mono">Loading available vacancies...</p>
+        </div>
+      ) : filteredJobs.length === 0 ? (
+        <div className="py-16 text-center bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-850 rounded-2xl space-y-3">
+          <Briefcase className="h-10 w-10 text-slate-300 mx-auto" />
+          <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">No active vacancies found</h3>
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">Try adjusting your filters or search terms to find matching active roles.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {filteredJobs.map((job) => (
+            <motion.div
+              layout
+              key={job.id}
+              className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-2xl p-6 hover:shadow-md transition-all flex flex-col justify-between space-y-5"
+            >
+              {/* Header block */}
+              <div className="space-y-3">
+                <div className="flex justify-between items-start gap-2">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1 text-[9px] bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded font-black uppercase border border-slate-200 dark:border-slate-800">
+                      <Building2 className="h-2.5 w-2.5 text-slate-400" />
+                      {job.companyName || "Verified Partner"}
+                    </span>
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">{job.title}</h3>
+                  </div>
+                  
+                  {/* Category Plan indicators */}
+                  <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded shrink-0 border ${
+                    (job as any).companyCategory === 'Enterprise' 
+                      ? 'bg-rose-50 text-rose-700 border-rose-200/50 dark:bg-rose-950/20 dark:text-rose-400' 
+                      : (job as any).companyCategory === 'Growth'
+                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200/50 dark:bg-indigo-950/20 dark:text-indigo-400'
+                      : 'bg-slate-50 text-slate-600 border-slate-200/50 dark:bg-slate-950/20 dark:text-slate-400'
+                  }`}>
+                    {(job as any).companyCategory || 'Growth'} Tenant
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">
+                  {job.description}
+                </p>
+                
+                {/* Requirements list */}
+                {job.requirements && job.requirements.length > 0 && (
+                  <div className="space-y-1 pt-1.5">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Key Criteria:</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {job.requirements.slice(0, 3).map((req, i) => (
+                        <span key={i} className="text-[10px] bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-800 dark:text-indigo-300 px-2 py-0.5 rounded-md font-semibold">
+                          {req}
+                        </span>
+                      ))}
+                      {job.requirements.length > 3 && (
+                        <span className="text-[10px] text-slate-400 font-bold px-1 py-0.5">+{job.requirements.length - 3} more</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom block: verification details and CTA */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-850 space-y-4">
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850">
+                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Verification Standard</p>
+                    <p className="font-bold text-slate-700 dark:text-slate-200 mt-0.5 truncate" title={job.requiredCertificate}>
+                      {job.requiredCertificate}
+                    </p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
+                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Proctored Evaluation</p>
+                    <p className="font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex items-center gap-1 text-[10px]">
+                      {job.psychometricRequired ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                          <span>Psychometrics + Exams</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                          <span>Standard Exam</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => handleOpenApplyModal(job)}
+                  className="w-full bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <span>Apply to Vacancy</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
+
+      {/* DETAILED CAPABILITIES & PRICING ARCHITECTURE (Non-intrusive collapsible section) */}
+      <div className="bg-indigo-50 dark:bg-slate-900/40 rounded-2xl p-6 border border-indigo-100 dark:border-slate-800 space-y-4 transition-all">
+        <div className="flex items-center gap-2">
+          <HelpCircle className="h-5 w-5 text-indigo-600" />
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">Understanding Institution Tiers & Capabilities</h4>
+        </div>
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          Sovereign hiring partners are grouped into categories governing proctoring parameters, proctor staff seats, and continuous automated facial anti-cheat indices. Active business owners can access individual pricing and billing upgrade structures from their central management panels.
+        </p>
+      </div>
+
+      {/* GORGEOUS MODAL OVERLAYS */}
+      <AnimatePresence>
+        {selectedJob && (
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-lg w-full p-6 md:p-8 space-y-6 shadow-2xl relative"
+            >
+              {/* Close Button */}
+              <button
+                onClick={() => setSelectedJob(null)}
+                className="absolute right-4 top-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+
+              {/* Dynamic Modal Views */}
+              {!currentUser ? (
+                // 1. Logged Out prompt
+                <div className="space-y-5 text-center py-4">
+                  <div className="h-12 w-12 bg-amber-50 dark:bg-amber-950/30 rounded-full flex items-center justify-center mx-auto border border-amber-200">
+                    <Lock className="h-5 w-5 text-amber-600" />
+                  </div>
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">Authentication Required</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+                      You must be logged in as a candidate to submit applications and take the secure proctored exams.
+                    </p>
+                  </div>
+                  <div className="flex gap-3 justify-center pt-2">
+                    <button
+                      onClick={() => {
+                        setSelectedJob(null);
+                        onNavigateToAuth('login');
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-5 py-2.5 rounded-xl cursor-pointer"
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      onClick={() => {
+                        setSelectedJob(null);
+                        onNavigateToAuth('register');
+                      }}
+                      className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-850 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs px-5 py-2.5 rounded-xl cursor-pointer"
+                    >
+                      Register
+                    </button>
+                  </div>
+                </div>
+              ) : currentUser.role !== 'candidate' ? (
+                // 2. Business User error
+                <div className="space-y-4 text-center py-4">
+                  <div className="h-12 w-12 bg-rose-50 dark:bg-rose-950/30 rounded-full flex items-center justify-center mx-auto border border-rose-200">
+                    <AlertTriangle className="h-5 w-5 text-rose-600" />
+                  </div>
+                  <div className="space-y-2">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Incorrect Profile Access</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+                      You are signed in under a <span className="font-bold text-rose-500 uppercase">{currentUser.role}</span> staff account. Only verified Candidate accounts can apply for vacancies.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setSelectedJob(null)}
+                    className="w-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 font-bold py-2 px-4 rounded-xl text-xs cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              ) : hasAlreadyApplied ? (
+                // 3. Already applied
+                <div className="space-y-4 text-center py-4">
+                  <div className="h-12 w-12 bg-emerald-50 dark:bg-emerald-950/30 rounded-full flex items-center justify-center mx-auto border border-emerald-200">
+                    <CheckCircle className="h-5 w-5 text-emerald-600" />
+                  </div>
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Already Applied</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+                      You have already submitted an active application for <span className="font-bold text-slate-800 dark:text-slate-100">{selectedJob.title}</span>. Please access your dashboard to complete proctored evaluations.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      onClick={() => {
+                        setSelectedJob(null);
+                        onNavigateToDashboard();
+                      }}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-4 rounded-xl text-xs cursor-pointer shadow-sm"
+                    >
+                      Open Candidate Portal
+                    </button>
+                    <button
+                      onClick={() => setSelectedJob(null)}
+                      className="w-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : applicationSuccess ? (
+                // 4. Submission Success
+                <div className="space-y-4 text-center py-4 animate-fade-in">
+                  <div className="h-12 w-12 bg-emerald-50 dark:bg-emerald-950/30 rounded-full flex items-center justify-center mx-auto border border-emerald-200">
+                    <CheckCircle className="h-5 w-5 text-emerald-600 animate-bounce" />
+                  </div>
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Application Received!</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+                      Your credentials for <span className="font-bold text-slate-850 dark:text-slate-100">{selectedJob.title}</span> have been verified. Access your secure Candidate dashboard to complete proctored assessments.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedJob(null);
+                      onNavigateToDashboard();
+                    }}
+                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all cursor-pointer"
+                  >
+                    Go to Candidate Dashboard
+                  </button>
+                </div>
+              ) : (
+                // 5. Standard Apply Form & Verification
+                <div className="space-y-5">
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Confirm Application</h3>
+                    <p className="text-xs text-slate-400 mt-1 uppercase font-bold tracking-wider">{selectedJob.companyName}</p>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-850 space-y-3">
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Applying For:</p>
+                      <p className="text-xs font-extrabold text-indigo-600 mt-0.5">{selectedJob.title}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Required Certificate:</p>
+                      <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-0.5">{selectedJob.requiredCertificate}</p>
+                    </div>
+                  </div>
+
+                  {loadingProfile ? (
+                    <div className="py-6 text-center space-y-2">
+                      <div className="h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" />
+                      <p className="text-[10px] text-slate-400 font-mono uppercase">Retrieving credential indices...</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Your Verified Profile Credentials:</p>
+                      <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-850 space-y-1.5 text-xs">
+                        <p className="font-bold text-slate-800 dark:text-slate-200">{currentUser.name}</p>
+                        <p className="text-slate-500 font-semibold text-[11px]">{currentUser.email}</p>
+                        
+                        {candidateProfile?.certificateName ? (
+                          <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850 flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Degree Verification:</span>
+                            {candidateProfile.certificateName.toLowerCase().trim() === selectedJob.requiredCertificate.toLowerCase().trim() ? (
+                              <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-black px-2 py-0.5 rounded uppercase">
+                                Verified Match
+                              </span>
+                            ) : (
+                              <span className="text-[10px] bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 font-black px-2 py-0.5 rounded uppercase">
+                                Credentials Mismatch
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850">
+                            <p className="text-[11px] text-slate-400 italic">No verified certificate in profile. You can upload one later in Candidate Panel.</p>
+                          </div>
+                        )}
+                      </div>
+                      
+                      {candidateProfile?.certificateName && candidateProfile.certificateName.toLowerCase().trim() !== selectedJob.requiredCertificate.toLowerCase().trim() && (
+                        <div className="p-3 bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/50 dark:border-amber-800/50 rounded-xl flex items-start gap-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                          <p className="leading-relaxed font-semibold">Your degree does not match the strict requirement. Recruiter staff may manually decline your application unless updated.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {errorMessage && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                      <span>{errorMessage}</span>
+                    </div>
+                  )}
+
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      onClick={handleConfirmApply}
+                      disabled={applying || loadingProfile}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
+                    >
+                      {applying ? (
+                        <>
+                          <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Submitting Application...</span>
+                        </>
+                      ) : (
+                        <span>Confirm & Submit Application</span>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setSelectedJob(null)}
+                      disabled={applying}
+                      className="w-full bg-slate-100 dark:bg-slate-850 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}

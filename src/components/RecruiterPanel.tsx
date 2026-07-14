@@ -1,0 +1,822 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  collection, 
+  getDocs, 
+  doc, 
+  setDoc, 
+  updateDoc, 
+  query, 
+  where,
+  onSnapshot
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { 
+  Job, 
+  Application, 
+  Candidate, 
+  AttendingCode, 
+  ProctoringEvent, 
+  Appeal 
+} from '../types';
+import { 
+  Briefcase, 
+  Users, 
+  Plus, 
+  Key, 
+  Radio, 
+  AlertTriangle, 
+  CheckCircle, 
+  XCircle, 
+  Award, 
+  ShieldCheck, 
+  Clock, 
+  UserCheck, 
+  FileText, 
+  Cpu, 
+  Sparkles,
+  ExternalLink
+} from 'lucide-react';
+
+export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [attendingCodes, setAttendingCodes] = useState<AttendingCode[]>([]);
+  const [proctoringEvents, setProctoringEvents] = useState<ProctoringEvent[]>([]);
+  const [appeals, setAppeals] = useState<Appeal[]>([]);
+  const [candidates, setCandidates] = useState<{ [id: string]: Candidate }>({});
+  
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+
+  // New Job Form States
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [requiredCertificate, setRequiredCertificate] = useState("Bachelor's Degree in Computer Science");
+  const [psychometricRequired, setPsychometricRequired] = useState(true);
+  const [distribution, setDistribution] = useState<'balanced' | 'analytical' | 'intermediate' | 'contrast' | 'uniform'>('balanced');
+  const [passScore, setPassScore] = useState(60);
+  const [examSiteUrl, setExamSiteUrl] = useState('https://exams.kigalitech.rw/software-eng');
+  const [examDuration, setExamDuration] = useState(60);
+  const [examPassScore, setExamPassScore] = useState(70);
+
+  useEffect(() => {
+    // 1. Listen to jobs
+    const unsubJobs = onSnapshot(collection(db, 'companies', companyId, 'jobs'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Job));
+      setJobs(list);
+    });
+
+    // 2. Fetch candidates reference
+    const loadCandidates = async () => {
+      try {
+        const cSnap = await getDocs(collection(db, 'candidates'));
+        const map: { [id: string]: Candidate } = {};
+        cSnap.docs.forEach(doc => {
+          map[doc.id] = { id: doc.id, ...doc.data() } as Candidate;
+        });
+        setCandidates(map);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    loadCandidates();
+
+    // 3. Listen to applications
+    // Query all jobs for companyId
+    const unsubApps = onSnapshot(collection(db, 'companies', companyId, 'jobs'), async (jobsSnap) => {
+      const list: Application[] = [];
+      for (const jDoc of jobsSnap.docs) {
+        onSnapshot(collection(db, 'companies', companyId, 'jobs', jDoc.id, 'applications'), (appsSnap) => {
+          appsSnap.docs.forEach(doc => {
+            const app = doc.data() as Application;
+            app.id = doc.id;
+            app.jobId = jDoc.id;
+            app.companyId = companyId;
+            setApplications(prev => {
+              const filtered = prev.filter(p => p.id !== app.id);
+              return [...filtered, app];
+            });
+          });
+        });
+      }
+    });
+
+    // 4. Listen to attending codes
+    const unsubCodes = onSnapshot(collection(db, 'attendingCodes'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AttendingCode));
+      setAttendingCodes(list);
+    });
+
+    // 5. Listen to proctoring events
+    const unsubEvents = onSnapshot(collection(db, 'proctoringEvents'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProctoringEvent));
+      setProctoringEvents(list);
+    });
+
+    // 6. Listen to appeals
+    const unsubAppeals = onSnapshot(collection(db, 'appeals'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Appeal));
+      setAppeals(list);
+    });
+
+    setLoading(false);
+
+    return () => {
+      unsubJobs();
+      unsubApps();
+      unsubCodes();
+      unsubEvents();
+      unsubAppeals();
+    };
+  }, []);
+
+  // Post new job listing
+  const handleCreateJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const jobId = `job_${Date.now()}`;
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random()*1000);
+
+    try {
+      const newJob: Job = {
+        id: jobId,
+        companyId,
+        title,
+        description,
+        slug,
+        status: 'published',
+        requirements: ["Proficient in core requirements", "Pass security proctored screening"],
+        requiredCertificate,
+        psychometricRequired,
+        psychometricConfig: {
+          distribution,
+          passScore,
+          categories: ["Cognitive Ability", "Work Ethic & Conscientiousness", "Emotional Stability & Stress Tolerance"]
+        },
+        examSiteUrl,
+        examDurationMinutes: examDuration,
+        examPassScore,
+        seoMeta: {
+          title: `${title} Job opportunity in Kigali, Rwanda | HireLink`,
+          description: `Apply for ${title} position. Minimum requirement: ${requiredCertificate}.`,
+          keywords: [title.toLowerCase(), "rwanda jobs", "hirelink careers"]
+        },
+        createdAt: new Date().toISOString(),
+        createdBy: "recruiter_claudine"
+      };
+
+      await setDoc(doc(db, 'companies', companyId, 'jobs', jobId), newJob);
+      setJobs(prev => [...prev, newJob]);
+      setShowCreateForm(false);
+      setTitle('');
+      setDescription('');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Move Candidate along the hiring stages
+  const handleUpdateStage = async (app: Application, nextStage: Application['stage'], noteText = '') => {
+    try {
+      const updatedApp = {
+        ...app,
+        stage: nextStage,
+        stageHistory: [
+          ...app.stageHistory,
+          {
+            stage: nextStage,
+            timestamp: new Date().toISOString(),
+            note: noteText || `Promoted to ${nextStage} stage by Claudine (Recruiter).`
+          }
+        ]
+      };
+      await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Recruiter verifies Physical ID Card on test day
+  const handleVerifyCandidateID = async (app: Application) => {
+    try {
+      const updatedApp = {
+        ...app,
+        idVerified: true,
+        idVerifiedBy: "rec_001",
+        idVerifiedAt: new Date().toISOString(),
+        stageHistory: [
+          ...app.stageHistory,
+          {
+            stage: app.stage,
+            timestamp: new Date().toISOString(),
+            note: "Physical ID Card verified manually by in-person proctor monitor."
+          }
+        ]
+      };
+      await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Generate attend code: HL-XXXX-XXXX
+  const handleGenerateCode = async (app: Application) => {
+    const codeId = `code_${Date.now()}`;
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // No O,0,I,1
+    let randomPart1 = '';
+    let randomPart2 = '';
+    for (let i = 0; i < 4; i++) {
+      randomPart1 += chars.charAt(Math.floor(Math.random() * chars.length));
+      randomPart2 += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const code = `HL-${randomPart1}-${randomPart2}`;
+    const expDate = new Date();
+    expDate.setHours(expDate.getHours() + 24); // valid for 24h
+
+    try {
+      const newCode: AttendingCode = {
+        id: codeId,
+        examId: `exam_${app.jobId}`,
+        applicationId: app.id,
+        code,
+        generatedBy: "rec_001",
+        deliveredInPerson: true,
+        deliveredAt: new Date().toISOString(),
+        used: false,
+        expiresAt: expDate.toISOString()
+      };
+
+      await setDoc(doc(db, 'attendingCodes', codeId), newCode);
+      setAttendingCodes(prev => [...prev, newCode]);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Respond to appeals
+  const handleAppealDecision = async (appeal: Appeal, accept: boolean) => {
+    try {
+      // 1. Update Appeal document
+      await updateDoc(doc(db, 'appeals', appeal.id), {
+        status: accept ? 'approved' : 'rejected',
+        adminNotes: `Decision processed by Claudine (Recruiter) on ${new Date().toLocaleDateString()}`
+      });
+
+      // 2. If approved, reset candidate's pipeline stage back to 'psychometric' or 'exam' to let them retry
+      if (accept) {
+        // Fetch corresponding application
+        const appSnap = await getDocs(query(collection(db, 'companies', companyId, 'jobs')));
+        for (const jDoc of appSnap.docs) {
+          const appsCol = collection(db, 'companies', companyId, 'jobs', jDoc.id, 'applications');
+          const matchedApp = await getDocs(query(appsCol, where('candidateId', '==', appeal.candidateId)));
+          if (!matchedApp.empty) {
+            const appDoc = matchedApp.docs[0];
+            const appData = appDoc.data() as Application;
+            
+            const restoredStage = appeal.relatedTestType === 'psychometric' ? 'psychometric' : 'exam';
+            await updateDoc(doc(db, 'companies', companyId, 'jobs', jDoc.id, 'applications', appDoc.id), {
+              stage: restoredStage,
+              stageHistory: [
+                ...appData.stageHistory,
+                {
+                  stage: restoredStage,
+                  timestamp: new Date().toISOString(),
+                  note: `Appeal approved: Candidate has been authorized to retake the ${appeal.relatedTestType} assessment.`
+                }
+              ]
+            });
+            break;
+          }
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  return (
+    <div className="space-y-6" id="recruiter_panel_root">
+      
+      {/* Recruiter stats bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">Active Jobs</p>
+            <p className="text-xl font-bold text-slate-800">{jobs.length}</p>
+          </div>
+          <Briefcase className="h-8 w-8 text-blue-500 bg-blue-50 p-1.5 rounded-lg" />
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">All Applicants</p>
+            <p className="text-xl font-bold text-slate-800">{applications.length}</p>
+          </div>
+          <Users className="h-8 w-8 text-indigo-500 bg-indigo-50 p-1.5 rounded-lg" />
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">Codes Issued</p>
+            <p className="text-xl font-bold text-slate-800">{attendingCodes.length}</p>
+          </div>
+          <Key className="h-8 w-8 text-emerald-500 bg-emerald-50 p-1.5 rounded-lg" />
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 font-medium">Proctor Warnings</p>
+            <p className="text-xl font-bold text-rose-600">{proctoringEvents.length}</p>
+          </div>
+          <Radio className="h-8 w-8 text-rose-500 bg-rose-50 p-1.5 rounded-lg" />
+        </div>
+      </div>
+
+      {/* Workspace Navigation tabs */}
+      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit border border-slate-200">
+        {[
+          { key: 'jobs', label: 'Create & Manage Jobs', icon: <Briefcase className="h-4 w-4" /> },
+          { key: 'pipeline', label: 'Applicant Pipeline', icon: <Users className="h-4 w-4" /> },
+          { key: 'codes', label: 'Attending Codes', icon: <Key className="h-4 w-4" /> },
+          { key: 'proctoring', label: 'Live Proctor Surveillance', icon: <Radio className="h-4 w-4" /> },
+          { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, icon: <AlertTriangle className="h-4 w-4" /> }
+        ].map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setActiveTab(t.key as any)}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeTab === t.key 
+                ? "bg-white text-blue-600 shadow-sm" 
+                : "text-slate-500 hover:bg-slate-50"
+            }`}
+          >
+            {t.icon}
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Loading state */}
+      {loading && (
+        <div className="text-center py-10 bg-white rounded-2xl border border-slate-100">
+          <p className="text-sm text-slate-500 font-mono animate-pulse">Synchronizing database collections...</p>
+        </div>
+      )}
+
+      {/* ===================== TAB 1: JOBS MANAGEMENT ===================== */}
+      {activeTab === 'jobs' && !loading && (
+        <div className="space-y-6">
+          <div className="flex justify-between items-center">
+            <h3 className="text-lg font-bold text-slate-800">Company Job Openings</h3>
+            <button 
+              onClick={() => setShowCreateForm(!showCreateForm)}
+              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Publish New Job
+            </button>
+          </div>
+
+          {showCreateForm && (
+            <form onSubmit={handleCreateJob} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-md space-y-4">
+              <h4 className="font-bold text-slate-800 text-sm">Publish New Vacancy</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Job Title</label>
+                  <input 
+                    type="text" 
+                    value={title} 
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                    placeholder="E.g., Senior Full Stack Engineer"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree</label>
+                  <select
+                    value={requiredCertificate}
+                    onChange={(e) => setRequiredCertificate(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
+                    <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
+                    <option value="Diploma in Information Technology">Diploma in Information Technology</option>
+                  </select>
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Job Description</label>
+                  <textarea 
+                    value={description} 
+                    onChange={(e) => setDescription(e.target.value)}
+                    rows={3}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                    placeholder="Provide role description, responsibilities, and department parameters..."
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Pass Mark Score (%)</label>
+                  <input 
+                    type="number" 
+                    value={passScore} 
+                    onChange={(e) => setPassScore(parseInt(e.target.value))}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Psychometric Question Mix</label>
+                  <select
+                    value={distribution}
+                    onChange={(e) => setDistribution(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="balanced">Balanced (Recommended)</option>
+                    <option value="analytical">High Analytical</option>
+                    <option value="intermediate">Intermediate Standard</option>
+                    <option value="contrast">Extreme Contrast</option>
+                    <option value="uniform">Uniform Scenario</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Exam Duration (Mins)</label>
+                  <input 
+                    type="number" 
+                    value={examDuration} 
+                    onChange={(e) => setExamDuration(parseInt(e.target.value))}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Exam Pass Score (%)</label>
+                  <input 
+                    type="number" 
+                    value={examPassScore} 
+                    onChange={(e) => setExamPassScore(parseInt(e.target.value))}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button 
+                  type="button" 
+                  onClick={() => setShowCreateForm(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Publish Listing
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {jobs.map((job) => (
+              <div key={job.id} className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
+                <div className="flex justify-between items-start gap-4">
+                  <div>
+                    <h4 className="font-extrabold text-slate-900 text-base">{job.title}</h4>
+                    <p className="text-xs text-indigo-600 font-semibold mt-0.5">Required: {job.requiredCertificate}</p>
+                  </div>
+                  <span className="text-[10px] uppercase font-bold bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full">
+                    {job.status}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 line-clamp-3">{job.description}</p>
+                
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-[11px] text-slate-500 font-medium grid grid-cols-2 gap-2">
+                  <p>Distribution: <span className="font-bold text-slate-700 uppercase">{job.psychometricConfig?.distribution}</span></p>
+                  <p>Pass Score: <span className="font-bold text-slate-700">{job.psychometricConfig?.passScore}%</span></p>
+                  <p>Exam Time: <span className="font-bold text-slate-700">{job.examDurationMinutes}m</span></p>
+                  <p>Exam Pass: <span className="font-bold text-slate-700">{job.examPassScore}%</span></p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 2: APPLICANT PIPELINE ===================== */}
+      {activeTab === 'pipeline' && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-slate-100">
+            <h3 className="text-lg font-bold text-slate-800">Job Applicants Pipeline</h3>
+            <p className="text-xs text-slate-400 mt-1">Review applicant profiles, verify physical ID cards, and manage pipeline progression.</p>
+          </div>
+
+          {applications.length === 0 ? (
+            <div className="text-center py-12">
+              <Users className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+              <p className="text-sm text-slate-600">No applications registered for your listings yet.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-100 uppercase tracking-wider">
+                    <th className="p-4">Candidate Details</th>
+                    <th className="p-4">Applied Position</th>
+                    <th className="p-4">Degree Fit</th>
+                    <th className="p-4">Stage Status</th>
+                    <th className="p-4">ID Verification</th>
+                    <th className="p-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {applications.map((app) => {
+                    const job = jobs.find(j => j.id === app.jobId);
+                    const cand = candidates[app.candidateId];
+                    return (
+                      <tr key={app.id} className="hover:bg-slate-50/40 transition-colors">
+                        <td className="p-4">
+                          <p className="font-bold text-slate-800 text-sm">{app.candidateName}</p>
+                          <p className="text-[10px] text-slate-400 font-mono">{app.candidateEmail}</p>
+                        </td>
+                        <td className="p-4 font-semibold">{job?.title || "Role"}</td>
+                        <td className="p-4">
+                          {app.certificateMatch ? (
+                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                              ✓ Perfect Match
+                            </span>
+                          ) : (
+                            <span className="bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                              Mismatch
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-4">
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                            app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                            app.stage === 'onboarding' ? 'bg-emerald-100 text-emerald-800' :
+                            'bg-indigo-100 text-indigo-850'
+                          }`}>
+                            {app.stage}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          {app.idVerified ? (
+                            <span className="text-emerald-600 font-bold flex items-center gap-1 text-[11px]">
+                              <ShieldCheck className="h-4 w-4" /> Verified
+                            </span>
+                          ) : (
+                            <button 
+                              onClick={() => handleVerifyCandidateID(app)}
+                              className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
+                            >
+                              Verify ID Present
+                            </button>
+                          )}
+                        </td>
+                        <td className="p-4 text-right space-x-1">
+                          {app.stage === 'screening' && (
+                            <button 
+                              onClick={() => handleUpdateStage(app, 'psychometric')}
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
+                            >
+                              Unlock Psychometric
+                            </button>
+                          )}
+                          {app.stage === 'interview' && (
+                            <button 
+                              onClick={() => handleUpdateStage(app, 'offer', "Promoted to Offer Stage following successful candidate face-to-face interviews.")}
+                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
+                            >
+                              Issue Offer Contract
+                            </button>
+                          )}
+                          {app.stage !== 'rejected' && app.stage !== 'onboarding' && (
+                            <button 
+                              onClick={() => handleUpdateStage(app, 'rejected', "Rejected following comprehensive recruiter reviews.")}
+                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== TAB 3: ATTENDING CODES ===================== */}
+      {activeTab === 'codes' && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6">
+          <div>
+            <h3 className="text-lg font-bold text-slate-800">In-Person Attending Codes</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Codes are issued to verified candidates physically present in the examination room. HL-XXXX-XXXX.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {/* Left Column: List candidates waiting for codes */}
+            <div className="space-y-4">
+              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Ready to generate codes</h4>
+              {applications.filter(app => app.stage === 'exam').length === 0 ? (
+                <p className="text-xs text-slate-500 italic">No candidates currently sitting in the "Exam" stage.</p>
+              ) : (
+                applications.filter(app => app.stage === 'exam').map(app => {
+                  const job = jobs.find(j => j.id === app.jobId);
+                  const code = attendingCodes.find(c => c.applicationId === app.id);
+                  return (
+                    <div key={app.id} className="border border-slate-100 rounded-xl p-4 flex items-center justify-between">
+                      <div>
+                        <p className="font-bold text-slate-800 text-xs">{app.candidateName}</p>
+                        <p className="text-[10px] text-slate-500">{job?.title}</p>
+                      </div>
+
+                      {code ? (
+                        <div className="text-right">
+                          <p className="text-xs font-mono font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
+                            {code.code}
+                          </p>
+                          <p className="text-[9px] text-slate-400 mt-0.5">{code.used ? 'Used ✓' : 'Unused'}</p>
+                        </div>
+                      ) : (
+                        <button 
+                          onClick={() => handleGenerateCode(app)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors cursor-pointer"
+                        >
+                          Generate Code
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Right Column: Code log audit trail */}
+            <div className="space-y-4">
+              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Active Code Auditing</h4>
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-2 scrollbar-thin">
+                {attendingCodes.length === 0 ? (
+                  <p className="text-xs text-slate-500 italic">No codes have been generated yet.</p>
+                ) : (
+                  attendingCodes.map((c) => {
+                    const app = applications.find(a => a.id === c.applicationId);
+                    return (
+                      <div key={c.id} className="bg-slate-50 border border-slate-100 rounded-xl p-3 flex justify-between items-center">
+                        <div>
+                          <p className="text-xs font-mono font-bold text-slate-800">{c.code}</p>
+                          <p className="text-[9px] text-slate-500 mt-0.5">Issued to: {app?.candidateName || "Candidate"}</p>
+                        </div>
+                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${
+                          c.used ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {c.used ? 'Redeemed' : 'Active'}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 4: LIVE PROCTOR SURVEILLANCE ===================== */}
+      {activeTab === 'proctoring' && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6">
+          <div className="flex justify-between items-center">
+            <div>
+              <h3 className="text-lg font-bold text-slate-800">Live Exam Proctoring Center</h3>
+              <p className="text-xs text-slate-400 mt-1">Real-time surveillance monitors active testing terminals for cheating indicators.</p>
+            </div>
+            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-1 rounded-xl text-xs font-extrabold animate-pulse">
+              <span className="h-2 w-2 rounded-full bg-red-600 block" />
+              LIVE MONITOR ACTIVE
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            {/* Left 2 Columns: Live Violations Stream */}
+            <div className="lg:col-span-2 space-y-4">
+              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Proctor Flag Alerts Stream</h4>
+              
+              {proctoringEvents.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-500">
+                  <ShieldCheck className="h-10 w-10 text-emerald-500 mx-auto mb-2" />
+                  <p className="text-sm font-semibold">Zero violations recorded.</p>
+                  <p className="text-xs text-slate-400">All candidate exam sessions are complying with secure anti-cheat rules.</p>
+                </div>
+              ) : (
+                <div className="space-y-4 max-h-[450px] overflow-y-auto pr-2 scrollbar-thin">
+                  {proctoringEvents.sort((a,b) => b.timestamp.localeCompare(a.timestamp)).map((e) => (
+                    <div key={e.id} className={`border rounded-xl p-4 flex gap-4 ${
+                      e.type === 'major' ? 'bg-rose-50/50 border-rose-200' : 'bg-amber-50/50 border-amber-200'
+                    }`}>
+                      <div className="shrink-0 h-10 w-10 bg-slate-100 rounded-xl border overflow-hidden flex items-center justify-center">
+                        <AlertTriangle className={`h-5 w-5 ${e.type === 'major' ? 'text-rose-600' : 'text-amber-600'}`} />
+                      </div>
+
+                      <div className="flex-1 space-y-1">
+                        <div className="flex justify-between items-start gap-4">
+                          <p className="text-xs font-bold text-slate-800">
+                            {e.type === 'major' ? '🚫 CRITICAL LOCKOUT TRIGGERED' : '⚠️ WARNING RECORDED'}
+                          </p>
+                          <span className="text-[9px] font-mono text-slate-400">
+                            {new Date(e.timestamp).toLocaleTimeString()}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700 font-medium">{e.note}</p>
+                        <p className="text-[10px] text-slate-500 font-mono">Incident Category: "{e.category}"</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Active exam sessions stats */}
+            <div className="space-y-4">
+              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Surveillance Overview</h4>
+              <div className="bg-slate-900 text-emerald-400 rounded-xl p-4 font-mono text-xs space-y-3 border border-slate-800">
+                <p className="text-slate-400 font-bold border-b border-slate-800 pb-1 uppercase tracking-wider text-[10px]">
+                  Engine Diagnostic
+                </p>
+                <p>Status: <span className="text-emerald-400">HEALTHY</span></p>
+                <p>Proctors: <span className="text-indigo-400">SYSTEM AUTHORITATIVE</span></p>
+                <p>Facial Vector Nodes: <span className="text-slate-200">ACTIVE (MediaPipe)</span></p>
+                <p>Audio Decibels: <span className="text-slate-200">MONITORED</span></p>
+                <p className="text-slate-400 pt-2 border-t border-slate-800 text-[10px]">
+                  Rwandan Anti-Cheat Directive
+                </p>
+                <p className="text-slate-300 leading-relaxed text-[10px]">
+                  All test nodes execute strict window visibility listeners. Unsanctioned page switching results in instant failure.
+                </p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 5: APPEALS MANAGEMENT ===================== */}
+      {activeTab === 'appeals' && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6">
+          <div>
+            <h3 className="text-lg font-bold text-slate-800">Candidate Test Appeals</h3>
+            <p className="text-xs text-slate-400 mt-1">Review candidate appeal requests and authorize exam retakes if circumstances warrant.</p>
+          </div>
+
+          {appeals.length === 0 ? (
+            <p className="text-xs text-slate-500 italic py-4">No appeals have been submitted.</p>
+          ) : (
+            <div className="space-y-4">
+              {appeals.map((appeal) => (
+                <div key={appeal.id} className="border border-slate-100 rounded-xl p-5 space-y-4 hover:border-slate-200 transition-all">
+                  <div className="flex justify-between items-start gap-4 flex-wrap">
+                    <div>
+                      <h4 className="font-bold text-slate-800 text-sm">{appeal.candidateName}</h4>
+                      <p className="text-xs text-slate-500">{appeal.jobTitle} • Type: <span className="font-semibold uppercase text-indigo-600">{appeal.relatedTestType}</span></p>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                      appeal.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                      appeal.status === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                      'bg-amber-100 text-amber-800'
+                    }`}>
+                      {appeal.status}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 rounded-xl p-4 border border-slate-100 text-xs text-slate-600 font-serif italic">
+                    "{appeal.reason}"
+                  </div>
+
+                  {appeal.status === 'pending' && (
+                    <div className="flex gap-2 justify-end">
+                      <button 
+                        onClick={() => handleAppealDecision(appeal, false)}
+                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer"
+                      >
+                        Reject Appeal
+                      </button>
+                      <button 
+                        onClick={() => handleAppealDecision(appeal, true)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer"
+                      >
+                        Approve & Allow Retake
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+    </div>
+  );
+}
