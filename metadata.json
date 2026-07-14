@@ -1,0 +1,6 @@
+{
+  "name": "HireLink",
+  "description": "A global job application platform for private companies, with a focus on Rwanda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
