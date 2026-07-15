@@ -9,6 +9,7 @@ import DirectorPanel from './components/DirectorPanel';
 import AdminPanel from './components/AdminPanel';
 import AuthPanel from './components/AuthPanel';
 import HomePanel from './components/HomePanel';
+import LegalPortal from './components/LegalPortal';
 import { 
   Briefcase, 
   Users, 
@@ -42,6 +43,10 @@ export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'auth'>('home');
   const [authInitialIsLogin, setAuthInitialIsLogin] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Legal Modal States
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<'faq' | 'terms' | 'privacy'>('faq');
 
   // Dynamic Theme State
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -237,8 +242,20 @@ export default function App() {
             onClick={() => setCurrentView('home')}
             className="flex items-center gap-3 text-left focus:outline-none cursor-pointer"
           >
-            <div className="h-10 w-10 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-xl flex items-center justify-center shadow-md shadow-blue-100 dark:shadow-none">
-              <Fingerprint className="h-5 w-5" />
+            <div className="h-10 w-10 flex items-center justify-center shrink-0">
+              <svg className="h-10 w-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="100" height="100" rx="25" fill="url(#logo-gradient-app)" />
+                <path d="M30 50 C 30 35, 45 35, 50 50 C 55 65, 70 65, 70 50" stroke="white" strokeWidth="8" strokeLinecap="round" fill="none" />
+                <circle cx="30" cy="50" r="7" fill="#10B981" />
+                <circle cx="50" cy="50" r="7" fill="white" />
+                <circle cx="70" cy="50" r="7" fill="#F59E0B" />
+                <defs>
+                  <linearGradient id="logo-gradient-app" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#4F46E5" />
+                    <stop offset="1" stopColor="#06B6D4" />
+                  </linearGradient>
+                </defs>
+              </svg>
             </div>
             <div>
               <h1 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1">
@@ -485,14 +502,46 @@ export default function App() {
       </main>
 
       {/* FOOTER */}
-      <footer className="bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 py-6 px-6 text-center text-xs text-slate-400 shrink-0 transition-all">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 HireLink Inc. Rwanda & Global Secure Recruitment Ecosystem.</p>
-          <p className="flex items-center gap-1 justify-center sm:justify-start font-medium text-slate-500">
+      <footer className="bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 py-6 px-6 text-xs text-slate-400 shrink-0 transition-all">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="space-y-1.5 text-center md:text-left">
+            <p>© 2026 HireLink Inc. Rwanda & Global Secure Recruitment Ecosystem.</p>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-3.5 text-[11px] text-indigo-500 font-bold">
+              <button 
+                onClick={() => { setLegalTab('faq'); setLegalOpen(true); }}
+                className="hover:text-indigo-600 transition-colors cursor-pointer focus:outline-none"
+              >
+                Operational FAQ
+              </button>
+              <span className="text-slate-300 dark:text-slate-800">•</span>
+              <button 
+                onClick={() => { setLegalTab('terms'); setLegalOpen(true); }}
+                className="hover:text-indigo-600 transition-colors cursor-pointer focus:outline-none"
+              >
+                Terms of Service
+              </button>
+              <span className="text-slate-300 dark:text-slate-800">•</span>
+              <button 
+                onClick={() => { setLegalTab('privacy'); setLegalOpen(true); }}
+                className="hover:text-indigo-600 transition-colors cursor-pointer focus:outline-none"
+              >
+                Privacy & Proctoring Policy
+              </button>
+            </div>
+          </div>
+          <p className="flex items-center gap-1 justify-center md:justify-end font-medium text-slate-500">
             Engineered for <span className="font-bold text-slate-700 dark:text-slate-300">The Palace Tech House</span> with <Heart className="h-3.5 w-3.5 text-rose-500 fill-current animate-pulse" />
           </p>
         </div>
       </footer>
+
+      {/* COMPLIANCE & LEGAL PORTAL */}
+      <LegalPortal 
+        isOpen={legalOpen} 
+        onClose={() => setLegalOpen(false)} 
+        activeTab={legalTab} 
+        setActiveTab={setLegalTab} 
+      />
 
     </div>
   );

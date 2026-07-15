@@ -10,6 +10,7 @@ import {
   getDoc 
 } from 'firebase/firestore';
 import { auth, db, hashPassword, comparePassword } from '../firebase';
+import LegalPortal from './LegalPortal';
 import { 
   Fingerprint, 
   Building2, 
@@ -52,6 +53,11 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
   const [institutionCategory, setInstitutionCategory] = useState('Bootcamp');
   const [phone, setPhone] = useState('');
   
+  // Compliance & Terms States
+  const [agreeToTerms, setAgreeToTerms] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<'faq' | 'terms' | 'privacy'>('faq');
+
   // Status feedback states
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +86,12 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!isLogin && !agreeToTerms) {
+      setError('Operational requirement: You must read and agree to the Terms of Service, Privacy Policy, and Proctoring Consent Agreement in order to register an account.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -254,6 +266,12 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
 
   const handleGoogleSignIn = async () => {
     setError(null);
+
+    if (!isLogin && !agreeToTerms) {
+      setError('Operational requirement: You must read and agree to the Terms of Service, Privacy Policy, and Proctoring Consent Agreement in order to register an account.');
+      return;
+    }
+
     setLoading(true);
     try {
       const provider = new GoogleAuthProvider();
@@ -652,6 +670,38 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
 
                 </div>
 
+                {/* Terms and Policies Checkbox Toggle */}
+                {!isLogin && (
+                  <div className="flex items-start gap-2.5 bg-slate-950/60 p-3.5 border border-slate-850 rounded-xl mt-2 animate-fade-in">
+                    <input
+                      type="checkbox"
+                      id="agreeToTermsCheckbox"
+                      checked={agreeToTerms}
+                      onChange={(e) => setAgreeToTerms(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-800 rounded bg-slate-950 cursor-pointer"
+                    />
+                    <label htmlFor="agreeToTermsCheckbox" className="text-[10px] text-slate-400 leading-normal select-none cursor-pointer">
+                      I have thoroughly read, understood, and hereby consent to the{' '}
+                      <button
+                        type="button"
+                        onClick={() => { setLegalTab('terms'); setLegalOpen(true); }}
+                        className="text-indigo-400 font-extrabold hover:underline inline focus:outline-none"
+                      >
+                        Terms of Service
+                      </button>
+                      , the{' '}
+                      <button
+                        type="button"
+                        onClick={() => { setLegalTab('privacy'); setLegalOpen(true); }}
+                        className="text-indigo-400 font-extrabold hover:underline inline focus:outline-none"
+                      >
+                        Privacy & Proctoring Consent Agreement
+                      </button>
+                      , and the automated anti-cheat browser focus telemetry guidelines.
+                    </label>
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={loading}
@@ -684,6 +734,15 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         </div>
 
       </div>
+
+      {/* RENDER COMPLIANCE PORTAL */}
+      <LegalPortal 
+        isOpen={legalOpen} 
+        onClose={() => setLegalOpen(false)} 
+        activeTab={legalTab} 
+        setActiveTab={setLegalTab} 
+      />
+
     </div>
   );
 }
