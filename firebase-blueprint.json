@@ -205,9 +205,26 @@
         "reason": { "type": "string" },
         "adminNotes": { "type": "string" }
       }
+    },
+    "UserAuth": {
+      "title": "User Authentication",
+      "description": "Custom authentication collection storing email credentials and hashes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "role": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "passwordHash", "role", "createdAt"]
     }
   },
   "firestore": {
+    "/user_auth/{email}": {
+      "schema": "UserAuth",
+      "description": "Custom authenticated user credentials index by email."
+    },
     "/companies/{companyId}": {
       "schema": "Company",
       "description": "Organization documents."

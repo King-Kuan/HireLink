@@ -9,7 +9,7 @@ import {
   setDoc, 
   getDoc 
 } from 'firebase/firestore';
-import { auth, db, hashPassword } from '../firebase';
+import { auth, db, hashPassword, comparePassword } from '../firebase';
 import { 
   Fingerprint, 
   Building2, 
@@ -97,9 +97,29 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         }
         
         const authData = authSnap.data();
-        const computedHash = await hashPassword(password);
+        let isCorrect = await comparePassword(password, authData.passwordHash);
         
-        if (authData.passwordHash !== computedHash) {
+        if (!isCorrect) {
+          // Check for legacy SHA-256 hash format to prevent locking out existing accounts
+          try {
+            const msgBuffer = new TextEncoder().encode(password);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            const legacyHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+            if (authData.passwordHash === legacyHash || authData.passwordHash === password) {
+              isCorrect = true;
+              // Auto-upgrade legacy hash to high-security bcrypt
+              const newBcryptHash = await hashPassword(password);
+              await setDoc(authRef, { ...authData, passwordHash: newBcryptHash }, { merge: true });
+            }
+          } catch (e) {
+            if (authData.passwordHash === password) {
+              isCorrect = true;
+            }
+          }
+        }
+        
+        if (!isCorrect) {
           setError('Invalid email or password combination.');
           setLoading(false);
           return;

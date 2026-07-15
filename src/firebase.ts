@@ -23,21 +23,21 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app, "ai-studio-hirelink-e3e31d2f-2eae-491b-ba73-4f5ec5562328");
 
-// Helper to hash password securely with fallback for older browsers or restricted iframe settings
+// Helper to hash password securely using bcryptjs
+import bcrypt from 'bcryptjs';
+
 export async function hashPassword(password: string): Promise<string> {
+  const salt = bcrypt.genSaltSync(10);
+  return bcrypt.hashSync(password, salt);
+}
+
+// Helper to compare password against bcryptjs hash securely
+export async function comparePassword(password: string, hash: string): Promise<boolean> {
   try {
-    const msgBuffer = new TextEncoder().encode(password);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  } catch (e) {
-    let hash = 0;
-    for (let i = 0; i < password.length; i++) {
-      const char = password.charCodeAt(i);
-      hash = (hash << 5) - hash + char;
-      hash = hash & hash;
-    }
-    return 'fallback_' + Math.abs(hash).toString(16);
+    return bcrypt.compareSync(password, hash);
+  } catch (err) {
+    console.error("Bcrypt comparison failure:", err);
+    return false;
   }
 }
 
