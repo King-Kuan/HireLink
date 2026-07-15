@@ -57,58 +57,23 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
   const [error, setError] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<any | null>(null);
 
-  // Institution Tiers and Capabilities Definition
-  const pricingTiers = [
+  // Core application capability list shown on secure portal
+  const coreFeatures = [
     {
-      name: 'Academic Institute',
-      category: 'Higher Education',
-      desc: 'Tailored for universities and colleges verifying degree-holders.',
-      can: [
-        'Post standard job listings',
-        'Filter applications by degree criteria',
-        'Verify basic candidate physical ID on site',
-        'View candidate profile & resume archives'
-      ],
-      cannot: [
-        'Real-time anti-cheat browser tab tracking',
-        'MediaPipe facial & spatial proctor monitoring',
-        'Global question bank upload permissions',
-        '90%+ Levenshtein duplicate screening algorithm',
-        'Add custom recruiting/proctoring staff'
-      ]
+      title: "Verified Degree & Credentials",
+      desc: "Automatic matching and verification of academic certificates, minimizing human bias."
     },
     {
-      name: 'Professional Bootcamp',
-      category: 'Coding Bootcamps & HR Firms',
-      desc: 'Ideal for technical bootcamps and recruiting agencies evaluating mid-level staff.',
-      can: [
-        'Everything in Academic Tier',
-        'Issue HL attending codes (HL-XXXX-XXXX)',
-        'Post up to 10 concurrent active listings',
-        'Run custom psychometric tests with configurable passing marks',
-        'Authorize retake attempts for approved appeals'
-      ],
-      cannot: [
-        'Live anti-cheat surveillance dashboard',
-        'MediaPipe continuous camera video recording',
-        'Automated central question duplicate rejection',
-        'Sovereign multi-tenant corporate manager access'
-      ]
+      title: "Secure Proctor Environment",
+      desc: "Comprehensive session monitoring, browser blur tracking, and custom HL-XXXX entry codes."
     },
     {
-      name: 'Sovereign Enterprise',
-      category: 'Government & Corporations',
-      desc: 'The ultimate security-first recruitment system for massive hiring drives.',
-      can: [
-        'Unlimited active vacancies & recruiter staff onboarding',
-        'Full MediaPipe eye & head vector tracking proctoring',
-        'Browser tab focus-loss prevention and automatic session lockout',
-        'Sound level decibel tracking and audio proctor stream',
-        'Full 90%+ Levenshtein duplication check to block copied questions',
-        'Sovereign sub-collection workspace mapping',
-        '24/7 dedicated support team from The Palace Tech House'
-      ],
-      cannot: []
+      title: "Standard Psychometrics",
+      desc: "Structured exams in Cognitive Ability, Work Ethic, Stress Tolerance, and specialized tech."
+    },
+    {
+      title: "Unified Administration",
+      desc: "Direct administrative control over recruitment monitors, active vacancies, and subscription upgrades."
     }
   ];
 
@@ -222,6 +187,15 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         setError('Please provide a valid email address.');
       } else if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
         setError('Invalid email or password combination.');
+      } else if (err.code === 'auth/operation-not-allowed') {
+        setError(
+          'Email/Password provider is disabled in your Firebase Console. To enable it:\n' +
+          '1. Go to console.firebase.google.com and open your project\n' +
+          '2. Navigate to Authentication -> Sign-in method\n' +
+          '3. Click "Add new provider" (or edit "Email/Password")\n' +
+          '4. Turn ON "Email/Password" and click Save\n\n' +
+          'This will instantly allow secure candidate and director registrations to function seamlessly on all domains, including Vercel.'
+        );
       } else {
         setError(err.message || 'An unexpected authentication error occurred.');
       }
@@ -255,39 +229,21 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-lg font-bold text-white tracking-tight">Institution Tier Capabilities</h2>
+              <h2 className="text-lg font-bold text-white tracking-tight">Secure Talent Verification</h2>
               <p className="text-xs text-slate-400 leading-relaxed">
-                We design security-authoritative testing pipelines for Rwandan and global institutes. Tiers are defined by strict functional capabilities. Pricing is custom configured based on active test sits.
+                We design security-authoritative testing pipelines connecting qualified technical talent with leading enterprises.
               </p>
             </div>
 
             {/* Matrix Stack */}
             <div className="space-y-4 max-h-[350px] overflow-y-auto pr-1 scrollbar-thin">
-              {pricingTiers.map((tier, idx) => (
-                <div key={idx} className="bg-slate-950/60 rounded-xl p-4 border border-slate-850 space-y-2">
-                  <div className="flex justify-between items-start">
-                    <h3 className="text-xs font-bold text-blue-400 uppercase tracking-wide">{tier.name}</h3>
-                    <span className="text-[9px] bg-slate-800 text-slate-300 font-bold px-1.5 py-0.5 rounded uppercase">
-                      {tier.category}
-                    </span>
+              {coreFeatures.map((feature, idx) => (
+                <div key={idx} className="bg-slate-950/60 rounded-xl p-4 border border-slate-850 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-emerald-500 shrink-0" />
+                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wide">{feature.title}</h3>
                   </div>
-                  <p className="text-[10px] text-slate-500 italic leading-snug">{tier.desc}</p>
-                  
-                  {/* Capabilities Can/Cannot lists */}
-                  <div className="space-y-1.5 pt-1.5 border-t border-slate-900 text-[10px]">
-                    {tier.can.map((item, i) => (
-                      <div key={i} className="flex items-start gap-1.5 text-slate-300">
-                        <Check className="h-3 w-3 text-emerald-500 shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </div>
-                    ))}
-                    {tier.cannot.map((item, i) => (
-                      <div key={i} className="flex items-start gap-1.5 text-slate-500">
-                        <X className="h-3 w-3 text-rose-500 shrink-0 mt-0.5" />
-                        <span className="line-through">{item}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">{feature.desc}</p>
                 </div>
               ))}
             </div>
@@ -359,9 +315,9 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
                 
                 {/* Error Banner */}
                 {error && (
-                  <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs flex items-center gap-2">
-                    <X className="h-4.5 w-4.5 text-rose-500 shrink-0" />
-                    <span>{error}</span>
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs flex items-start gap-2">
+                    <X className="h-4.5 w-4.5 text-rose-500 shrink-0 mt-0.5" />
+                    <span className="whitespace-pre-line leading-relaxed font-medium">{error}</span>
                   </div>
                 )}
 
