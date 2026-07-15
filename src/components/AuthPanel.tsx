@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signOut 
+  signOut,
+  GoogleAuthProvider,
+  signInWithPopup
 } from 'firebase/auth';
 import { 
   doc, 
   setDoc, 
   getDoc 
 } from 'firebase/firestore';
-import { auth, db } from '../firebase';
+import { auth, db, hashPassword } from '../firebase';
 import { 
   Fingerprint, 
   Building2, 
@@ -83,10 +83,29 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
     setLoading(true);
 
     try {
+      const emailLower = email.trim().toLowerCase();
+      
       if (isLogin) {
-        // Handle Unified Sign In
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
-        const uid = userCredential.user.uid;
+        // --- CUSTOM FIRESTORE AUTH SIGN IN ---
+        const authRef = doc(db, 'user_auth', emailLower);
+        const authSnap = await getDoc(authRef);
+        
+        if (!authSnap.exists()) {
+          setError('Invalid email or password combination.');
+          setLoading(false);
+          return;
+        }
+        
+        const authData = authSnap.data();
+        const computedHash = await hashPassword(password);
+        
+        if (authData.passwordHash !== computedHash) {
+          setError('Invalid email or password combination.');
+          setLoading(false);
+          return;
+        }
+        
+        const uid = authData.uid;
         
         // Fetch User profile from Firestore
         const userDoc = await getDoc(doc(db, 'users', uid));
@@ -94,8 +113,6 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
           const userData = userDoc.data();
           
           if (userData.role === 'director' && userData.status === 'pending_approval') {
-            // For pending directors, sign out and show warning
-            await signOut(auth);
             setPendingApproval({
               name: userData.name,
               institutionName: userData.institutionName,
@@ -106,40 +123,70 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
             return;
           }
           
-          onAuthSuccess({ uid, ...userData });
+          const loggedInUser = { uid, ...userData };
+          localStorage.setItem('hirelink_user', JSON.stringify(loggedInUser));
+          onAuthSuccess(loggedInUser);
         } else {
-          // Fallback if auth exists but firestore profile missing (e.g. legacy or seed discrepancy)
-          // Automatically register as candidate
+          // Fallback if auth exists but profile document missing
           const defaultUser = {
             uid,
-            name: userCredential.user.displayName || email.split('@')[0],
-            email,
-            role: email === 'fridomiamovement@gmail.com' ? 'admin' : 'candidate',
-            status: 'approved'
+            name: email.split('@')[0],
+            email: emailLower,
+            role: emailLower === 'fridomiamovement@gmail.com' ? 'admin' : 'candidate',
+            status: 'approved',
+            createdAt: new Date().toISOString()
           };
           await setDoc(doc(db, 'users', uid), defaultUser);
+          localStorage.setItem('hirelink_user', JSON.stringify(defaultUser));
           onAuthSuccess(defaultUser);
         }
       } else {
-        // Handle Unified Sign Up
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        const uid = userCredential.user.uid;
-
+        // --- CUSTOM FIRESTORE AUTH SIGN UP ---
+        const authRef = doc(db, 'user_auth', emailLower);
+        const authSnap = await getDoc(authRef);
+        
+        if (authSnap.exists()) {
+          setError('This email is already registered. Please sign in instead.');
+          setLoading(false);
+          return;
+        }
+        
+        if (password.length < 6) {
+          setError('Password must be at least 6 characters long.');
+          setLoading(false);
+          return;
+        }
+        
+        // Generate a clean randomized unique ID
+        const uid = `u_ep_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+        
+        // Generate password hash
+        const computedHash = await hashPassword(password);
+        
         // Auto-detect Super Admin
-        const isSuperAdmin = email.trim().toLowerCase() === 'fridomiamovement@gmail.com';
+        const isSuperAdmin = emailLower === 'fridomiamovement@gmail.com';
         const finalRole = isSuperAdmin ? 'admin' : role;
-        const finalStatus = (isSuperAdmin || role === 'candidate') ? 'approved' : 'pending_approval';
+        const finalStatus = (isSuperAdmin || finalRole === 'candidate') ? 'approved' : 'pending_approval';
+
+        // Write custom auth record
+        await setDoc(authRef, {
+          uid,
+          email: emailLower,
+          passwordHash: computedHash,
+          role: finalRole,
+          createdAt: new Date().toISOString()
+        });
 
         const userProfile: any = {
           uid,
           name,
-          email: email.trim().toLowerCase(),
+          email: emailLower,
           role: finalRole,
           status: finalStatus,
           createdAt: new Date().toISOString()
         };
 
-        if (role === 'director' && !isSuperAdmin) {
+        if (finalRole === 'director' && !isSuperAdmin) {
           userProfile.institutionName = institutionName;
           userProfile.institutionCategory = institutionCategory;
           userProfile.phone = phone;
@@ -149,11 +196,11 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         await setDoc(doc(db, 'users', uid), userProfile);
 
         // If candidate, initialize a document in candidates collection
-        if (role === 'candidate' && !isSuperAdmin) {
+        if (finalRole === 'candidate' && !isSuperAdmin) {
           await setDoc(doc(db, 'candidates', uid), {
             id: uid,
             name,
-            email: email.trim().toLowerCase(),
+            email: emailLower,
             phone: '',
             idCardUrl: '',
             certificateUrl: '',
@@ -165,40 +212,110 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         }
 
         // If director and pending approval
-        if (role === 'director' && !isSuperAdmin) {
+        if (finalRole === 'director' && !isSuperAdmin) {
           setPendingApproval({
-            name,
-            institutionName,
-            email,
-            phone
+            name: userProfile.name,
+            institutionName: userProfile.institutionName,
+            email: userProfile.email,
+            phone: userProfile.phone
           });
-          await signOut(auth);
         } else {
+          localStorage.setItem('hirelink_user', JSON.stringify(userProfile));
           onAuthSuccess(userProfile);
         }
       }
     } catch (err: any) {
-      console.error("Authentication error:", err);
-      if (err.code === 'auth/email-already-in-use') {
-        setError('This email is already registered. Please sign in instead.');
-      } else if (err.code === 'auth/weak-password') {
-        setError('Password must be at least 6 characters long.');
-      } else if (err.code === 'auth/invalid-email') {
-        setError('Please provide a valid email address.');
-      } else if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
-        setError('Invalid email or password combination.');
-      } else if (err.code === 'auth/operation-not-allowed') {
-        setError(
-          'Email/Password provider is disabled in your Firebase Console. To enable it:\n' +
-          '1. Go to console.firebase.google.com and open your project\n' +
-          '2. Navigate to Authentication -> Sign-in method\n' +
-          '3. Click "Add new provider" (or edit "Email/Password")\n' +
-          '4. Turn ON "Email/Password" and click Save\n\n' +
-          'This will instantly allow secure candidate and director registrations to function seamlessly on all domains, including Vercel.'
-        );
+      console.error("Custom Authentication error:", err);
+      setError(err.message || 'An unexpected authentication error occurred.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const userCredential = await signInWithPopup(auth, provider);
+      const user = userCredential.user;
+      
+      const userRef = doc(db, 'users', user.uid);
+      const userSnap = await getDoc(userRef);
+      
+      if (userSnap.exists()) {
+        const userData = userSnap.data();
+        
+        if (userData.role === 'director' && userData.status === 'pending_approval') {
+          await signOut(auth);
+          setPendingApproval({
+            name: userData.name,
+            institutionName: userData.institutionName,
+            email: userData.email,
+            phone: userData.phone
+          });
+          setLoading(false);
+          return;
+        }
+        
+        const loggedInUser = { uid: user.uid, ...userData };
+        localStorage.setItem('hirelink_user', JSON.stringify(loggedInUser));
+        onAuthSuccess(loggedInUser);
       } else {
-        setError(err.message || 'An unexpected authentication error occurred.');
+        // First-time sign-in via Google (Registration)
+        const isSuperAdmin = user.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
+        const finalRole = isSuperAdmin ? 'admin' : role;
+        const finalStatus = (isSuperAdmin || finalRole === 'candidate') ? 'approved' : 'pending_approval';
+        
+        const userProfile: any = {
+          uid: user.uid,
+          name: user.displayName || user.email?.split('@')[0] || 'Google User',
+          email: user.email?.toLowerCase(),
+          role: finalRole,
+          status: finalStatus,
+          createdAt: new Date().toISOString()
+        };
+        
+        if (finalRole === 'director' && !isSuperAdmin) {
+          userProfile.institutionName = institutionName || `${userProfile.name}'s Institute`;
+          userProfile.institutionCategory = institutionCategory || 'Bootcamp';
+          userProfile.phone = phone || '';
+        }
+        
+        await setDoc(userRef, userProfile);
+        
+        if (finalRole === 'candidate' && !isSuperAdmin) {
+          await setDoc(doc(db, 'candidates', user.uid), {
+            id: user.uid,
+            name: userProfile.name,
+            email: userProfile.email,
+            phone: phone || '',
+            idCardUrl: '',
+            certificateUrl: '',
+            certificateName: '',
+            cvUrl: '',
+            profileComplete: false,
+            createdAt: new Date().toISOString()
+          });
+        }
+        
+        if (finalRole === 'director' && !isSuperAdmin) {
+          setPendingApproval({
+            name: userProfile.name,
+            institutionName: userProfile.institutionName,
+            email: userProfile.email,
+            phone: userProfile.phone
+          });
+          await signOut(auth);
+        } else {
+          localStorage.setItem('hirelink_user', JSON.stringify(userProfile));
+          onAuthSuccess(userProfile);
+        }
       }
+    } catch (err: any) {
+      console.error("Google Authentication error:", err);
+      setError(err.message || "Failed to sign in with Google.");
     } finally {
       setLoading(false);
     }
@@ -343,6 +460,41 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
                   </button>
                 </div>
 
+                {/* Google Sign-In Button */}
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-900 font-bold py-2.5 px-4 rounded-xl text-xs transition-all border border-slate-200 shadow-sm cursor-pointer"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v3.92h6.61c-.29 1.5-.1.14-.14 2.11v2.54h3.11c1.8-1.66 2.16-4.11 2.16-6.5z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.11-2.54c-.88.6-2 .95-3.19.95-3.11 0-5.74-2.11-6.68-4.96H3.74v2.63C5.74 20.53 8.65 24 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.32 14.54c-.24-.7-.38-1.45-.38-2.22s.14-1.52.38-2.22V7.47H3.74C2.93 9.09 2.5 10.91 2.5 12.82s.43 3.73 1.24 5.35l1.58-2.63z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0 8.65 0 5.74 3.47 3.74 7.47l1.58 2.63c.94-2.85 3.57-4.96 6.68-4.96z"
+                    />
+                  </svg>
+                  <span>{isLogin ? 'Continue with Google' : 'Register with Google'}</span>
+                </button>
+
+                {/* Divider */}
+                <div className="flex items-center gap-3">
+                  <div className="h-px bg-slate-800 flex-1" />
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">or email credentials</span>
+                  <div className="h-px bg-slate-800 flex-1" />
+                </div>
+
                 {/* ROLE CHOOSER FOR REGISTRATION */}
                 {!isLogin && (
                   <div className="space-y-2">
@@ -469,21 +621,6 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
                             required
                           />
                         </div>
-                      </div>
-
-                      {/* Institution Category dropdown */}
-                      <div className="space-y-1">
-                        <label className="block text-[10px] font-bold text-slate-400 tracking-wider uppercase">Institution Category</label>
-                        <select
-                          value={institutionCategory}
-                          onChange={(e) => setInstitutionCategory(e.target.value)}
-                          className="w-full text-xs bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-3.5 text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
-                        >
-                          <option value="Academic">Higher Education Institute</option>
-                          <option value="Bootcamp">Coding Bootcamp / Training Center</option>
-                          <option value="Corporate">Enterprise Corporation</option>
-                          <option value="Government">Government / Sovereign Agency</option>
-                        </select>
                       </div>
 
                       {/* Informational consent */}

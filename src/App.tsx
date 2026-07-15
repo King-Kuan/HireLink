@@ -76,21 +76,40 @@ export default function App() {
     initializeDatabase();
   }, []);
 
-  // 2. Setup Firebase Auth state listener and Firestore profile lookup
+  // 2. Setup custom authentication persistence and Firebase Auth state listener
   useEffect(() => {
+    // Check for custom session persistence first
+    const savedUserStr = localStorage.getItem('hirelink_user');
+    if (savedUserStr) {
+      try {
+        const savedUser = JSON.parse(savedUserStr);
+        if (savedUser && savedUser.uid) {
+          setCurrentUser(savedUser);
+          setActiveRole(savedUser.role as UserRole);
+          setCurrentView('dashboard');
+          setAuthLoading(false);
+          return;
+        }
+      } catch (err) {
+        console.error("Failed to parse persisted user:", err);
+        localStorage.removeItem('hirelink_user');
+      }
+    }
+
+    // Fallback to Firebase Google Auth state listener
     const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         try {
           const userRef = doc(db, 'users', firebaseUser.uid);
           const userSnap = await getDoc(userRef);
           
+          let profile: any = null;
           if (userSnap.exists()) {
             const userData = userSnap.data();
-            setCurrentUser({ uid: firebaseUser.uid, ...userData });
-            setActiveRole(userData.role as UserRole);
+            profile = { uid: firebaseUser.uid, ...userData };
           } else {
             const isSuperAdmin = firebaseUser.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
-            const fallbackProfile = {
+            profile = {
               uid: firebaseUser.uid,
               name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Authenticated User',
               email: firebaseUser.email,
@@ -98,17 +117,20 @@ export default function App() {
               status: 'approved',
               createdAt: new Date().toISOString()
             };
-            setCurrentUser(fallbackProfile);
-            setActiveRole(fallbackProfile.role as UserRole);
           }
           
-          // Switch to dashboard view automatically when successfully authenticated
+          setCurrentUser(profile);
+          setActiveRole(profile.role as UserRole);
+          localStorage.setItem('hirelink_user', JSON.stringify(profile));
           setCurrentView('dashboard');
         } catch (err) {
           console.error("Error loading user profile:", err);
         }
       } else {
-        setCurrentUser(null);
+        // Only clear if we do not have a custom local user session
+        if (!localStorage.getItem('hirelink_user')) {
+          setCurrentUser(null);
+        }
       }
       setAuthLoading(false);
     });
@@ -118,6 +140,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
+      localStorage.removeItem('hirelink_user');
       await signOut(auth);
       setCurrentUser(null);
       setCurrentView('home');
