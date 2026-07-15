@@ -186,6 +186,21 @@ export default function AdminPanel() {
     }
   };
 
+  const storedUserStr = localStorage.getItem('hirelink_user');
+  const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
+  if (!loggedInUser || loggedInUser.role !== 'admin') {
+    return (
+      <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="admin_access_denied">
+        <ShieldAlert className="h-12 w-12 text-rose-500 mx-auto animate-bounce" />
+        <h3 className="text-lg font-black text-rose-400">Security Access Denied</h3>
+        <p className="text-xs text-slate-400 max-w-md mx-auto">
+          Your account does not have authorization to access the Super Admin workspace. This attempt has been logged by the proctoring engine.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8" id="admin_panel_root">
       

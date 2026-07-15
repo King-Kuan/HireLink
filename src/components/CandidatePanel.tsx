@@ -692,6 +692,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   };
 
+  const storedUserStr = localStorage.getItem('hirelink_user');
+  const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
+  if (!loggedInUser || (loggedInUser.role !== 'candidate' && loggedInUser.role !== 'admin')) {
+    return (
+      <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="candidate_access_denied">
+        <User className="h-12 w-12 text-rose-500 mx-auto animate-bounce" />
+        <h3 className="text-lg font-black text-rose-400">Candidate Authorization Required</h3>
+        <p className="text-xs text-slate-400 max-w-md mx-auto">
+          Please authenticate with an approved Candidate account to access the proctored application workspace.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8" id="candidate_panel_root">
       

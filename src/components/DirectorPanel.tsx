@@ -114,6 +114,21 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     }
   };
 
+  const storedUserStr = localStorage.getItem('hirelink_user');
+  const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
+  if (!loggedInUser || (loggedInUser.role !== 'director' && loggedInUser.role !== 'admin')) {
+    return (
+      <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="director_access_denied">
+        <Users className="h-12 w-12 text-rose-500 mx-auto animate-bounce" />
+        <h3 className="text-lg font-black text-rose-400">Director Authorization Required</h3>
+        <p className="text-xs text-slate-400 max-w-md mx-auto">
+          Your account is not registered under an approved Director role. Please contact system support for active workspace onboarding.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8" id="director_panel_root">
       

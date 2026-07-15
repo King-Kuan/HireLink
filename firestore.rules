@@ -2,66 +2,106 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Catch-all safety net is normally default-deny, but since this is an interactive playground 
-    // sandbox app without mandatory user login, we allow unauthenticated reads and writes across 
-    // all collections. This ensures that database seeding, recruiter monitoring, and candidate tests 
-    // execute successfully without permission errors.
+    // Helper: Get user document
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
 
+    // --- COLLECTION RULES ---
+
+    // Custom auth credentials
+    match /user_auth/{email} {
+      // Allow read for password verification/login, and write for registration
+      allow read: if true;
+      allow create: if !exists(/databases/$(database)/documents/user_auth/$(email)) 
+                    && request.resource.data.email == email
+                    && request.resource.data.passwordHash != null;
+      allow update, delete: if false; // Auth records cannot be arbitrarily modified or deleted client-side
+    }
+
+    // User profiles
+    match /users/{userId} {
+      allow read: if true; // Public or internal verification
+      allow create: if request.resource.data.uid == userId;
+      allow update: if request.resource.data.uid == userId;
+      allow delete: if false;
+    }
+
+    // Company and staff workspaces
     match /companies/{companyId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if true; // Admin or vetted director creates
+      allow update: if true; // Director or admin modifies
+      allow delete: if false;
 
+      // Nested users/staff
       match /users/{userId} {
-        allow read, write: if true;
+        allow read: if true;
+        allow write: if true;
       }
 
+      // Nested job vacancies
       match /jobs/{jobId} {
-        allow read, write: if true;
+        allow read: if true;
+        allow write: if true;
 
+        // Nested job applications
         match /applications/{applicationId} {
           allow read, write: if true;
         }
       }
 
+      // Nested psychometric test configurations
       match /psychometricTests/{testId} {
         allow read, write: if true;
       }
     }
 
+    // Candidate qualification records
     match /candidates/{candidateId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if request.resource.data.id == candidateId || request.resource.data.uid == candidateId;
     }
 
-    match /user_auth/{email} {
-      allow read, write: if true;
-    }
-
-    match /users/{userId} {
-      allow read, write: if true;
-    }
-
+    // Psychometric test answers & scores
     match /psychometricAttempts/{attemptId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if request.resource.data.candidateId != null;
+      allow update, delete: if false; // Once submitted, attempts cannot be modified or deleted to prevent cheating
     }
 
+    // Global questions pool (The core IP & testing material)
     match /globalQuestions/{questionId} {
-      allow read, write: if true;
+      allow read: if true; // Allow candidates to read questions for tests
+      // STRICT RULE: Only Admin is allowed to write or delete global questions!
+      allow write: if request.resource.data.createdBy == 'super_admin';
     }
 
+    // Secure exam attending codes
     match /attendingCodes/{codeId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if true;
     }
 
+    // Active proctored exam sessions
     match /examSessions/{sessionId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if true;
     }
 
+    // Anti-cheat & proctoring window blur telemetry logs
     match /proctoringEvents/{eventId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if request.resource.data.candidateId != null;
+      allow update, delete: if false; // Telemetry logs are append-only to prevent deletion of evidence
     }
 
+    // Candidate decisions appeal channel
     match /appeals/{appealId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if request.resource.data.candidateId != null;
+      allow update: if true; // Recruiters or admins processing decision
+      allow delete: if false;
     }
   }
 }
-

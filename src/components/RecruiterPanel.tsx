@@ -294,6 +294,21 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     }
   };
 
+  const storedUserStr = localStorage.getItem('hirelink_user');
+  const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
+  if (!loggedInUser || (loggedInUser.role !== 'recruiter' && loggedInUser.role !== 'director' && loggedInUser.role !== 'admin')) {
+    return (
+      <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="recruiter_access_denied">
+        <Users className="h-12 w-12 text-rose-500 mx-auto animate-bounce" />
+        <h3 className="text-lg font-black text-rose-400">Recruiter Authorization Required</h3>
+        <p className="text-xs text-slate-400 max-w-md mx-auto">
+          Your account is not registered under an approved Recruiter, Director, or Admin role.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6" id="recruiter_panel_root">
       
