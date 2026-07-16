@@ -41,6 +41,11 @@ export interface Job {
     description: string;
     keywords: string[];
   };
+  deadline?: string;
+  examDate?: string;
+  examTime?: string;
+  examVenue?: string;
+  examInstructions?: string;
   createdAt: any; // timestamp
   createdBy: string;
   companyName?: string;
@@ -214,4 +219,14 @@ export interface UpgradeRequest {
   contactPhone: string;
   notes?: string;
   resolvedAt?: string;
+}
+
+export interface AllowedCertificate {
+  id: string;
+  name: string;
+  category: 'Academic' | 'Professional' | 'Technical' | 'Other';
+  issuer: string;
+  status: 'active' | 'deprecated';
+  description: string;
+  createdAt: string;
 }

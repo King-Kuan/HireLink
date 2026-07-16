@@ -16,7 +16,8 @@ import {
   Candidate, 
   AttendingCode, 
   ProctoringEvent, 
-  Appeal 
+  Appeal,
+  AllowedCertificate
 } from '../types';
 import { 
   Briefcase, 
@@ -35,7 +36,10 @@ import {
   Cpu, 
   Sparkles,
   ExternalLink,
-  PhoneCall
+  PhoneCall,
+  Calendar,
+  MapPin,
+  Mail
 } from 'lucide-react';
 
 export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
@@ -61,7 +65,32 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [examDuration, setExamDuration] = useState(60);
   const [examPassScore, setExamPassScore] = useState(70);
 
+  // New Criterion, Deadline, and Exam setup fields
+  const [dbCertificates, setDbCertificates] = useState<AllowedCertificate[]>([]);
+  const [deadline, setDeadline] = useState('');
+  const [examDate, setExamDate] = useState('');
+  const [examTime, setExamTime] = useState('');
+  const [examVenue, setExamVenue] = useState('Kigali Tech Main Examination Hall');
+  const [examInstructions, setExamInstructions] = useState('Please bring your physical ID Card for verification. This is an anti-cheat proctored examination.');
+
+  // Editing Job States
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
+  const [editRequiredCertificate, setEditRequiredCertificate] = useState('');
+  const [editDeadline, setEditDeadline] = useState('');
+  const [editExamDate, setEditExamDate] = useState('');
+  const [editExamTime, setEditExamTime] = useState('');
+  const [editExamVenue, setEditExamVenue] = useState('');
+  const [editExamInstructions, setEditExamInstructions] = useState('');
+  const [editExamSiteUrl, setEditExamSiteUrl] = useState('');
+  const [editExamDurationMinutes, setEditExamDurationMinutes] = useState(60);
+  const [editExamPassScore, setEditExamPassScore] = useState(70);
+
   useEffect(() => {
+    // 7. Listen to allowed certificates from database
+    const unsubCertificates = onSnapshot(collection(db, 'allowed_certificates'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AllowedCertificate));
+      setDbCertificates(list);
+    });
     // 1. Listen to jobs
     const unsubJobs = onSnapshot(collection(db, 'companies', companyId, 'jobs'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Job));
@@ -129,6 +158,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       unsubCodes();
       unsubEvents();
       unsubAppeals();
+      unsubCertificates();
     };
   }, []);
 
@@ -157,6 +187,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examSiteUrl,
         examDurationMinutes: examDuration,
         examPassScore,
+        deadline: deadline || undefined,
+        examDate: examDate || undefined,
+        examTime: examTime || undefined,
+        examVenue: examVenue || undefined,
+        examInstructions: examInstructions || undefined,
         seoMeta: {
           title: `${title} Job opportunity in Kigali, Rwanda | HireLink`,
           description: `Apply for ${title} position. Minimum requirement: ${requiredCertificate}.`,
@@ -171,8 +206,38 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       setShowCreateForm(false);
       setTitle('');
       setDescription('');
+      setDeadline('');
+      setExamDate('');
+      setExamTime('');
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  // Update existing job criteria, deadline, and scheduled exams
+  const handleUpdateJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingJob) return;
+
+    try {
+      const updatedJob: Job = {
+        ...editingJob,
+        requiredCertificate: editRequiredCertificate,
+        deadline: editDeadline || undefined,
+        examDate: editExamDate || undefined,
+        examTime: editExamTime || undefined,
+        examVenue: editExamVenue || undefined,
+        examInstructions: editExamInstructions || undefined,
+        examSiteUrl: editExamSiteUrl,
+        examDurationMinutes: editExamDurationMinutes,
+        examPassScore: editExamPassScore,
+      };
+
+      await setDoc(doc(db, 'companies', companyId, 'jobs', editingJob.id), updatedJob);
+      setJobs(prev => prev.map(j => j.id === editingJob.id ? updatedJob : j));
+      setEditingJob(null);
+    } catch (err) {
+      console.error("Error updating job:", err);
     }
   };
 
@@ -408,8 +473,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
           </div>
 
           {showCreateForm && (
-            <form onSubmit={handleCreateJob} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-md space-y-4">
-              <h4 className="font-bold text-slate-800 text-sm">Publish New Vacancy</h4>
+            <form onSubmit={handleCreateJob} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-md space-y-6">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="font-extrabold text-slate-800 text-sm">Publish New Vacancy</h4>
+                <p className="text-[11px] text-slate-400">Set custom criteria, application deadlines, and schedule the post-psychometric technical exam.</p>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Job Title</label>
@@ -417,28 +486,33 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     type="text" 
                     value={title} 
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                     placeholder="E.g., Hospitality Customer Assistant, Site Supervisor, Accountant"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree</label>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree (Loaded from Database)</label>
                   <select
                     value={requiredCertificate}
                     onChange={(e) => setRequiredCertificate(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
                   >
-                    <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
-                    <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
-                    <option value="Diploma in Information Technology">Diploma in Information Technology</option>
-                    <option value="Bachelor's Degree in Hospitality & Tourism Management">Bachelor's Degree in Hospitality & Tourism Management</option>
-                    <option value="Certificate in Culinary Arts & Food Safety">Certificate in Culinary Arts & Food Safety</option>
-                    <option value="Diploma in Civil Engineering or Construction">Diploma in Civil Engineering or Construction</option>
-                    <option value="Bachelor's Degree in Finance / Accounting">Bachelor's Degree in Finance / Accounting</option>
-                    <option value="Secondary School Advanced Certificate (A2)">Secondary School Advanced Certificate (A2)</option>
-                    <option value="Certificate in Customer Service Excellence">Certificate in Customer Service Excellence</option>
-                    <option value="None / No Certificate Required">None / No Certificate Required</option>
+                    {Array.from(new Set([
+                      "Bachelor's Degree in Computer Science",
+                      "Bachelor's Degree in Business Administration",
+                      "Diploma in Information Technology",
+                      "Bachelor's Degree in Hospitality & Tourism Management",
+                      "Certificate in Culinary Arts & Food Safety",
+                      "Diploma in Civil Engineering or Construction",
+                      "Bachelor's Degree in Finance / Accounting",
+                      "Secondary School Advanced Certificate (A2)",
+                      "Certificate in Customer Service Excellence",
+                      "None / No Certificate Required",
+                      ...dbCertificates.filter(c => c.status === 'active').map(c => c.name)
+                    ])).map((certName) => (
+                      <option key={certName} value={certName}>{certName}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="md:col-span-2">
@@ -447,18 +521,18 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     value={description} 
                     onChange={(e) => setDescription(e.target.value)}
                     rows={3}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                     placeholder="Provide role description, responsibilities, and department parameters..."
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Pass Mark Score (%)</label>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Application Deadline</label>
                   <input 
-                    type="number" 
-                    value={passScore} 
-                    onChange={(e) => setPassScore(parseInt(e.target.value))}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                    type="date" 
+                    value={deadline} 
+                    onChange={(e) => setDeadline(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                   />
                 </div>
                 <div>
@@ -466,7 +540,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   <select
                     value={distribution}
                     onChange={(e) => setDistribution(e.target.value as any)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
                   >
                     <option value="balanced">Balanced (Recommended)</option>
                     <option value="analytical">High Analytical</option>
@@ -476,22 +550,92 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Exam Duration (Mins)</label>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Psychometric Pass Mark Score (%)</label>
                   <input 
                     type="number" 
-                    value={examDuration} 
-                    onChange={(e) => setExamDuration(parseInt(e.target.value))}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
+                    value={passScore} 
+                    onChange={(e) => setPassScore(parseInt(e.target.value))}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Exam Pass Score (%)</label>
-                  <input 
-                    type="number" 
-                    value={examPassScore} 
-                    onChange={(e) => setExamPassScore(parseInt(e.target.value))}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
-                  />
+              </div>
+
+              {/* Technical Exam Advance Setup section */}
+              <div className="bg-slate-50 border border-slate-150 p-5 rounded-2xl space-y-4">
+                <div className="border-b border-slate-200 pb-2">
+                  <h5 className="font-extrabold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-1.5 text-blue-600">
+                    <Calendar className="h-4 w-4" />
+                    Advance Technical Exam Scheduling & Parameters
+                  </h5>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Candidates who pass the psychometric screening will be instructed to attend this exam.</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Date</label>
+                    <input 
+                      type="date" 
+                      value={examDate} 
+                      onChange={(e) => setExamDate(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Time</label>
+                    <input 
+                      type="time" 
+                      value={examTime} 
+                      onChange={(e) => setExamTime(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Venue / Location</label>
+                    <input 
+                      type="text" 
+                      value={examVenue} 
+                      onChange={(e) => setExamVenue(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                      placeholder="E.g., Kigali Tech Hall A, Room 102"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Duration (Mins)</label>
+                    <input 
+                      type="number" 
+                      value={examDuration} 
+                      onChange={(e) => setExamDuration(parseInt(e.target.value))}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Pass Score (%)</label>
+                    <input 
+                      type="number" 
+                      value={examPassScore} 
+                      onChange={(e) => setExamPassScore(parseInt(e.target.value))}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Secure Partner Exam URL</label>
+                    <input 
+                      type="url" 
+                      value={examSiteUrl} 
+                      onChange={(e) => setExamSiteUrl(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="md:col-span-3">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Special Exam Instructions</label>
+                    <textarea 
+                      value={examInstructions} 
+                      onChange={(e) => setExamInstructions(e.target.value)}
+                      rows={2}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                      placeholder="E.g., Bring your laptop, chargers, and national identity card. Anti-cheating proctor is required."
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -505,7 +649,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </button>
                 <button 
                   type="submit" 
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer shadow-sm"
                 >
                   Publish Listing
                 </button>
@@ -515,23 +659,85 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {jobs.map((job) => (
-              <div key={job.id} className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
-                <div className="flex justify-between items-start gap-4">
-                  <div>
-                    <h4 className="font-extrabold text-slate-900 text-base">{job.title}</h4>
-                    <p className="text-xs text-indigo-600 font-semibold mt-0.5">Required: {job.requiredCertificate}</p>
+              <div key={job.id} className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
+                <div className="space-y-4">
+                  <div className="flex justify-between items-start gap-4">
+                    <div>
+                      <h4 className="font-extrabold text-slate-900 text-base">{job.title}</h4>
+                      <p className="text-xs text-indigo-600 font-semibold mt-0.5">Required Degree: <span className="font-bold">{job.requiredCertificate}</span></p>
+                    </div>
+                    <span className="text-[10px] uppercase font-bold bg-blue-50 border border-blue-200 text-blue-800 px-2 py-0.5 rounded-full shrink-0">
+                      {job.status}
+                    </span>
                   </div>
-                  <span className="text-[10px] uppercase font-bold bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full">
-                    {job.status}
-                  </span>
+                  
+                  <p className="text-xs text-slate-600 line-clamp-3">{job.description}</p>
+                  
+                  {/* Criteria info */}
+                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-[11px] text-slate-500 font-medium grid grid-cols-2 gap-2">
+                    <p>Psychometric Mix: <span className="font-bold text-slate-700 uppercase">{job.psychometricConfig?.distribution}</span></p>
+                    <p>Psychometric Pass: <span className="font-bold text-slate-700">{job.psychometricConfig?.passScore}%</span></p>
+                    <p>Exam Duration: <span className="font-bold text-slate-700">{job.examDurationMinutes}m</span></p>
+                    <p>Exam Pass: <span className="font-bold text-slate-700">{job.examPassScore}%</span></p>
+                  </div>
+
+                  {/* Deadline & Exam schedule displays */}
+                  <div className="border-t border-slate-100 pt-3 space-y-2">
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <Clock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+                      <p>
+                        <span className="font-semibold text-slate-500">Hiring Deadline:</span>{' '}
+                        {job.deadline ? (
+                          <span className="text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded">{job.deadline}</span>
+                        ) : (
+                          <span className="text-slate-400 italic">No deadline set</span>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="bg-blue-50/40 rounded-xl p-3 border border-blue-100/40 space-y-1.5">
+                      <div className="flex items-center gap-1 text-xs text-blue-700 font-bold uppercase tracking-wider">
+                        <Calendar className="h-3.5 w-3.5 text-blue-600" />
+                        <span>Scheduled Technical Exam</span>
+                      </div>
+                      {job.examDate ? (
+                        <div className="text-[11px] text-slate-700 space-y-1">
+                          <p>
+                            <span className="font-semibold text-slate-500">Date/Time:</span> {job.examDate} {job.examTime ? `at ${job.examTime}` : ''}
+                          </p>
+                          <p>
+                            <span className="font-semibold text-slate-500">Venue:</span> {job.examVenue || 'Unspecified'}
+                          </p>
+                          {job.examInstructions && (
+                            <p className="text-[10px] text-slate-500 italic line-clamp-1 border-t border-slate-100 pt-1 mt-1">
+                              Instructions: {job.examInstructions}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-400 italic">No technical exam scheduled yet.</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <p className="text-xs text-slate-600 line-clamp-3">{job.description}</p>
-                
-                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-[11px] text-slate-500 font-medium grid grid-cols-2 gap-2">
-                  <p>Distribution: <span className="font-bold text-slate-700 uppercase">{job.psychometricConfig?.distribution}</span></p>
-                  <p>Pass Score: <span className="font-bold text-slate-700">{job.psychometricConfig?.passScore}%</span></p>
-                  <p>Exam Time: <span className="font-bold text-slate-700">{job.examDurationMinutes}m</span></p>
-                  <p>Exam Pass: <span className="font-bold text-slate-700">{job.examPassScore}%</span></p>
+
+                <div className="pt-2">
+                  <button
+                    onClick={() => {
+                      setEditingJob(job);
+                      setEditDeadline(job.deadline || '');
+                      setEditExamDate(job.examDate || '');
+                      setEditExamTime(job.examTime || '');
+                      setEditExamVenue(job.examVenue || 'Kigali Tech Main Examination Hall');
+                      setEditExamInstructions(job.examInstructions || '');
+                      setEditExamSiteUrl(job.examSiteUrl || '');
+                      setEditExamDurationMinutes(job.examDurationMinutes || 60);
+                      setEditExamPassScore(job.examPassScore || 70);
+                    }}
+                    className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
+                  >
+                    Edit Criteria & Schedule Exam
+                  </button>
                 </div>
               </div>
             ))}
@@ -854,6 +1060,156 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ===================== EDIT CRITERIA & SCHEDULE EXAM MODAL ===================== */}
+      {editingJob && (
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl p-6 border border-slate-200 space-y-6">
+            <div className="flex justify-between items-start border-b border-slate-100 pb-3">
+              <div>
+                <h4 className="font-extrabold text-slate-900 text-base">Edit Criteria & Schedule Technical Exam</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">Modify the parameters for "{editingJob.title}"</p>
+              </div>
+              <button 
+                onClick={() => setEditingJob(null)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateJob} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree</label>
+                  <select
+                    value={editRequiredCertificate}
+                    onChange={(e) => setEditRequiredCertificate(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                  >
+                    {Array.from(new Set([
+                      "Bachelor's Degree in Computer Science",
+                      "Bachelor's Degree in Business Administration",
+                      "Diploma in Information Technology",
+                      "Bachelor's Degree in Hospitality & Tourism Management",
+                      "Certificate in Culinary Arts & Food Safety",
+                      "Diploma in Civil Engineering or Construction",
+                      "Bachelor's Degree in Finance / Accounting",
+                      "Secondary School Advanced Certificate (A2)",
+                      "Certificate in Customer Service Excellence",
+                      "None / No Certificate Required",
+                      ...dbCertificates.filter(c => c.status === 'active').map(c => c.name)
+                    ])).map((certName) => (
+                      <option key={certName} value={certName}>{certName}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Hiring Deadline</label>
+                  <input 
+                    type="date" 
+                    value={editDeadline} 
+                    onChange={(e) => setEditDeadline(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Technical Exam Scheduling Details */}
+              <div className="bg-slate-50 border border-slate-150 p-4 rounded-xl space-y-3">
+                <p className="font-bold text-slate-700 text-xs uppercase tracking-wider flex items-center gap-1.5 text-blue-600">
+                  <Calendar className="h-4 w-4" />
+                  Scheduled Technical Exam
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Date</label>
+                    <input 
+                      type="date" 
+                      value={editExamDate} 
+                      onChange={(e) => setEditExamDate(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Time</label>
+                    <input 
+                      type="time" 
+                      value={editExamTime} 
+                      onChange={(e) => setEditExamTime(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Venue / Location</label>
+                    <input 
+                      type="text" 
+                      value={editExamVenue} 
+                      onChange={(e) => setEditExamVenue(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                      placeholder="E.g., Kigali Tech Hall A, Room 102"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Duration (Mins)</label>
+                    <input 
+                      type="number" 
+                      value={editExamDurationMinutes} 
+                      onChange={(e) => setEditExamDurationMinutes(parseInt(e.target.value))}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Exam Pass Score (%)</label>
+                    <input 
+                      type="number" 
+                      value={editExamPassScore} 
+                      onChange={(e) => setEditExamPassScore(parseInt(e.target.value))}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Secure Partner Exam URL</label>
+                    <input 
+                      type="url" 
+                      value={editExamSiteUrl} 
+                      onChange={(e) => setEditExamSiteUrl(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Special Exam Instructions</label>
+                    <textarea 
+                      value={editExamInstructions} 
+                      onChange={(e) => setEditExamInstructions(e.target.value)}
+                      rows={2}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-2 justify-end pt-2 border-t border-slate-100">
+                <button 
+                  type="button"
+                  onClick={() => setEditingJob(null)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-sm"
+                >
+                  Save Criteria & Exam Details
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

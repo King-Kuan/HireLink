@@ -10,7 +10,7 @@ import {
   getDocs
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Candidate } from '../types';
+import { Candidate, AllowedCertificate } from '../types';
 import { 
   Plus, 
   Award, 
@@ -26,16 +26,6 @@ import {
   ShieldCheck,
   ExternalLink
 } from 'lucide-react';
-
-interface AllowedCertificate {
-  id: string;
-  name: string;
-  category: 'Academic' | 'Professional' | 'Technical' | 'Other';
-  issuer: string;
-  status: 'active' | 'deprecated';
-  description: string;
-  createdAt: string;
-}
 
 export default function RegistrarPanel() {
   const [certificates, setCertificates] = useState<AllowedCertificate[]>([]);

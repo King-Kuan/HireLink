@@ -215,11 +215,18 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100 text-indigo-900">
-          <CreditCard className="h-5 w-5 text-indigo-600" />
-          <div>
-            <p className="text-xs text-indigo-400 font-bold uppercase tracking-wider">Active Plan</p>
-            <p className="text-sm font-extrabold">{activePlan} Edition</p>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+          <div className="flex items-center gap-3 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100 text-indigo-900">
+            <CreditCard className="h-5 w-5 text-indigo-600" />
+            <div>
+              <p className="text-xs text-indigo-400 font-bold uppercase tracking-wider">Active Plan</p>
+              <p className="text-sm font-extrabold">{activePlan} Edition</p>
+            </div>
+          </div>
+
+          <div className="bg-slate-800 px-4 py-2 rounded-xl border border-slate-700 text-center flex flex-col justify-center">
+            <p className="text-sm font-extrabold tracking-tight text-emerald-400">+250 792 612 139</p>
+            <p className="text-[9px] text-slate-500 font-medium">Call us anytime for workspace support</p>
           </div>
         </div>
       </div>

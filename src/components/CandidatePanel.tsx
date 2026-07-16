@@ -46,7 +46,9 @@ import {
   TrendingUp, 
   RefreshCw,
   FileCheck,
-  ChevronRight
+  ChevronRight,
+  Calendar,
+  MapPin
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -1054,6 +1056,33 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                         {app.stage === 'exam' && job && (
                           <div className="space-y-3">
+                            {/* Display Exam Schedule if set by recruiter */}
+                            {(job.examDate || job.examVenue) && (
+                              <div className="bg-blue-50 dark:bg-slate-900 border border-blue-100 dark:border-slate-800 rounded-xl p-4 space-y-2">
+                                <p className="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wide flex items-center gap-1.5">
+                                  <Calendar className="h-4 w-4 text-blue-600" />
+                                  Official Scheduled Exam Details
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                                  {job.examDate && (
+                                    <p className="text-slate-700 dark:text-slate-300">
+                                      <span className="font-semibold text-slate-500">Exam Date:</span> {job.examDate} {job.examTime ? `at ${job.examTime}` : ''}
+                                    </p>
+                                  )}
+                                  {job.examVenue && (
+                                    <p className="text-slate-700 dark:text-slate-300">
+                                      <span className="font-semibold text-slate-500">Venue / Location:</span> {job.examVenue}
+                                    </p>
+                                  )}
+                                </div>
+                                {job.examInstructions && (
+                                  <div className="text-[11px] text-slate-600 dark:text-slate-400 border-t border-blue-100/60 dark:border-slate-800 pt-2 mt-1">
+                                    <span className="font-bold text-slate-700 dark:text-slate-300">Instructions:</span> {job.examInstructions}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div>
                                 <p className="text-sm font-bold text-slate-800">Secure Job Exam Portal</p>
