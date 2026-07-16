@@ -33,6 +33,7 @@ export default function CoordinatorPanel() {
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
+  const [upgradeRequests, setUpgradeRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Search/Filter states
@@ -93,6 +94,15 @@ export default function CoordinatorPanel() {
       setContactHistory(list);
     });
 
+    // 5. Listen to pending upgrade requests
+    const unsubUpgrades = onSnapshot(
+      query(collection(db, 'upgrade_requests'), where('status', '==', 'pending')),
+      (snapshot) => {
+        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setUpgradeRequests(list);
+      }
+    );
+
     setLoading(false);
 
     return () => {
@@ -100,6 +110,7 @@ export default function CoordinatorPanel() {
       unsubCompanies();
       unsubDirectors();
       unsubComm();
+      unsubUpgrades();
     };
   }, []);
 
@@ -133,6 +144,38 @@ export default function CoordinatorPanel() {
 
     } catch (err) {
       console.error("Error approving director:", err);
+    }
+  };
+
+  const handleResolveUpgrade = async (req: any, status: 'approved' | 'rejected') => {
+    try {
+      if (status === 'approved') {
+        // 1. Update company plan
+        await setDoc(doc(db, 'companies', req.companyId), {
+          plan: req.targetPlan
+        }, { merge: true });
+      }
+
+      // 2. Resolve request
+      await setDoc(doc(db, 'upgrade_requests', req.id), {
+        status: status,
+        resolvedAt: new Date().toISOString()
+      }, { merge: true });
+
+      // 3. Log a communication record for auditing
+      await addDoc(collection(db, 'coordinator_communications'), {
+        directorId: req.directorId,
+        directorName: req.directorName,
+        directorEmail: req.directorEmail,
+        subject: `Plan Upgrade Request: ${req.targetPlan} (${status.toUpperCase()})`,
+        message: `Coordinator reviewed the request and spoke with the Director. Subscription tier upgraded/resolved to ${req.targetPlan}. (Note: ${req.notes || 'None'})`,
+        sentAt: new Date().toISOString(),
+        type: 'portal'
+      });
+
+      alert(`Upgrade request to ${req.targetPlan} has been ${status} successfully.`);
+    } catch (err) {
+      console.error("Error resolving upgrade request:", err);
     }
   };
 
@@ -271,6 +314,74 @@ export default function CoordinatorPanel() {
         
         {/* Left column: Organization Support & Approval Queue */}
         <div className="space-y-6 lg:col-span-1">
+
+          {/* Pending Plan Upgrade Requests Queue */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
+            <div>
+              <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center justify-between">
+                <span>Plan Upgrade Requests</span>
+                {upgradeRequests.length > 0 && (
+                  <span className="bg-indigo-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                    {upgradeRequests.length} CALL
+                  </span>
+                )}
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                Directors must apply for tier upgrades and wait for a callback. Reach them directly below to finalize onboarding.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {upgradeRequests.length === 0 ? (
+                <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-xl text-center border border-dashed border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] text-slate-400 font-semibold">No pending upgrade requests</p>
+                </div>
+              ) : (
+                upgradeRequests.map((req) => (
+                  <div key={req.id} className="p-3.5 bg-indigo-50/20 dark:bg-indigo-950/10 border border-indigo-200/30 dark:border-indigo-800/30 rounded-xl space-y-3 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex justify-between items-start">
+                        <p className="font-extrabold text-slate-800 dark:text-white text-[13px] truncate">{req.companyName || 'Unnamed'}</p>
+                        <span className="text-[9px] font-black uppercase text-indigo-700 bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300 px-1.5 py-0.5 rounded">
+                          {req.targetPlan}
+                        </span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-300 font-semibold">{req.directorName} ({req.directorEmail})</p>
+                      
+                      <div className="bg-slate-100/50 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-150 dark:border-slate-800 space-y-1 mt-1">
+                        <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-mono font-black text-[11px]">
+                          <PhoneCall className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>{req.contactPhone || 'No Phone Registered'}</span>
+                        </div>
+                        {req.notes && (
+                          <p className="text-[10px] text-slate-400 italic font-medium leading-relaxed">
+                            " {req.notes} "
+                          </p>
+                        )}
+                      </div>
+                      
+                      <p className="text-[9px] text-slate-400 font-medium">Applied: {new Date(req.requestedAt).toLocaleString()}</p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        onClick={() => handleResolveUpgrade(req, 'rejected')}
+                        className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold py-1.5 px-2 rounded-lg text-[10px] text-center cursor-pointer"
+                      >
+                        Decline
+                      </button>
+                      <button
+                        onClick={() => handleResolveUpgrade(req, 'approved')}
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-1.5 px-2 rounded-lg text-[10px] text-center cursor-pointer shadow-sm"
+                      >
+                        Approve Upgrade
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
           
           {/* Onboarding & Approval Queue */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
@@ -330,27 +441,48 @@ export default function CoordinatorPanel() {
           {/* Directory of Active Directors */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
             <h4 className="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">Active Organizations & Directors</h4>
-            <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-              {directors.filter(d => d.status === 'approved').map((d) => (
-                <div key={d.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-2 text-xs">
-                  <div className="flex justify-between items-start">
-                    <div className="truncate pr-2">
-                      <p className="font-bold text-slate-800 dark:text-white truncate">{d.institutionName || `${d.name}'s Inst`}</p>
-                      <p className="text-[10px] text-slate-400 truncate">Dir: {d.name} ({d.email})</p>
+            <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
+              {directors.filter(d => d.status === 'approved').map((d) => {
+                const assocCompany = companies.find(c => c.directorId === d.id || c.id === `comp_${d.id}`);
+                return (
+                  <div key={d.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-2 text-xs">
+                    <div className="flex justify-between items-start">
+                      <div className="truncate pr-2">
+                        <p className="font-extrabold text-slate-800 dark:text-white truncate">{d.institutionName || `${d.name}'s Inst`}</p>
+                        <p className="text-[10px] text-slate-500 font-medium truncate">Dir: {d.name} ({d.email})</p>
+                      </div>
+                      <span className="text-[9px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-black px-1.5 py-0.5 rounded uppercase shrink-0">
+                        ACTIVE
+                      </span>
                     </div>
-                    <span className="text-[9px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-black px-1.5 py-0.5 rounded uppercase">
-                      ACTIVE
-                    </span>
+
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-slate-400 font-medium border-t border-slate-100 dark:border-slate-800 pt-2">
+                      <div>
+                        <span className="text-slate-500 font-bold block uppercase text-[8px] tracking-wider">Plan Level</span>
+                        <span className="font-extrabold text-indigo-600 dark:text-indigo-400">{assocCompany?.plan || 'Growth'} Edition</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 font-bold block uppercase text-[8px] tracking-wider">Contact Phone</span>
+                        <span className="font-mono font-bold text-slate-700 dark:text-slate-300">{d.phone || 'None'}</span>
+                      </div>
+                      <div className="col-span-2 mt-1">
+                        <span className="text-slate-500 font-bold block uppercase text-[8px] tracking-wider">Sector Category</span>
+                        <span className="text-slate-700 dark:text-slate-300">{d.institutionCategory || 'Private / Academic'}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-1.5 flex gap-2">
+                      <button
+                        onClick={() => setContactingDirector(d)}
+                        className="w-full text-center py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-[10px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Mail className="h-3 w-3" />
+                        <span>Log Support Callback</span>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => setContactingDirector(d)}
-                    className="w-full text-left text-[10px] text-indigo-600 hover:text-indigo-700 font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Mail className="h-3 w-3" />
-                    <span>Log Support Contact / Outreach</span>
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

@@ -34,7 +34,8 @@ import {
   FileText, 
   Cpu, 
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  PhoneCall
 } from 'lucide-react';
 
 export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
@@ -312,6 +313,23 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   return (
     <div className="space-y-6" id="recruiter_panel_root">
       
+      {/* Support Banner */}
+      <div className="bg-slate-900 border border-slate-800 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-400 border border-indigo-500/20">
+            <PhoneCall className="h-5 w-5" />
+          </div>
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-300">HireLink Central Support</h4>
+            <p className="text-xs text-slate-400 mt-0.5">Need immediate assistance with proctor logs, applicant credentials, or system support?</p>
+          </div>
+        </div>
+        <div className="bg-slate-800 px-4 py-2 rounded-xl border border-slate-700 text-center shrink-0">
+          <p className="text-sm font-extrabold tracking-tight text-emerald-400">+250 792 612 139</p>
+          <p className="text-[9px] text-slate-500 font-medium">Call us anytime for workspace support</p>
+        </div>
+      </div>
+      
       {/* Recruiter stats bar */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between">
@@ -400,7 +418,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     value={title} 
                     onChange={(e) => setTitle(e.target.value)}
                     className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
-                    placeholder="E.g., Senior Full Stack Engineer"
+                    placeholder="E.g., Hospitality Customer Assistant, Site Supervisor, Accountant"
                     required
                   />
                 </div>
@@ -414,6 +432,13 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
                     <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
                     <option value="Diploma in Information Technology">Diploma in Information Technology</option>
+                    <option value="Bachelor's Degree in Hospitality & Tourism Management">Bachelor's Degree in Hospitality & Tourism Management</option>
+                    <option value="Certificate in Culinary Arts & Food Safety">Certificate in Culinary Arts & Food Safety</option>
+                    <option value="Diploma in Civil Engineering or Construction">Diploma in Civil Engineering or Construction</option>
+                    <option value="Bachelor's Degree in Finance / Accounting">Bachelor's Degree in Finance / Accounting</option>
+                    <option value="Secondary School Advanced Certificate (A2)">Secondary School Advanced Certificate (A2)</option>
+                    <option value="Certificate in Customer Service Excellence">Certificate in Customer Service Excellence</option>
+                    <option value="None / No Certificate Required">None / No Certificate Required</option>
                   </select>
                 </div>
                 <div className="md:col-span-2">

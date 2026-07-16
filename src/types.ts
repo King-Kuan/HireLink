@@ -199,3 +199,19 @@ export interface Appeal {
   reason: string;
   adminNotes?: string;
 }
+
+export interface UpgradeRequest {
+  id: string;
+  companyId: string;
+  companyName: string;
+  currentPlan: 'Free' | 'Growth' | 'Enterprise';
+  targetPlan: 'Free' | 'Growth' | 'Enterprise';
+  requestedAt: string;
+  status: 'pending' | 'approved' | 'rejected';
+  directorId: string;
+  directorName: string;
+  directorEmail: string;
+  contactPhone: string;
+  notes?: string;
+  resolvedAt?: string;
+}

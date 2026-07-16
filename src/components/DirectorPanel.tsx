@@ -21,10 +21,15 @@ import {
   BarChart3, 
   User, 
   Briefcase, 
-  Coins 
+  Coins,
+  PhoneCall,
+  X
 } from 'lucide-react';
 
 export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
+  const storedUserStr = localStorage.getItem('hirelink_user');
+  const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
   const [recruiters, setRecruiters] = useState<OrgUser[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [company, setCompany] = useState<Company | null>(null);
@@ -36,6 +41,12 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
   // Billing active plan states
   const [activePlan, setActivePlan] = useState<'Free' | 'Growth' | 'Enterprise'>('Growth');
+
+  // Upgrade Request States
+  const [applyingForPlan, setApplyingForPlan] = useState<'Free' | 'Growth' | 'Enterprise' | null>(null);
+  const [preferredPhone, setPreferredPhone] = useState(loggedInUser?.phone || '');
+  const [upgradeNotes, setUpgradeNotes] = useState('');
+  const [pendingRequests, setPendingRequests] = useState<any[]>([]);
 
   useEffect(() => {
     // 1. Fetch Company details
@@ -62,12 +73,26 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       setJobs(list);
     });
 
+    // 4. Fetch Pending Upgrade Requests
+    const unsubUpgrades = onSnapshot(
+      query(
+        collection(db, 'upgrade_requests'), 
+        where('companyId', '==', companyId), 
+        where('status', '==', 'pending')
+      ),
+      (snapshot) => {
+        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setPendingRequests(list);
+      }
+    );
+
     setLoading(false);
 
     return () => {
       unsubComp();
       unsubRecruiters();
       unsubJobs();
+      unsubUpgrades();
     };
   }, [companyId]);
 
@@ -125,20 +150,40 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     }
   };
 
-  // Upgrade company billing subscription
-  const handleUpgradePlan = async (planName: 'Free' | 'Growth' | 'Enterprise') => {
-    try {
-      await setDoc(doc(db, 'companies', companyId), {
-        plan: planName
-      }, { merge: true });
-      setActivePlan(planName);
-    } catch (e) {
-      console.error(e);
-    }
+  // Prompt the upgrade request modal
+  const handleUpgradePlan = (planName: 'Free' | 'Growth' | 'Enterprise') => {
+    setApplyingForPlan(planName);
   };
 
-  const storedUserStr = localStorage.getItem('hirelink_user');
-  const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+  // Submit upgrade request to Coordinator queue
+  const handleSubmitUpgradeRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!applyingForPlan || !company) return;
+
+    try {
+      const reqId = `req_up_${companyId}_${applyingForPlan}`;
+      await setDoc(doc(db, 'upgrade_requests', reqId), {
+        id: reqId,
+        companyId: companyId,
+        companyName: company.name,
+        currentPlan: activePlan,
+        targetPlan: applyingForPlan,
+        requestedAt: new Date().toISOString(),
+        status: 'pending',
+        directorId: loggedInUser?.uid || 'unknown_director',
+        directorName: loggedInUser?.name || 'Director',
+        directorEmail: loggedInUser?.email || '',
+        contactPhone: preferredPhone,
+        notes: upgradeNotes
+      });
+
+      alert(`Your upgrade request to the ${applyingForPlan} Edition has been submitted. A HireLink Coordinator will review your details and call you back shortly.`);
+      setApplyingForPlan(null);
+      setUpgradeNotes('');
+    } catch (err) {
+      console.error("Error submitting upgrade request:", err);
+    }
+  };
 
   if (!loggedInUser || (loggedInUser.role !== 'director' && loggedInUser.role !== 'admin')) {
     return (
@@ -322,6 +367,8 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                 { name: 'Enterprise', price: '$299 / mo', desc: '90%+ Duplication checks + Dedicated support' }
               ].map((p) => {
                 const isActive = activePlan === p.name;
+                const hasPending = pendingRequests.some(r => r.targetPlan === p.name);
+
                 return (
                   <div 
                     key={p.name}
@@ -338,12 +385,14 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                       <p className="text-xs font-bold text-slate-900">{p.price}</p>
                       {isActive ? (
                         <span className="text-[9px] text-indigo-700 font-bold bg-indigo-100 px-1.5 py-0.5 rounded">Active Plan</span>
+                      ) : hasPending ? (
+                        <span className="text-[9px] text-amber-700 font-bold bg-amber-100 px-1.5 py-0.5 rounded animate-pulse">Pending Call</span>
                       ) : (
                         <button 
                           onClick={() => handleUpgradePlan(p.name as any)}
                           className="text-[9px] text-blue-600 hover:underline font-bold cursor-pointer"
                         >
-                          Switch
+                          Apply to Switch
                         </button>
                       )}
                     </div>
@@ -353,8 +402,80 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
             </div>
           </div>
 
+          {/* Support Helpline Card */}
+          <div className="bg-indigo-600 text-white rounded-2xl p-5 space-y-3 shadow-sm border border-indigo-500">
+            <div className="flex items-center gap-2">
+              <PhoneCall className="h-5 w-5 text-indigo-200" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-100">Live Workspace Support</h4>
+            </div>
+            <p className="text-xs text-indigo-100 leading-relaxed">
+              Have questions about subscription billing, candidate credential audits, or proctor logs? Reach out to our team:
+            </p>
+            <div className="bg-white/10 p-3 rounded-xl border border-white/10 text-center space-y-1">
+              <p className="text-sm font-extrabold tracking-tight">+250 792 612 139</p>
+              <p className="text-[10px] text-indigo-200 uppercase font-semibold">Our Organization Helpline</p>
+            </div>
+            <p className="text-[10px] text-indigo-200 text-center">Call us directly whenever you need immediate assistance or support.</p>
+          </div>
+
         </div>
       </div>
+
+      {/* Upgrade Request Application Modal */}
+      {applyingForPlan && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex justify-between items-start">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">Apply for Plan Upgrade</h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">Target: {applyingForPlan} Edition</p>
+              </div>
+              <button 
+                onClick={() => setApplyingForPlan(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitUpgradeRequest} className="space-y-4">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                In accordance with HireLink subscription policies, switching billing tiers requires a verbal or consultation call with our central Coordinator to finalize onboarding details.
+              </p>
+
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Confirm Director Call Number</label>
+                <input 
+                  type="text" 
+                  value={preferredPhone}
+                  onChange={(e) => setPreferredPhone(e.target.value)}
+                  placeholder="E.g., +250 792 612 139"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono font-bold"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Optional Notes / Requirements</label>
+                <textarea 
+                  value={upgradeNotes}
+                  onChange={(e) => setUpgradeNotes(e.target.value)}
+                  rows={3}
+                  placeholder="Specify why you need this upgrade, or any specific billing preference..."
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer shadow-lg transition-colors text-xs uppercase tracking-wider"
+              >
+                Submit Upgrade Application
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );
