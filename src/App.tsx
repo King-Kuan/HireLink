@@ -7,6 +7,8 @@ import CandidatePanel from './components/CandidatePanel';
 import RecruiterPanel from './components/RecruiterPanel';
 import DirectorPanel from './components/DirectorPanel';
 import AdminPanel from './components/AdminPanel';
+import CoordinatorPanel from './components/CoordinatorPanel';
+import RegistrarPanel from './components/RegistrarPanel';
 import AuthPanel from './components/AuthPanel';
 import HomePanel from './components/HomePanel';
 import LegalPortal from './components/LegalPortal';
@@ -476,13 +478,17 @@ export default function App() {
                   {activeRole === 'candidate' && "Applicant Portal - Take Proctored Tests"}
                   {activeRole === 'recruiter' && "Recruiter Portal - Verify ID & Monitor Live Exam"}
                   {activeRole === 'director' && "Director Control - Recruiters & Active Plan"}
+                  {activeRole === 'coordinator' && "HireLink Worker - Question pools & Organization Support"}
+                  {activeRole === 'registrar' && "HireLink Worker - Certification & Standards Desk"}
                   {activeRole === 'admin' && "Palace Tech House Super Admin Hub"}
                 </h2>
                 <p className="text-xs text-indigo-300 max-w-2xl">
                   {activeRole === 'candidate' && "Upload credential indices, review vacancy requirements, verify matching certificates, and complete securely proctored psychometric assessments."}
                   {activeRole === 'recruiter' && "Monitor real-time anti-cheat browser window blur metrics, issue secure HL attending codes to vetted in-person sitters, and process appeal decisions."}
                   {activeRole === 'director' && "Onboard your recruiters, upgrade institution plan limits, review diagnostic analytics, and manage active jobs."}
-                  {activeRole === 'admin' && "Manage global psychometric question pools, approve pending Director registrations, provision corporate sub-tenants, and test Levenshtein duplication checks."}
+                  {activeRole === 'coordinator' && "Design global psychometric testing Pools, run Levenshtein anti-duplication scans, review incoming Director applications, and manage corporate support Outreach."}
+                  {activeRole === 'registrar' && "Register accepted certificate standards, cross-reference and verify applicant uploaded credentials, and deprecate outdated certification systems."}
+                  {activeRole === 'admin' && "Full access monitoring reports, manage workspaces, register workers, manage questions overrides, and test Levenshtein duplication checks."}
                 </p>
               </div>
               <div className="bg-indigo-900/60 border border-indigo-800 px-4 py-2.5 rounded-xl shrink-0 text-right">
@@ -503,6 +509,14 @@ export default function App() {
 
               {activeRole === 'director' && (
                 <DirectorPanel companyId={companyIdContext} />
+              )}
+
+              {activeRole === 'coordinator' && (
+                <CoordinatorPanel />
+              )}
+
+              {activeRole === 'registrar' && (
+                <RegistrarPanel />
               )}
 
               {activeRole === 'admin' && (

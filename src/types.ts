@@ -1,4 +1,4 @@
-export type UserRole = 'candidate' | 'recruiter' | 'director' | 'admin';
+export type UserRole = 'candidate' | 'recruiter' | 'director' | 'admin' | 'coordinator' | 'registrar';
 
 export interface Company {
   id: string;

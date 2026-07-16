@@ -111,26 +111,33 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         let isCorrect = false;
 
         if (!authSnap.exists()) {
-          // Check if there is an unclaimed recruiter in the global users collection with this email
+          // Check if there is an unclaimed user in the global users collection with this email
           const q = query(
             collection(db, 'users'), 
-            where('email', '==', emailLower), 
-            where('role', '==', 'recruiter'), 
+            where('email', '==', emailLower),
             where('status', '==', 'unclaimed')
           );
           const qSnap = await getDocs(q);
           
           if (!qSnap.empty) {
-            // Yes! This is a recruiter claiming their account for the first time.
+            const unclaimedDoc = qSnap.docs[0];
+            const uData = unclaimedDoc.data();
+            const allowedRoles = ['recruiter', 'coordinator', 'registrar'];
+            
+            if (!allowedRoles.includes(uData.role)) {
+              setError('Invalid email or password combination.');
+              setLoading(false);
+              return;
+            }
+
+            // Yes! This is a pre-created staff/recruiter claiming their account for the first time.
             if (password.length < 6) {
-              setError('Welcome Recruiter! Please set a password (at least 6 characters) to claim your account and log in.');
+              setError(`Welcome ${uData.role.toUpperCase()}! Please set a secure password (at least 6 characters) to claim your HireLink account and sign in.`);
               setLoading(false);
               return;
             }
             
-            const recruiterDoc = qSnap.docs[0];
-            const rData = recruiterDoc.data();
-            uid = recruiterDoc.id;
+            uid = unclaimedDoc.id;
             
             // 1. Compute password hash
             const computedHash = await hashPassword(password);
@@ -140,7 +147,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
               uid,
               email: emailLower,
               passwordHash: computedHash,
-              role: 'recruiter',
+              role: uData.role,
               createdAt: new Date().toISOString()
             });
             
@@ -149,9 +156,9 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
               status: 'approved'
             }, { merge: true });
             
-            // 4. Update status in companies subcollection if companyId exists
-            if (rData.companyId) {
-              await setDoc(doc(db, 'companies', rData.companyId, 'users', uid), {
+            // 4. Update status in companies subcollection if companyId exists and they are recruiter
+            if (uData.role === 'recruiter' && uData.companyId) {
+              await setDoc(doc(db, 'companies', uData.companyId, 'users', uid), {
                 status: 'approved'
               }, { merge: true });
             }
@@ -161,7 +168,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
               uid,
               email: emailLower,
               passwordHash: computedHash,
-              role: 'recruiter'
+              role: uData.role
             };
           } else {
             setError('Invalid email or password combination.');

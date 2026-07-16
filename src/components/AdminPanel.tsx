@@ -5,6 +5,7 @@ import {
   doc, 
   setDoc, 
   addDoc, 
+  deleteDoc,
   query, 
   where,
   onSnapshot
@@ -23,14 +24,37 @@ import {
   Trash2, 
   HelpCircle,
   TrendingUp,
-  Fingerprint
+  Fingerprint,
+  UserCheck,
+  Award,
+  FileText,
+  Lock,
+  Unlock,
+  Shield,
+  Clock,
+  Eye,
+  Check,
+  X
 } from 'lucide-react';
 
 export default function AdminPanel() {
+  const [activeTab, setActiveTab] = useState<'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers'>('monitor');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
+  const [workers, setWorkers] = useState<any[]>([]);
+  const [certificates, setCertificates] = useState<any[]>([]);
+  
+  // High level system statistics
+  const [applications, setApplications] = useState<any[]>([]);
+  const [proctorEvents, setProctorEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // New Worker Form state
+  const [workerName, setWorkerName] = useState('');
+  const [workerEmail, setWorkerEmail] = useState('');
+  const [workerRole, setWorkerRole] = useState<'coordinator' | 'registrar'>('coordinator');
+  const [workerSuccess, setWorkerSuccess] = useState(false);
 
   // New Company form states
   const [companyName, setCompanyName] = useState('');
@@ -47,6 +71,12 @@ export default function AdminPanel() {
   const [optionD, setOptionD] = useState('');
   const [correctAnswer, setCorrectAnswer] = useState<number>(0); // 0-3 index
   const [marks, setMarks] = useState<number>(2);
+
+  // New Certificate form states
+  const [certName, setCertName] = useState('');
+  const [certCategory, setCertCategory] = useState('Academic');
+  const [certIssuer, setCertIssuer] = useState('');
+  const [certDesc, setCertDesc] = useState('');
 
   // Duplicate Check Alert states
   const [isDuplicateDetected, setIsDuplicateDetected] = useState(false);
@@ -76,12 +106,43 @@ export default function AdminPanel() {
       }
     );
 
+    // 4. Listen to coordinators and registrars
+    const unsubWorkers = onSnapshot(
+      query(collection(db, 'users'), where('role', 'in', ['coordinator', 'registrar'])),
+      (snapshot) => {
+        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setWorkers(list);
+      }
+    );
+
+    // 5. Listen to allowed certificates
+    const unsubCerts = onSnapshot(collection(db, 'allowed_certificates'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setCertificates(list);
+    });
+
+    // 6. Listen to job applications for analytics
+    const unsubApps = onSnapshot(collection(db, 'applications'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setApplications(list);
+    });
+
+    // 7. Listen to proctoring events
+    const unsubProctors = onSnapshot(collection(db, 'proctoringEvents'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setProctorEvents(list);
+    });
+
     setLoading(false);
 
     return () => {
       unsubQuestions();
       unsubCompanies();
       unsubDirectors();
+      unsubWorkers();
+      unsubCerts();
+      unsubApps();
+      unsubProctors();
     };
   }, []);
 
@@ -106,7 +167,7 @@ export default function AdminPanel() {
     }
   };
 
-  // Onboard new company
+  // Onboard new company manually
   const handleOnboardCompany = async (e: React.FormEvent) => {
     e.preventDefault();
     const companyId = `comp_${Date.now()}`;
@@ -125,6 +186,81 @@ export default function AdminPanel() {
     }
   };
 
+  // Update subscription plans
+  const handleChangeCompanyPlan = async (cId: string, newPlan: 'Free' | 'Growth' | 'Enterprise') => {
+    try {
+      await setDoc(doc(db, 'companies', cId), { plan: newPlan }, { merge: true });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Suspend/Resume company billing status
+  const handleToggleCompanyStatus = async (company: Company) => {
+    try {
+      const nextStatus = company.billingStatus === 'Active' ? 'Delinquent' : 'Active';
+      await setDoc(doc(db, 'companies', company.id), { billingStatus: nextStatus }, { merge: true });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Delete workspace
+  const handleDeleteCompany = async (cId: string) => {
+    if (window.confirm("CRITICAL WARNING: Are you sure you want to completely erase this corporate workspace? This action is irreversible.")) {
+      try {
+        await deleteDoc(doc(db, 'companies', cId));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  // Add a HireLink Worker (Staff assignment)
+  const handleAddWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWorkerSuccess(false);
+    const emailLower = workerEmail.trim().toLowerCase();
+
+    try {
+      const uId = `staff_${Date.now()}`;
+      
+      // Save user profile in status unclaimed so they can set a password upon first login
+      const newStaff = {
+        uid: uId,
+        id: uId,
+        name: workerName.trim(),
+        email: emailLower,
+        role: workerRole,
+        status: 'unclaimed',
+        createdAt: new Date().toISOString()
+      };
+
+      await setDoc(doc(db, 'users', uId), newStaff);
+      
+      setWorkerName('');
+      setWorkerEmail('');
+      setWorkerSuccess(true);
+    } catch (err) {
+      console.error("Error creating HireLink worker:", err);
+    }
+  };
+
+  // Demote or remove worker account
+  const handleRemoveWorker = async (wId: string) => {
+    if (window.confirm("Are you sure you want to remove this staff worker? This locks out their authentication credentials as well.")) {
+      try {
+        const worker = workers.find(x => x.id === wId);
+        await deleteDoc(doc(db, 'users', wId));
+        if (worker && worker.email) {
+          await deleteDoc(doc(db, 'user_auth', worker.email.trim().toLowerCase()));
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
   // Upload Question with Duplicate check algorithm (90% Levenshtein threshold)
   const handleUploadQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,7 +268,6 @@ export default function AdminPanel() {
     setDuplicateMatchedWith(null);
     setUploadSuccess(false);
 
-    // 1. Check similarity threshold against all existing bank questions
     let maxSimilarity = 0;
     let matchedQ: GlobalQuestion | null = null;
 
@@ -146,7 +281,6 @@ export default function AdminPanel() {
       }
     }
 
-    // Convert similarity to percentage
     const similarityPercentage = Math.round(maxSimilarity * 100);
 
     // If similarity >= 90%, REJECT as duplicate
@@ -157,7 +291,6 @@ export default function AdminPanel() {
       return;
     }
 
-    // Otherwise, ACCEPT and save
     try {
       const qId = `q_glob_${Date.now()}`;
       const hash = calculateSimpleHash(questionText);
@@ -186,6 +319,51 @@ export default function AdminPanel() {
     }
   };
 
+  // Super Admin delete question override
+  const handleDeleteQuestion = async (qId: string) => {
+    if (window.confirm("Are you sure you want to delete this question? This removes it globally from all active pools.")) {
+      try {
+        await deleteDoc(doc(db, 'globalQuestions', qId));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  // New allowed certificate
+  const handleAddAllowedCertificate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const certId = `cert_${Date.now()}`;
+      const newCert = {
+        id: certId,
+        name: certName.trim(),
+        category: certCategory,
+        issuer: certIssuer.trim(),
+        status: 'active',
+        description: certDesc.trim() || 'No description provided.',
+        createdAt: new Date().toISOString()
+      };
+      await setDoc(doc(db, 'allowed_certificates', certId), newCert);
+      setCertName('');
+      setCertIssuer('');
+      setCertDesc('');
+      alert("Allowed certificate registered successfully!");
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleDeleteCertificate = async (cId: string) => {
+    if (window.confirm("Are you sure you want to delete this allowed certificate reference?")) {
+      try {
+        await deleteDoc(doc(db, 'allowed_certificates', cId));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
   const storedUserStr = localStorage.getItem('hirelink_user');
   const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
 
@@ -204,293 +382,573 @@ export default function AdminPanel() {
   return (
     <div className="space-y-8" id="admin_panel_root">
       
-      {/* Platform diagnostic banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Active Organizations</p>
-            <p className="text-2xl font-black text-emerald-400 mt-1">{companies.length}</p>
-          </div>
-          <Building2 className="h-8 w-8 text-emerald-500 bg-slate-850 p-1.5 rounded-xl" />
-        </div>
-        <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Psychometric Question Bank</p>
-            <p className="text-2xl font-black text-indigo-400 mt-1">{questions.length || 15}</p>
-          </div>
-          <HelpCircle className="h-8 w-8 text-indigo-500 bg-slate-850 p-1.5 rounded-xl" />
-        </div>
-        <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Platform Health status</p>
-            <p className="text-2xl font-black text-blue-400 mt-1">99.98%</p>
-          </div>
-          <Activity className="h-8 w-8 text-blue-500 bg-slate-850 p-1.5 rounded-xl" />
-        </div>
+      {/* GOD'S MODE NAVIGATION TABS */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button
+          onClick={() => setActiveTab('monitor')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'monitor' 
+              ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <Activity className="h-4 w-4" />
+          <span>God's Eye Monitor</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('organizations')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'organizations' 
+              ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <Building2 className="h-4 w-4" />
+          <span>Organizations ({companies.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('questions')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'questions' 
+              ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <HelpCircle className="h-4 w-4" />
+          <span>Questions Override ({questions.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('certificates')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'certificates' 
+              ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <Award className="h-4 w-4" />
+          <span>Certificate Standards ({certificates.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('workers')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'workers' 
+              ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <Shield className="h-4 w-4" />
+          <span>HireLink Workers ({workers.length})</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Left Column: Manage Companies */}
-        <div className="space-y-6 lg:col-span-1">
-          <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-6">
-            <div>
-              <h3 className="text-lg font-bold text-slate-800">Onboard Rwandan Organizations</h3>
-              <p className="text-xs text-slate-400 mt-1">Provision corporate workspaces, set directors, and control billing status.</p>
+      {/* RENDER TAB: MONITOR */}
+      {activeTab === 'monitor' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Organizations</p>
+                <p className="text-xl font-black text-indigo-400 mt-1">{companies.length}</p>
+              </div>
+              <Building2 className="h-7 w-7 text-indigo-400" />
+            </div>
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Applications</p>
+                <p className="text-xl font-black text-emerald-400 mt-1">{applications.length}</p>
+              </div>
+              <FileText className="h-7 w-7 text-emerald-400" />
+            </div>
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Proctor Events Flags</p>
+                <p className="text-xl font-black text-rose-400 mt-1">{proctorEvents.length}</p>
+              </div>
+              <Fingerprint className="h-7 w-7 text-rose-400" />
+            </div>
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">System Staff</p>
+                <p className="text-xl font-black text-amber-400 mt-1">{workers.length + 1} users</p>
+              </div>
+              <Shield className="h-7 w-7 text-amber-400" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-6">
+              <div>
+                <h3 className="text-base font-bold text-slate-800 dark:text-white">Active System Activity & Analytics Reports</h3>
+                <p className="text-xs text-slate-400">Aggregated proctoring warning levels and status distributions.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-850 space-y-2 text-xs">
+                  <h4 className="font-bold text-slate-700 dark:text-slate-300">Application Stages Breakdown</h4>
+                  <div className="space-y-1">
+                    {['applied', 'screening', 'psychometric', 'exam', 'interview', 'offer', 'rejected'].map(stage => {
+                      const count = applications.filter(a => a.stage === stage).length;
+                      const pct = applications.length ? Math.round((count / applications.length) * 100) : 0;
+                      return (
+                        <div key={stage} className="flex justify-between items-center text-[11px]">
+                          <span className="capitalize text-slate-500">{stage}:</span>
+                          <span className="font-bold text-slate-700 dark:text-slate-300">{count} ({pct}%)</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-850 space-y-2 text-xs">
+                  <h4 className="font-bold text-slate-700 dark:text-slate-300">Cheating Detection Analytics</h4>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center text-[11px]">
+                      <span className="text-slate-500">Major Proctor Failures:</span>
+                      <span className="font-bold text-rose-500">{proctorEvents.filter(e => e.type === 'major').length} cases</span>
+                    </div>
+                    <div className="flex justify-between items-center text-[11px]">
+                      <span className="text-slate-500">Minor Focus Deviations:</span>
+                      <span className="font-bold text-amber-500">{proctorEvents.filter(e => e.type === 'minor').length} counts</span>
+                    </div>
+                    <div className="flex justify-between items-center text-[11px]">
+                      <span className="text-slate-500 font-bold">Total Anti-Cheat incidents:</span>
+                      <span className="font-black text-slate-700 dark:text-slate-300">{proctorEvents.length} flags</span>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200/40 text-[10px] text-slate-400">
+                    Proctoring metrics indicate high-fidelity browser confinement on active assessments.
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <form onSubmit={handleOnboardCompany} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Company Name</label>
-                <input 
-                  type="text" 
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
-                  placeholder="Kigali Logistics Hub"
-                  required
-                />
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4 text-xs">
+              <h3 className="font-bold text-slate-800 dark:text-white">Recent System Proctoring Alert Log</h3>
+              <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+                {proctorEvents.length === 0 ? (
+                  <p className="text-slate-400 text-center py-8">No proctoring violations recorded.</p>
+                ) : (
+                  proctorEvents.slice(0, 8).map((evt, idx) => (
+                    <div key={evt.id || idx} className="p-2.5 bg-rose-500/5 rounded-xl border border-rose-500/10 space-y-1 text-[11px]">
+                      <div className="flex justify-between text-[10px]">
+                        <span className="font-bold text-rose-500 capitalize">{evt.type} WARNING</span>
+                        <span className="text-slate-400 font-mono">ID: {evt.sessionId?.slice(-4)}</span>
+                      </div>
+                      <p className="text-slate-700 dark:text-slate-300 font-semibold">{evt.category}</p>
+                      <p className="text-[10px] text-slate-400 italic">"{evt.note}"</p>
+                    </div>
+                  ))
+                )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RENDER TAB: ORGANIZATIONS */}
+      {activeTab === 'organizations' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="space-y-6 lg:col-span-1">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5 text-xs">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Director User ID</label>
-                <input 
-                  type="text" 
-                  value={directorId}
-                  onChange={(e) => setDirectorId(e.target.value)}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl"
-                  required
-                />
+                <h3 className="text-sm font-bold text-slate-800 dark:text-white uppercase tracking-wider">Manually Onboard Company</h3>
+                <p className="text-slate-400 mt-1">Directly inject corporate entities with premium/growth plans bypassed.</p>
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Subscription Tier Plan</label>
-                <select
-                  value={companyPlan}
-                  onChange={(e) => setCompanyPlan(e.target.value as any)}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white font-semibold text-slate-700"
+
+              <form onSubmit={handleOnboardCompany} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Company Name</label>
+                  <input 
+                    type="text" 
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100"
+                    placeholder="E.g., Kigali Tech Hub"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Director User ID</label>
+                  <input 
+                    type="text" 
+                    value={directorId}
+                    onChange={(e) => setDirectorId(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Subscription Tier Plan</label>
+                  <select
+                    value={companyPlan}
+                    onChange={(e) => setCompanyPlan(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
+                  >
+                    <option value="Free">Free</option>
+                    <option value="Growth">Growth</option>
+                    <option value="Enterprise">Enterprise</option>
+                  </select>
+                </div>
+
+                <button 
+                  type="submit"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 rounded-xl cursor-pointer"
                 >
-                  <option value="Free">Free</option>
-                  <option value="Growth">Growth</option>
-                  <option value="Enterprise">Enterprise</option>
+                  Create Workspace
+                </button>
+              </form>
+            </div>
+
+            {/* Approvals Card */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4 text-xs">
+              <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Pending Director Approvals</h3>
+              <div className="space-y-3">
+                {directors.filter(d => d.status === 'pending_approval').length === 0 ? (
+                  <p className="text-slate-400 text-center py-4 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">No pending approvals.</p>
+                ) : (
+                  directors.filter(d => d.status === 'pending_approval').map(d => (
+                    <div key={d.id} className="p-3 bg-amber-500/5 rounded-xl border border-amber-500/10 space-y-2">
+                      <div>
+                        <p className="font-bold text-slate-800 dark:text-white">{d.institutionName || 'Academy'}</p>
+                        <p className="text-[10px] text-slate-400">By: {d.name} ({d.email})</p>
+                      </div>
+                      <button
+                        onClick={() => handleApproveDirector(d)}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1 px-2 rounded-lg text-[10px]"
+                      >
+                        Approve & Provision
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right 2 columns: Active workspaces list and action tools */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-4 text-xs">
+            <h3 className="text-sm font-bold text-slate-800 dark:text-white uppercase tracking-wider">Active Workspace Sub-Tenants</h3>
+            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+              {companies.map(c => {
+                const director = directors.find(d => d.id === c.directorId || `comp_${d.id}` === c.id);
+                return (
+                  <div key={c.id} className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className="font-extrabold text-slate-800 dark:text-white text-sm">{c.name}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">Workspace ID: {c.id} | Plan: {c.plan}</p>
+                        {director && (
+                          <p className="text-[11px] text-indigo-500 font-bold mt-0.5">Director: {director.name} ({director.email})</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {c.billingStatus === 'Active' ? (
+                          <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">Active</span>
+                        ) : (
+                          <span className="text-[9px] bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full font-bold">Suspended</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-800/50">
+                      <select
+                        value={c.plan}
+                        onChange={(e) => handleChangeCompanyPlan(c.id, e.target.value as any)}
+                        className="text-[10px] px-2 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-100 rounded"
+                      >
+                        <option value="Free">Free</option>
+                        <option value="Growth">Growth</option>
+                        <option value="Enterprise">Enterprise</option>
+                      </select>
+
+                      <button
+                        onClick={() => handleToggleCompanyStatus(c)}
+                        className={`text-[10px] py-1 px-2.5 rounded font-bold transition-all cursor-pointer ${
+                          c.billingStatus === 'Active' 
+                            ? 'bg-amber-100 hover:bg-amber-200 text-amber-800' 
+                            : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
+                        }`}
+                      >
+                        {c.billingStatus === 'Active' ? 'Suspend Tenant' : 'Activate Tenant'}
+                      </button>
+
+                      <button
+                        onClick={() => handleDeleteCompany(c.id)}
+                        className="text-[10px] bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 hover:border-rose-200 font-bold py-1 px-2.5 rounded transition-all cursor-pointer"
+                      >
+                        Delete Workspace
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RENDER TAB: QUESTIONS OVERRIDE */}
+      {activeTab === 'questions' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-6 text-xs lg:col-span-1">
+            <div>
+              <h3 className="text-sm font-bold text-slate-850 dark:text-white uppercase tracking-wider">Super Admin Question Designer</h3>
+              <p className="text-slate-400 mt-1">Super Admin can bypass/create questions directly.</p>
+            </div>
+
+            <form onSubmit={handleUploadQuestion} className="space-y-4">
+              {isDuplicateDetected && duplicateMatchedWith && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-xl space-y-1">
+                  <p className="font-bold">⚠️ DUPLICATE MATCH ({duplicateMatchScore}%)</p>
+                  <p className="text-[10px]">Rejected: Similar to ID {duplicateMatchedWith.id}.</p>
+                </div>
+              )}
+
+              {uploadSuccess && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl font-bold">
+                  ✓ Uploaded successfully!
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Category</label>
+                <select 
+                  value={category} 
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl bg-white dark:bg-slate-800 text-slate-100"
+                >
+                  <option value="Cognitive Ability">Cognitive Ability</option>
+                  <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
+                  <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
+                  <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
                 </select>
               </div>
 
-              <button 
-                type="submit"
-                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 rounded-xl transition-colors cursor-pointer"
-              >
-                Create Workspace
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Question Statement</label>
+                <textarea 
+                  value={questionText} 
+                  onChange={(e) => setQuestionText(e.target.value)}
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800 text-slate-100 font-medium"
+                  rows={2}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input type="text" value={optionA} onChange={(e) => setOptionA(e.target.value)} placeholder="Option A" className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-750 rounded-lg dark:bg-slate-800 text-slate-100" required />
+                <input type="text" value={optionB} onChange={(e) => setOptionB(e.target.value)} placeholder="Option B" className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-750 rounded-lg dark:bg-slate-800 text-slate-100" required />
+                <input type="text" value={optionC} onChange={(e) => setOptionC(e.target.value)} placeholder="Option C" className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-750 rounded-lg dark:bg-slate-800 text-slate-100" required />
+                <input type="text" value={optionD} onChange={(e) => setOptionD(e.target.value)} placeholder="Option D" className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-750 rounded-lg dark:bg-slate-800 text-slate-100" required />
+              </div>
+
+              <button type="submit" className="w-full bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">
+                Scan & Upload
               </button>
             </form>
+          </div>
 
-            <div className="pt-4 border-t border-slate-100">
-              <h4 className="font-bold text-xs text-slate-700 mb-3">Onboarded Workspaces</h4>
-              <div className="space-y-2">
-                {companies.map((c) => (
-                  <div key={c.id} className="p-3 bg-slate-50 rounded-xl border border-slate-150 flex justify-between items-center text-xs">
-                    <div>
-                      <p className="font-bold text-slate-800">{c.name}</p>
-                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">UID: {c.id}</p>
-                    </div>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-bold">
-                      {c.plan}
-                    </span>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-4 text-xs">
+            <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Super Override Question Bank Management</h3>
+            <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
+              {questions.map(q => (
+                <div key={q.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-1.5 relative">
+                  <div className="flex justify-between">
+                    <span className="text-[9px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold px-1.5 py-0.2 rounded font-mono">{q.category}</span>
+                    <button 
+                      onClick={() => handleDeleteQuestion(q.id)}
+                      className="text-rose-600 font-bold hover:underline text-[10px]"
+                    >
+                      Delete Override
+                    </button>
                   </div>
-                ))}
+                  <p className="font-bold text-slate-800 dark:text-slate-200">"{q.question}"</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RENDER TAB: CERTIFICATE STANDARDS */}
+      {activeTab === 'certificates' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5 text-xs lg:col-span-1">
+            <h3 className="font-bold text-slate-850 dark:text-white uppercase tracking-wider">Super Override allowed credentials</h3>
+            <form onSubmit={handleAddAllowedCertificate} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Certificate Standard Name</label>
+                <input 
+                  type="text" 
+                  value={certName}
+                  onChange={(e) => setCertName(e.target.value)}
+                  placeholder="AWS Certified Solutions Architect"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800 text-slate-100"
+                  required
+                />
               </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Issuer</label>
+                <input 
+                  type="text" 
+                  value={certIssuer}
+                  onChange={(e) => setCertIssuer(e.target.value)}
+                  placeholder="Amazon Web Services"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800 text-slate-100"
+                  required
+                />
+              </div>
+              <button type="submit" className="w-full bg-slate-900 text-white font-bold py-2 rounded-xl">Register Standard</button>
+            </form>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-3 text-xs">
+            <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Registered Standard Credentials Pool</h3>
+            <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+              {certificates.map(c => (
+                <div key={c.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl flex justify-between items-center">
+                  <div>
+                    <p className="font-bold text-slate-800 dark:text-white">{c.name}</p>
+                    <p className="text-[10px] text-slate-400">Issuer: {c.issuer} | Category: {c.category}</p>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteCertificate(c.id)}
+                    className="text-rose-500 hover:text-rose-600 font-bold"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RENDER TAB: HIRE_LINK WORKERS STAFF ASSIGNMENTS */}
+      {activeTab === 'workers' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="space-y-6 lg:col-span-1">
+            
+            {/* New Worker Registration Card */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5 text-xs">
+              <div>
+                <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">Assign HireLink Staff Worker</h3>
+                <p className="text-slate-400 mt-1">
+                  Assign trusted colleagues to specialized roles. They will set their login passwords when claiming their accounts for the first time.
+                </p>
+              </div>
+
+              {workerSuccess && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold">
+                  ✓ Worker pre-assigned successfully! They can now claim their account by logging in.
+                </div>
+              )}
+
+              <form onSubmit={handleAddWorker} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Full Name</label>
+                  <input 
+                    type="text" 
+                    value={workerName}
+                    onChange={(e) => setWorkerName(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800 text-slate-100"
+                    placeholder="Jean-Pierre Nsanzimana"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Outreach Email Address</label>
+                  <input 
+                    type="email" 
+                    value={workerEmail}
+                    onChange={(e) => setWorkerEmail(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800 text-slate-100"
+                    placeholder="jp@hirelink.rw"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Specialized Worker Role</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWorkerRole('coordinator')}
+                      className={`py-2 px-3 border rounded-xl font-bold flex flex-col items-center justify-center gap-1.5 cursor-pointer ${
+                        workerRole === 'coordinator' 
+                          ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/20 dark:border-blue-800' 
+                          : 'border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      <HelpCircle className="h-4 w-4" />
+                      <span>Coordinator</span>
+                      <span className="text-[9px] font-medium opacity-70">Questions & Orgs</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorkerRole('registrar')}
+                      className={`py-2 px-3 border rounded-xl font-bold flex flex-col items-center justify-center gap-1.5 cursor-pointer ${
+                        workerRole === 'registrar' 
+                          ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/20 dark:border-blue-800' 
+                          : 'border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      <Award className="h-4 w-4" />
+                      <span>Registrar</span>
+                      <span className="text-[9px] font-medium opacity-70">Certificates Standards</span>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl cursor-pointer"
+                >
+                  Create & Issue Claim Email
+                </button>
+              </form>
             </div>
           </div>
 
-          {/* Director Approval Queue Card */}
-          <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-4">
-            <div>
-              <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider flex items-center justify-between">
-                <span>Director Approvals</span>
-                {directors.filter(d => d.status === 'pending_approval').length > 0 && (
-                  <span className="bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                    {directors.filter(d => d.status === 'pending_approval').length} NEW
-                  </span>
-                )}
-              </h3>
-              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">Review registrations from new academic & corporate institutions, verify billing/payment contact, and unlock workspaces.</p>
-            </div>
-
-            <div className="space-y-3">
-              {directors.filter(d => d.status === 'pending_approval').length === 0 ? (
-                <div className="p-4 bg-slate-50 rounded-xl text-center border border-dashed border-slate-200">
-                  <p className="text-[11px] text-slate-400 font-semibold">No pending approvals</p>
-                </div>
+          {/* Active HireLink Worker Listing */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-4 text-xs">
+            <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Registered HireLink Staff & Workers</h3>
+            <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
+              {workers.length === 0 ? (
+                <p className="text-slate-400 text-center py-8">No assigned HireLink workers registered yet. Assign coordinators and registrars to begin delegating.</p>
               ) : (
-                directors.filter(d => d.status === 'pending_approval').map((d) => (
-                  <div key={d.id} className="p-3.5 bg-amber-50/40 border border-amber-200/50 rounded-xl space-y-3 text-xs">
+                workers.map(w => (
+                  <div key={w.id} className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl flex justify-between items-center">
                     <div className="space-y-1">
-                      <p className="font-bold text-slate-800 text-[13px]">{d.institutionName || 'Unnamed Institution'}</p>
-                      <p className="text-slate-600 font-semibold">{d.name} ({d.email})</p>
-                      <p className="text-slate-500 font-mono text-[10px]">Phone: {d.phone || 'None'}</p>
-                      <span className="inline-block text-[9px] bg-indigo-100 text-indigo-800 font-bold px-1.5 py-0.5 rounded uppercase mt-1">
-                        Category: {d.institutionCategory || 'Academic'}
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-extrabold text-slate-800 dark:text-white">{w.name}</p>
+                        {w.status === 'unclaimed' ? (
+                          <span className="text-[9px] bg-amber-100 text-amber-850 border border-amber-200 px-1.5 rounded-md font-bold uppercase">Unclaimed</span>
+                        ) : (
+                          <span className="text-[9px] bg-emerald-100 text-emerald-850 border border-emerald-200 px-1.5 rounded-md font-bold uppercase">Active</span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-400 font-mono">Email: {w.email}</p>
+                      <span className="inline-block text-[9px] bg-indigo-100 text-indigo-800 font-bold px-1.5 py-0.2 rounded uppercase mt-0.5">
+                        Role: {w.role}
                       </span>
                     </div>
 
                     <button
-                      onClick={() => handleApproveDirector(d)}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-lg text-[11px] transition-all flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-900/10 cursor-pointer"
+                      onClick={() => handleRemoveWorker(w.id)}
+                      className="bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-1 px-2.5 border border-rose-100 hover:border-rose-200 rounded text-[11px] transition-colors cursor-pointer"
                     >
-                      <CheckCircle className="h-3.5 w-3.5 animate-pulse" />
-                      <span>Approve & Provision Workspace</span>
+                      Remove Worker
                     </button>
                   </div>
                 ))
               )}
             </div>
-
-            {directors.filter(d => d.status === 'approved').length > 0 && (
-              <div className="pt-3 border-t border-slate-100">
-                <h4 className="font-bold text-[11px] text-slate-500 uppercase tracking-wider mb-2">Approved Institutions</h4>
-                <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
-                  {directors.filter(d => d.status === 'approved').map((d) => (
-                    <div key={d.id} className="p-2 bg-slate-50 border border-slate-150 rounded-lg flex justify-between items-center text-[11px]">
-                      <div className="truncate pr-2">
-                        <p className="font-semibold text-slate-800 truncate">{d.institutionName || `${d.name}'s Inst`}</p>
-                        <p className="text-[9px] text-slate-400 truncate">Director: {d.name}</p>
-                      </div>
-                      <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1.5 py-0.5 rounded uppercase shrink-0">
-                        ACTIVE
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
-
-        {/* Right 2 Columns: Psychometric Bank & Duplicate Detection */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-6">
-            <div>
-              <h3 className="text-lg font-bold text-slate-800">Global Psychometric Question Bank</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Upload validated questions. Duplicate checking runs a **90% similarity threshold** to prevent copycat questions.
-              </p>
-            </div>
-
-            <form onSubmit={handleUploadQuestion} className="space-y-4 text-xs">
-              
-              {/* ALERTS */}
-              {isDuplicateDetected && duplicateMatchedWith && (
-                <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 space-y-2">
-                  <div className="flex items-center gap-1.5 text-rose-800 font-bold">
-                    <AlertOctagon className="h-5 w-5" />
-                    <span>⚠️ DUPLICATE DETECTED ({duplicateMatchScore}% Similarity Match)</span>
-                  </div>
-                  <p className="text-xs">
-                    This question has high similarity with an existing record and was **REJECTED** in accordance with testing integrity policies.
-                  </p>
-                  <div className="bg-white p-3 rounded-xl border border-rose-100 mt-2 text-xs">
-                    <p className="font-semibold text-slate-500">Matched Question ID: {duplicateMatchedWith.id}</p>
-                    <p className="italic text-slate-700 mt-1">"{duplicateMatchedWith.question}"</p>
-                  </div>
-                </div>
-              )}
-
-              {uploadSuccess && (
-                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 flex items-center gap-2">
-                  <CheckCircle className="h-5 w-5 text-emerald-600 animate-bounce" />
-                  <span className="font-bold">✓ Question accepted and uploaded successfully to central bank!</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Category</label>
-                  <select 
-                    value={category} 
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Cognitive Ability">Cognitive Ability</option>
-                    <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
-                    <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
-                    <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
-                    <option value="Openness to Experience">Openness to Experience</option>
-                    <option value="Integrity & Counterproductive Work Behavior">Integrity & Counterproductive Work Behavior</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Difficulty & Mark Value</label>
-                  <select
-                    value={difficulty}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value) as 1 | 2 | 3;
-                      setDifficulty(val);
-                      setMarks(val); // Match marks to difficulty as a standard template
-                    }}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="1">Level 1 (1 Mark)</option>
-                    <option value="2">Level 2 (2 Marks)</option>
-                    <option value="3">Level 3 (3 Marks)</option>
-                  </select>
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Question Statement</label>
-                  <textarea 
-                    value={questionText} 
-                    onChange={(e) => setQuestionText(e.target.value)}
-                    rows={2}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl font-medium text-slate-800"
-                    placeholder="Enter the test question scenario here..."
-                    required
-                  />
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    💡 Test our algorithm! Copy an existing question statement like "Complete the pattern: 2, 6, 12, 20..." or change just one word to witness the 90%+ Levenshtein match trigger!
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Option A</label>
-                  <input type="text" value={optionA} onChange={(e) => setOptionA(e.target.value)} className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl" required />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Option B</label>
-                  <input type="text" value={optionB} onChange={(e) => setOptionB(e.target.value)} className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl" required />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Option C</label>
-                  <input type="text" value={optionC} onChange={(e) => setOptionC(e.target.value)} className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl" required />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Option D</label>
-                  <input type="text" value={optionD} onChange={(e) => setOptionD(e.target.value)} className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl" required />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Correct Choice</label>
-                  <select 
-                    value={correctAnswer} 
-                    onChange={(e) => setCorrectAnswer(parseInt(e.target.value))}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="0">Option A</option>
-                    <option value="1">Option B</option>
-                    <option value="2">Option C</option>
-                    <option value="3">Option D</option>
-                  </select>
-                </div>
-              </div>
-
-              <button 
-                type="submit"
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded-xl transition-colors cursor-pointer"
-              >
-                Scan & Upload Question
-              </button>
-            </form>
-          </div>
-        </div>
-
-      </div>
+      )}
 
     </div>
   );
