@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   collection, 
   getDocs, 
+  getDoc,
   doc, 
   setDoc, 
   updateDoc, 
@@ -118,32 +119,37 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     // 1. Fetch Candidate Profile or create default
     const loadData = async () => {
       try {
-        const pSnap = await getDocs(query(collection(db, 'candidates'), where('email', '==', 'eric@gakwaya.rw')));
+        const candidateRef = doc(db, 'candidates', candidateId);
+        const cSnap = await getDoc(candidateRef);
         let currentCandId = candidateId;
-        if (!pSnap.empty) {
-          const cData = pSnap.docs[0].data() as Candidate;
-          cData.id = pSnap.docs[0].id;
+        
+        if (cSnap.exists()) {
+          const cData = cSnap.data() as Candidate;
+          cData.id = cSnap.id;
           setProfile(cData);
           currentCandId = cData.id;
-          setCandidateName(cData.name);
-          setCandidateEmail(cData.email);
+          setCandidateName(cData.name || '');
+          setCandidateEmail(cData.email || '');
           setCandidatePhone(cData.phone || '');
           setCertificateName(cData.certificateName || '');
         } else {
-          // Create dummy
+          // Fetch user credentials from user profile collection to preserve real data
+          const uSnap = await getDoc(doc(db, 'users', candidateId));
+          const uData = uSnap.exists() ? uSnap.data() : null;
+          
           const defaultCand: Candidate = {
             id: candidateId,
-            name: "Eric Gakwaya",
-            email: "eric@gakwaya.rw",
-            phone: "+250 788 123 456",
-            idCardUrl: "https://imagekit.io/hirelink/demo_id.jpg",
-            certificateUrl: "https://imagekit.io/hirelink/demo_certificate.jpg",
-            certificateName: "Bachelor's Degree in Computer Science",
-            cvUrl: "https://imagekit.io/hirelink/demo_cv.pdf",
-            profileComplete: true,
+            name: uData?.name || "Candidate",
+            email: uData?.email || "",
+            phone: uData?.phone || '',
+            idCardUrl: '',
+            certificateUrl: '',
+            certificateName: '',
+            cvUrl: '',
+            profileComplete: false,
             createdAt: new Date().toISOString()
           };
-          await setDoc(doc(db, 'candidates', candidateId), defaultCand);
+          await setDoc(candidateRef, defaultCand);
           setProfile(defaultCand);
           setCandidateName(defaultCand.name);
           setCandidateEmail(defaultCand.email);

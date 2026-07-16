@@ -444,6 +444,7 @@ export default function App() {
           <AuthPanel 
             onAuthSuccess={(user) => {
               setCurrentUser(user);
+              setActiveRole(user.role as UserRole);
               setCurrentView('dashboard');
             }}
             initialIsLogin={authInitialIsLogin}
