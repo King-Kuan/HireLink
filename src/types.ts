@@ -14,6 +14,8 @@ export interface OrgUser {
   role: 'director' | 'recruiter';
   name: string;
   recruiterId?: string;
+  status?: string;
+  companyId?: string;
 }
 
 export interface Job {

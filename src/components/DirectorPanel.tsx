@@ -75,17 +75,35 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const handleAddRecruiter = async (e: React.FormEvent) => {
     e.preventDefault();
     const uId = `rec_${Date.now()}`;
+    const emailLower = recruiterEmail.trim().toLowerCase();
 
     try {
+      const staffKey = `rec_num_${Math.floor(Math.random() * 900) + 100}`;
       const newUser: OrgUser = {
         id: uId,
-        email: recruiterEmail,
+        email: emailLower,
         role: 'recruiter',
         name: recruiterName,
-        recruiterId: `rec_num_${Math.floor(Math.random() * 900) + 100}`
+        recruiterId: staffKey,
+        status: 'unclaimed',
+        companyId: companyId
       };
 
+      // Create in companies subcollection
       await setDoc(doc(db, 'companies', companyId, 'users', uId), newUser);
+      
+      // Also create in global users collection for login claim detection
+      await setDoc(doc(db, 'users', uId), {
+        uid: uId,
+        email: emailLower,
+        role: 'recruiter',
+        name: recruiterName,
+        recruiterId: staffKey,
+        status: 'unclaimed',
+        companyId: companyId,
+        createdAt: new Date().toISOString()
+      });
+
       setRecruiterName('');
       setRecruiterEmail('');
     } catch (e) {
@@ -96,7 +114,12 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   // Remove recruiter account
   const handleRemoveRecruiter = async (rId: string) => {
     try {
+      const rec = recruiters.find(x => x.id === rId);
       await deleteDoc(doc(db, 'companies', companyId, 'users', rId));
+      await deleteDoc(doc(db, 'users', rId));
+      if (rec && rec.email) {
+        await deleteDoc(doc(db, 'user_auth', rec.email.trim().toLowerCase()));
+      }
     } catch (e) {
       console.error(e);
     }
@@ -185,7 +208,14 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                         {r.name.charAt(0)}
                       </div>
                       <div>
-                        <p className="font-bold text-slate-800 text-sm">{r.name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-bold text-slate-800 text-sm">{r.name}</p>
+                          {r.status === 'unclaimed' ? (
+                            <span className="text-[9px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded-md font-semibold">Unclaimed</span>
+                          ) : (
+                            <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.2 rounded-md font-semibold">Active</span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-slate-400 font-mono">{r.email}</p>
                       </div>
                     </div>

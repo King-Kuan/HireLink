@@ -7,7 +7,11 @@ import {
 import { 
   doc, 
   setDoc, 
-  getDoc 
+  getDoc,
+  query,
+  collection,
+  where,
+  getDocs
 } from 'firebase/firestore';
 import { auth, db, hashPassword, comparePassword } from '../firebase';
 import LegalPortal from './LegalPortal';
@@ -102,31 +106,90 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         const authRef = doc(db, 'user_auth', emailLower);
         const authSnap = await getDoc(authRef);
         
+        let authData: any = null;
+        let uid = '';
+        let isCorrect = false;
+
         if (!authSnap.exists()) {
-          setError('Invalid email or password combination.');
-          setLoading(false);
-          return;
-        }
-        
-        const authData = authSnap.data();
-        let isCorrect = await comparePassword(password, authData.passwordHash);
-        
-        if (!isCorrect) {
-          // Check for legacy SHA-256 hash format to prevent locking out existing accounts
-          try {
-            const msgBuffer = new TextEncoder().encode(password);
-            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-            const hashArray = Array.from(new Uint8Array(hashBuffer));
-            const legacyHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-            if (authData.passwordHash === legacyHash || authData.passwordHash === password) {
-              isCorrect = true;
-              // Auto-upgrade legacy hash to high-security bcrypt
-              const newBcryptHash = await hashPassword(password);
-              await setDoc(authRef, { ...authData, passwordHash: newBcryptHash }, { merge: true });
+          // Check if there is an unclaimed recruiter in the global users collection with this email
+          const q = query(
+            collection(db, 'users'), 
+            where('email', '==', emailLower), 
+            where('role', '==', 'recruiter'), 
+            where('status', '==', 'unclaimed')
+          );
+          const qSnap = await getDocs(q);
+          
+          if (!qSnap.empty) {
+            // Yes! This is a recruiter claiming their account for the first time.
+            if (password.length < 6) {
+              setError('Welcome Recruiter! Please set a password (at least 6 characters) to claim your account and log in.');
+              setLoading(false);
+              return;
             }
-          } catch (e) {
-            if (authData.passwordHash === password) {
-              isCorrect = true;
+            
+            const recruiterDoc = qSnap.docs[0];
+            const rData = recruiterDoc.data();
+            uid = recruiterDoc.id;
+            
+            // 1. Compute password hash
+            const computedHash = await hashPassword(password);
+            
+            // 2. Create user_auth record
+            await setDoc(doc(db, 'user_auth', emailLower), {
+              uid,
+              email: emailLower,
+              passwordHash: computedHash,
+              role: 'recruiter',
+              createdAt: new Date().toISOString()
+            });
+            
+            // 3. Update status in global users collection to 'approved'
+            await setDoc(doc(db, 'users', uid), {
+              status: 'approved'
+            }, { merge: true });
+            
+            // 4. Update status in companies subcollection if companyId exists
+            if (rData.companyId) {
+              await setDoc(doc(db, 'companies', rData.companyId, 'users', uid), {
+                status: 'approved'
+              }, { merge: true });
+            }
+            
+            isCorrect = true;
+            authData = {
+              uid,
+              email: emailLower,
+              passwordHash: computedHash,
+              role: 'recruiter'
+            };
+          } else {
+            setError('Invalid email or password combination.');
+            setLoading(false);
+            return;
+          }
+        } else {
+          authData = authSnap.data();
+          uid = authData.uid;
+          isCorrect = await comparePassword(password, authData.passwordHash);
+          
+          if (!isCorrect) {
+            // Check for legacy SHA-256 hash format to prevent locking out existing accounts
+            try {
+              const msgBuffer = new TextEncoder().encode(password);
+              const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+              const hashArray = Array.from(new Uint8Array(hashBuffer));
+              const legacyHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+              if (authData.passwordHash === legacyHash || authData.passwordHash === password) {
+                isCorrect = true;
+                // Auto-upgrade legacy hash to high-security bcrypt
+                const newBcryptHash = await hashPassword(password);
+                await setDoc(authRef, { ...authData, passwordHash: newBcryptHash }, { merge: true });
+              }
+            } catch (e) {
+              if (authData.passwordHash === password) {
+                isCorrect = true;
+              }
             }
           }
         }
@@ -136,8 +199,6 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
           setLoading(false);
           return;
         }
-        
-        const uid = authData.uid;
         const isSuperAdmin = emailLower === 'fridomiamovement@gmail.com';
         
         // Fetch User profile from Firestore
