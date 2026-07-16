@@ -138,6 +138,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         }
         
         const uid = authData.uid;
+        const isSuperAdmin = emailLower === 'fridomiamovement@gmail.com';
         
         // Fetch User profile from Firestore
         const userDoc = await getDoc(doc(db, 'users', uid));
@@ -155,7 +156,12 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
             return;
           }
           
-          const loggedInUser = { uid, ...userData };
+          const loggedInUser: any = { uid, ...userData };
+          if (isSuperAdmin && loggedInUser.role !== 'admin') {
+            loggedInUser.role = 'admin';
+            loggedInUser.status = 'approved';
+            await setDoc(doc(db, 'users', uid), { role: 'admin', status: 'approved' }, { merge: true });
+          }
           localStorage.setItem('hirelink_user', JSON.stringify(loggedInUser));
           onAuthSuccess(loggedInUser);
         } else {
@@ -164,7 +170,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
             uid,
             name: email.split('@')[0],
             email: emailLower,
-            role: emailLower === 'fridomiamovement@gmail.com' ? 'admin' : 'candidate',
+            role: isSuperAdmin ? 'admin' : 'candidate',
             status: 'approved',
             createdAt: new Date().toISOString()
           };
@@ -297,7 +303,13 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
           return;
         }
         
-        const loggedInUser = { uid: user.uid, ...userData };
+        const loggedInUser: any = { uid: user.uid, ...userData };
+        const isSuperAdmin = user.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
+        if (isSuperAdmin && loggedInUser.role !== 'admin') {
+          loggedInUser.role = 'admin';
+          loggedInUser.status = 'approved';
+          await setDoc(userRef, { role: 'admin', status: 'approved' }, { merge: true });
+        }
         localStorage.setItem('hirelink_user', JSON.stringify(loggedInUser));
         onAuthSuccess(loggedInUser);
       } else {

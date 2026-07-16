@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db, seedDatabaseIfEmpty } from './firebase';
 import { UserRole } from './types';
 import CandidatePanel from './components/CandidatePanel';
@@ -89,6 +89,12 @@ export default function App() {
       try {
         const savedUser = JSON.parse(savedUserStr);
         if (savedUser && savedUser.uid) {
+          const isSuperAdmin = savedUser.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
+          if (isSuperAdmin && savedUser.role !== 'admin') {
+            savedUser.role = 'admin';
+            savedUser.status = 'approved';
+            localStorage.setItem('hirelink_user', JSON.stringify(savedUser));
+          }
           setCurrentUser(savedUser);
           setActiveRole(savedUser.role as UserRole);
           setCurrentView('dashboard');
@@ -109,11 +115,16 @@ export default function App() {
           const userSnap = await getDoc(userRef);
           
           let profile: any = null;
+          const isSuperAdmin = firebaseUser.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
           if (userSnap.exists()) {
             const userData = userSnap.data();
             profile = { uid: firebaseUser.uid, ...userData };
+            if (isSuperAdmin && profile.role !== 'admin') {
+              profile.role = 'admin';
+              profile.status = 'approved';
+              await setDoc(userRef, { role: 'admin', status: 'approved' }, { merge: true });
+            }
           } else {
-            const isSuperAdmin = firebaseUser.email?.trim().toLowerCase() === 'fridomiamovement@gmail.com';
             profile = {
               uid: firebaseUser.uid,
               name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Authenticated User',
@@ -122,6 +133,7 @@ export default function App() {
               status: 'approved',
               createdAt: new Date().toISOString()
             };
+            await setDoc(userRef, profile);
           }
           
           setCurrentUser(profile);

@@ -253,6 +253,40 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   };
 
+  // Simulate file uploading for credentials
+  const handleFileUploadSimulated = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
+    if (!profile) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    // Simulate uploading by generating a mockup URL with the real file name
+    const mockUrl = `https://hirelink.rw/uploads/${profile.id}/${field}_${encodeURIComponent(file.name)}`;
+    
+    try {
+      const updated: Partial<Candidate> = {
+        [field]: mockUrl
+      };
+      await updateDoc(doc(db, 'candidates', profile.id), updated);
+      setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+    } catch (err) {
+      console.error("Failed to update file state:", err);
+    }
+  };
+
+  // Clear simulated upload
+  const handleFileClear = async (field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
+    if (!profile) return;
+    try {
+      const updated: Partial<Candidate> = {
+        [field]: ''
+      };
+      await updateDoc(doc(db, 'candidates', profile.id), updated);
+      setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+    } catch (err) {
+      console.error("Failed to clear file state:", err);
+    }
+  };
+
   // Job Qualification logic helper
   const isQualified = (candCert: string, jobReq: string) => {
     if (!candCert) return false;
@@ -807,26 +841,109 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
               {/* Demo uploads */}
               <div className="pt-4 border-t border-slate-100 space-y-3">
-                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-700">National ID Card</span>
+                {/* National ID Card */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-slate-500" />
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">National ID Card</span>
+                    </div>
+                    {profile?.idCardUrl ? (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                        <button 
+                          type="button" 
+                          onClick={() => handleFileClear('idCardUrl')} 
+                          className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                    )}
                   </div>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                  {!profile?.idCardUrl && (
+                    <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
+                      Upload ID Card
+                      <input 
+                        type="file" 
+                        onChange={(e) => handleFileUploadSimulated(e, 'idCardUrl')} 
+                        className="hidden" 
+                        accept="image/*,application/pdf"
+                      />
+                    </label>
+                  )}
                 </div>
-                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                  <div className="flex items-center gap-2">
-                    <Award className="h-4 w-4 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-700">Degree Certificate</span>
+
+                {/* Degree Certificate */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <Award className="h-4 w-4 text-slate-500" />
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Degree Certificate</span>
+                    </div>
+                    {profile?.certificateUrl ? (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                        <button 
+                          type="button" 
+                          onClick={() => handleFileClear('certificateUrl')} 
+                          className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                    )}
                   </div>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                  {!profile?.certificateUrl && (
+                    <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
+                      Upload Certificate
+                      <input 
+                        type="file" 
+                        onChange={(e) => handleFileUploadSimulated(e, 'certificateUrl')} 
+                        className="hidden" 
+                        accept="image/*,application/pdf"
+                      />
+                    </label>
+                  )}
                 </div>
-                <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-700">Curriculum Vitae (CV)</span>
+
+                {/* CV */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-slate-500" />
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Curriculum Vitae (CV)</span>
+                    </div>
+                    {profile?.cvUrl ? (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                        <button 
+                          type="button" 
+                          onClick={() => handleFileClear('cvUrl')} 
+                          className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                    )}
                   </div>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                  {!profile?.cvUrl && (
+                    <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
+                      Upload CV Document
+                      <input 
+                        type="file" 
+                        onChange={(e) => handleFileUploadSimulated(e, 'cvUrl')} 
+                        className="hidden" 
+                        accept=".pdf,.doc,.docx"
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
 
