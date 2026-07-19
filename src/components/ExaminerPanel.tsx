@@ -5,6 +5,7 @@ import {
   doc, 
   getDoc, 
   setDoc, 
+  updateDoc,
   query, 
   where 
 } from 'firebase/firestore';
@@ -37,6 +38,10 @@ export default function ExaminerPanel() {
   const [option4, setOption4] = useState('');
   const [correctOption, setCorrectOption] = useState<number>(0);
   const [marks, setMarks] = useState<number>(5);
+
+  // Exam Schedule Closing States
+  const [examEndDate, setExamEndDate] = useState('');
+  const [examEndTime, setExamEndTime] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -84,6 +89,8 @@ export default function ExaminerPanel() {
   // 2. Fetch exam questions when a job is selected
   const handleSelectJob = async (job: Job) => {
     setSelectedJob(job);
+    setExamEndDate(job.examEndDate || '');
+    setExamEndTime(job.examEndTime || '');
     setMessage(null);
     setLoading(true);
     try {
@@ -107,6 +114,30 @@ export default function ExaminerPanel() {
       console.error("Error fetching exam:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveExamSchedule = async () => {
+    if (!selectedJob) return;
+    setActionLoading(true);
+    setMessage(null);
+    try {
+      const jobRef = doc(db, 'companies', selectedJob.companyId, 'jobs', selectedJob.id);
+      await updateDoc(jobRef, {
+        examEndDate: examEndDate.trim() || null,
+        examEndTime: examEndTime.trim() || null
+      });
+      setSelectedJob(prev => prev ? { 
+        ...prev, 
+        examEndDate: examEndDate.trim(), 
+        examEndTime: examEndTime.trim() 
+      } : null);
+      setMessage({ type: 'success', text: 'Exam closing schedule and deadline limits successfully updated!' });
+    } catch (err) {
+      console.error("Error saving exam schedule:", err);
+      setMessage({ type: 'error', text: 'Failed to update exam closing schedule.' });
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -292,6 +323,49 @@ export default function ExaminerPanel() {
                   <span>{message.text}</span>
                 </div>
               )}
+
+              {/* Exam Availability & Schedule Card */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4">
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-3">
+                  <Clock className="h-4.5 w-4.5 text-indigo-600" />
+                  <span>Set Exam Closing Schedule & Deadline</span>
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Configure the exact date and time when the exam will automatically close. Once this limit has been reached, no candidate will be allowed to start or attend the exam.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-600 dark:text-slate-400">Exam Closing Date</label>
+                    <input
+                      type="date"
+                      value={examEndDate}
+                      onChange={(e) => setExamEndDate(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-600 dark:text-slate-400">Exam Closing Time</label>
+                    <input
+                      type="time"
+                      value={examEndTime}
+                      onChange={(e) => setExamEndTime(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveExamSchedule}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>Save Availability Schedule</span>
+                  </button>
+                </div>
+              </div>
 
               {/* Add Question Card */}
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4">

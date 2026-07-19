@@ -4,6 +4,7 @@ import {
   getDocs, 
   doc, 
   setDoc, 
+  updateDoc,
   deleteDoc, 
   query, 
   where,
@@ -243,6 +244,21 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     }
   };
 
+  const handleRemoveExaminer = async (jobId: string) => {
+    try {
+      const jobRef = doc(db, 'companies', companyId, 'jobs', jobId);
+      await updateDoc(jobRef, {
+        examinerName: null,
+        examinerEmail: null,
+        examinerId: null
+      });
+      setUpgradeSuccessMessage("Successfully unassigned the examiner.");
+      setTimeout(() => setUpgradeSuccessMessage(''), 4000);
+    } catch (err) {
+      console.error("Error removing examiner:", err);
+    }
+  };
+
   if (!loggedInUser || (loggedInUser.role !== 'director' && loggedInUser.role !== 'admin')) {
     return (
       <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="director_access_denied">
@@ -420,6 +436,55 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+
+          {/* Active Vacancies & Exam Staffing */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden" id="director_vacancies_staffing">
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <Briefcase className="h-5 w-5 text-indigo-600" />
+                <span>Vacancies & Exam Staffing</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">
+                Oversee the active job postings and the technical examiners assigned to proctor candidate submissions.
+              </p>
+            </div>
+
+            {jobs.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 space-y-2">
+                <Briefcase className="h-10 w-10 mx-auto text-slate-300" />
+                <p className="font-bold text-xs">No active vacancies posted yet.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {jobs.map((job) => (
+                  <div key={job.id} className="p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:bg-slate-50/30 transition-colors">
+                    <div className="space-y-1">
+                      <p className="font-bold text-slate-800 text-sm">{job.title}</p>
+                      <p className="text-[10px] text-indigo-600 font-semibold uppercase tracking-wider">Required Certificate: {job.requiredCertificate}</p>
+                      <div className="text-[11px] text-slate-500 pt-1">
+                        {job.examinerEmail ? (
+                          <p>
+                            Assigned Examiner: <strong className="text-slate-800">{job.examinerName}</strong> ({job.examinerEmail})
+                          </p>
+                        ) : (
+                          <p className="italic text-amber-600">No examiner assigned to this vacancy yet.</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {job.examinerEmail && (
+                      <button
+                        onClick={() => handleRemoveExaminer(job.id)}
+                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-extrabold px-3 py-1.5 rounded-xl text-[10px] cursor-pointer transition-colors"
+                      >
+                        Remove Examiner
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

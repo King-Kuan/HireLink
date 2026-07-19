@@ -43,6 +43,7 @@ export default function RegistrarPanel() {
   const [certIssuer, setCertIssuer] = useState('');
   const [certDescription, setCertDescription] = useState('');
   const [certSuccess, setCertSuccess] = useState(false);
+  const [editingCert, setEditingCert] = useState<AllowedCertificate | null>(null);
 
   useEffect(() => {
     // 1. Listen to allowed certificates
@@ -115,7 +116,7 @@ export default function RegistrarPanel() {
     }
   };
 
-  // Register a new Certificate
+  // Register a new Certificate or Edit an existing one
   const handleRegisterCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
     setCertSuccess(false);
@@ -126,25 +127,55 @@ export default function RegistrarPanel() {
     }
 
     try {
-      const certId = `cert_${Date.now()}`;
-      const newCert: AllowedCertificate = {
-        id: certId,
-        name: certName.trim(),
-        category: certCategory,
-        issuer: certIssuer.trim(),
-        status: 'active',
-        description: certDescription.trim() || 'No description provided.',
-        createdAt: new Date().toISOString()
-      };
-
-      await setDoc(doc(db, 'allowed_certificates', certId), newCert);
-      setCertSuccess(true);
+      if (editingCert) {
+        const updatedCert: AllowedCertificate = {
+          ...editingCert,
+          name: certName.trim(),
+          category: certCategory,
+          issuer: certIssuer.trim(),
+          description: certDescription.trim() || 'No description provided.'
+        };
+        await setDoc(doc(db, 'allowed_certificates', editingCert.id), updatedCert);
+        setEditingCert(null);
+        setCertSuccess(true);
+      } else {
+        const certId = `cert_${Date.now()}`;
+        const newCert: AllowedCertificate = {
+          id: certId,
+          name: certName.trim(),
+          category: certCategory,
+          issuer: certIssuer.trim(),
+          status: 'active',
+          description: certDescription.trim() || 'No description provided.',
+          createdAt: new Date().toISOString()
+        };
+        await setDoc(doc(db, 'allowed_certificates', certId), newCert);
+        setCertSuccess(true);
+      }
       setCertName('');
       setCertIssuer('');
       setCertDescription('');
     } catch (err) {
       console.error("Error saving certificate:", err);
     }
+  };
+
+  const startEditingCert = (cert: AllowedCertificate) => {
+    setEditingCert(cert);
+    setCertName(cert.name);
+    setCertCategory(cert.category);
+    setCertIssuer(cert.issuer);
+    setCertDescription(cert.description);
+    setCertSuccess(false);
+  };
+
+  const cancelEditingCert = () => {
+    setEditingCert(null);
+    setCertName('');
+    setCertCategory('Academic');
+    setCertIssuer('');
+    setCertDescription('');
+    setCertSuccess(false);
   };
 
   // Deprecate Certificate
@@ -236,19 +267,35 @@ export default function RegistrarPanel() {
         <div className="space-y-6 lg:col-span-1">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5">
             <div>
-              <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">Register System Standard</h3>
+              <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                {editingCert ? "Edit System Standard" : "Register System Standard"}
+              </h3>
               <p className="text-[11px] text-slate-400 mt-1">
-                Establish new validated academic credentials or certifications allowed in system filters.
+                {editingCert 
+                  ? "Modifying an established certified academic credential or certification standard."
+                  : "Establish new validated academic credentials or certifications allowed in system filters."}
               </p>
             </div>
 
             {certSuccess && (
               <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold">
-                ✓ Certificate standard successfully registered!
+                ✓ Certificate standard successfully {editingCert ? "updated" : "registered"}!
               </div>
             )}
 
             <form onSubmit={handleRegisterCertificate} className="space-y-4 text-xs">
+              {editingCert && (
+                <div className="p-2.5 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/40 rounded-xl text-amber-800 dark:text-amber-400 flex items-center justify-between font-medium">
+                  <span>Currently Editing Standard</span>
+                  <button 
+                    type="button" 
+                    onClick={cancelEditingCert} 
+                    className="text-xs underline hover:text-amber-600 font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Certificate Standard Name *</label>
                 <input 
@@ -256,7 +303,7 @@ export default function RegistrarPanel() {
                   value={certName}
                   onChange={(e) => setCertName(e.target.value)}
                   placeholder="AWS Certified Solutions Architect"
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                   required
                 />
               </div>
@@ -268,7 +315,7 @@ export default function RegistrarPanel() {
                   value={certIssuer}
                   onChange={(e) => setCertIssuer(e.target.value)}
                   placeholder="Amazon Web Services"
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                   required
                 />
               </div>
@@ -294,16 +341,27 @@ export default function RegistrarPanel() {
                   onChange={(e) => setCertDescription(e.target.value)}
                   rows={3}
                   placeholder="Details regarding course duration, syllabus focus, and validation methodologies..."
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                 />
               </div>
 
-              <button
-                type="submit"
-                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer"
-              >
-                Register Standard
-              </button>
+              <div className="flex gap-2">
+                {editingCert && (
+                  <button
+                    type="button"
+                    onClick={cancelEditingCert}
+                    className="flex-1 bg-slate-150 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer text-center"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex-1 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+                >
+                  {editingCert ? "Update Standard" : "Register Standard"}
+                </button>
+              </div>
             </form>
           </div>
         </div>
@@ -468,6 +526,13 @@ export default function RegistrarPanel() {
                         {c.category} • {c.status}
                       </span>
                       <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => startEditingCert(c)}
+                          className="text-[9px] hover:underline font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <span className="text-slate-300">•</span>
                         <button
                           onClick={() => handleToggleDeprecateCertificate(c)}
                           className="text-[9px] hover:underline font-bold text-slate-500 cursor-pointer"

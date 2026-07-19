@@ -328,6 +328,22 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     }
   };
 
+  const handleRemoveExaminer = async (jobId: string) => {
+    setActionLoading(true);
+    try {
+      const jobRef = doc(db, 'companies', companyId, 'jobs', jobId);
+      await updateDoc(jobRef, {
+        examinerName: null,
+        examinerEmail: null,
+        examinerId: null
+      });
+    } catch (err) {
+      console.error("Error removing examiner:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleAssignExaminer = async (jobId: string, name: string, email: string) => {
     if (!name.trim() || !email.trim()) return;
     setActionLoading(true);
@@ -851,6 +867,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                         <div className="space-y-0.5 text-[11px] text-slate-600">
                           <p>Name: <span className="font-bold text-slate-800">{job.examinerName}</span></p>
                           <p>Email: <span className="font-bold text-slate-800">{job.examinerEmail}</span></p>
+                          <button
+                            onClick={() => handleRemoveExaminer(job.id)}
+                            className="mt-2 w-full py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
+                          >
+                            Remove Examiner
+                          </button>
                         </div>
                       ) : (
                         <div className="space-y-2 pt-1">

@@ -189,6 +189,10 @@ export default function HomePanel({
 
   const handleConfirmApply = async () => {
     if (!currentUser || !selectedJob) return;
+    if (selectedJob.deadline && new Date() > new Date(selectedJob.deadline)) {
+      setErrorMessage('The application deadline has passed for this vacancy. Applications are closed.');
+      return;
+    }
     setApplying(true);
     setErrorMessage('');
 
@@ -498,13 +502,23 @@ export default function HomePanel({
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleOpenApplyModal(job)}
-                  className="w-full bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  <span>Apply to Vacancy</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                {job.deadline && new Date() > new Date(job.deadline) ? (
+                  <button
+                    disabled
+                    className="w-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-not-allowed shadow-inner"
+                  >
+                    <span>Application Closed</span>
+                    <Clock className="h-3.5 w-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleOpenApplyModal(job)}
+                    className="w-full bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                  >
+                    <span>Apply to Vacancy</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </motion.div>
           ))}
@@ -711,19 +725,26 @@ export default function HomePanel({
                     </div>
                   )}
 
-                  {errorMessage && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-                      <span>{errorMessage}</span>
-                    </div>
-                  )}
+                   {selectedJob.deadline && new Date() > new Date(selectedJob.deadline) && (
+                     <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                       <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                       <span>This vacancy's application deadline has been reached. Submission is closed.</span>
+                     </div>
+                   )}
 
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      onClick={handleConfirmApply}
-                      disabled={applying || loadingProfile}
-                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
-                    >
+                   {errorMessage && (
+                     <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                       <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                       <span>{errorMessage}</span>
+                     </div>
+                   )}
+
+                   <div className="flex gap-2 pt-2">
+                     <button
+                       onClick={handleConfirmApply}
+                       disabled={applying || loadingProfile || (selectedJob.deadline ? new Date() > new Date(selectedJob.deadline) : false)}
+                       className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
+                     >
                       {applying ? (
                         <>
                           <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />

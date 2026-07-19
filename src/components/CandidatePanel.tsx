@@ -618,6 +618,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       return;
     }
 
+    if (job.examEndDate) {
+      const endTimeStr = job.examEndTime || '23:59';
+      const endDateTime = new Date(`${job.examEndDate}T${endTimeStr}`);
+      if (new Date() > endDateTime) {
+        setExamError(`This examination is officially closed. The closing deadline was scheduled on ${job.examEndDate} at ${endTimeStr}.`);
+        return;
+      }
+    }
+
     try {
       // Fetch matching un-used codes in firestore
       const cSnap = await getDocs(query(
@@ -1103,6 +1112,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                         {(app.stage === 'exam' || app.stage === 'shortlisted') && job && (
                           <div className="space-y-3">
+                            {job.examEndDate && (
+                              <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 rounded-xl p-4 space-y-1.5">
+                                <p className="text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase tracking-wide flex items-center gap-1.5">
+                                  <Clock className="h-4 w-4 text-rose-600 animate-pulse" />
+                                  Strict Testing Deadline
+                                </p>
+                                <p className="text-xs text-slate-700 dark:text-slate-300">
+                                  This examination is set to officially close on <strong className="text-rose-600 dark:text-rose-400">{job.examEndDate} at {job.examEndTime || '23:59'}</strong>. Beyond this set date and time, no candidate will be allowed to start or attend the exam.
+                                </p>
+                              </div>
+                            )}
+
                             {/* Display Exam Schedule if set by recruiter */}
                             {(job.examDate || job.examVenue) && (
                               <div className="bg-blue-50 dark:bg-slate-900 border border-blue-100 dark:border-slate-800 rounded-xl p-4 space-y-2">
