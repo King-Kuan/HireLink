@@ -9,6 +9,7 @@ import DirectorPanel from './components/DirectorPanel';
 import AdminPanel from './components/AdminPanel';
 import CoordinatorPanel from './components/CoordinatorPanel';
 import RegistrarPanel from './components/RegistrarPanel';
+import ExaminerPanel from './components/ExaminerPanel';
 import AuthPanel from './components/AuthPanel';
 import HomePanel from './components/HomePanel';
 import LegalPortal from './components/LegalPortal';
@@ -480,6 +481,7 @@ export default function App() {
                   {activeRole === 'director' && "Director Control - Recruiters & Active Plan"}
                   {activeRole === 'coordinator' && "HireLink Worker - Question pools & Organization Support"}
                   {activeRole === 'registrar' && "HireLink Worker - Certification & Standards Desk"}
+                  {activeRole === 'examiner' && "Examiner Control - Build Proctored Technical Exams"}
                   {activeRole === 'admin' && "Palace Tech House Super Admin Hub"}
                 </h2>
                 <p className="text-xs text-indigo-300 max-w-2xl">
@@ -488,6 +490,7 @@ export default function App() {
                   {activeRole === 'director' && "Onboard your recruiters, upgrade institution plan limits, review diagnostic analytics, and manage active jobs."}
                   {activeRole === 'coordinator' && "Design global psychometric testing Pools, run Levenshtein anti-duplication scans, review incoming Director applications, and manage corporate support Outreach."}
                   {activeRole === 'registrar' && "Register accepted certificate standards, cross-reference and verify applicant uploaded credentials, and deprecate outdated certification systems."}
+                  {activeRole === 'examiner' && "Build custom specialized multiple choice exam questions, set marking schemes, and audit test pools inside HireLink secure environment."}
                   {activeRole === 'admin' && "Full access monitoring reports, manage workspaces, register workers, manage questions overrides, and test Levenshtein duplication checks."}
                 </p>
               </div>
@@ -517,6 +520,10 @@ export default function App() {
 
               {activeRole === 'registrar' && (
                 <RegistrarPanel />
+              )}
+
+              {activeRole === 'examiner' && (
+                <ExaminerPanel />
               )}
 
               {activeRole === 'admin' && (

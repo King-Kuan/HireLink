@@ -1,4 +1,4 @@
-export type UserRole = 'candidate' | 'recruiter' | 'director' | 'admin' | 'coordinator' | 'registrar';
+export type UserRole = 'candidate' | 'recruiter' | 'director' | 'admin' | 'coordinator' | 'registrar' | 'examiner';
 
 export interface Company {
   id: string;
@@ -11,7 +11,7 @@ export interface Company {
 export interface OrgUser {
   id: string;
   email: string;
-  role: 'director' | 'recruiter';
+  role: 'director' | 'recruiter' | 'examiner';
   name: string;
   recruiterId?: string;
   status?: string;
@@ -46,6 +46,10 @@ export interface Job {
   examTime?: string;
   examVenue?: string;
   examInstructions?: string;
+  cleaningPhaseComplete?: boolean;
+  examinerId?: string;
+  examinerName?: string;
+  examinerEmail?: string;
   createdAt: any; // timestamp
   createdBy: string;
   companyName?: string;
@@ -78,7 +82,25 @@ export interface Application {
   idVerified?: boolean;
   idVerifiedBy?: string;
   idVerifiedAt?: any;
+  screenedAt?: string;
+  isScreenedOut?: boolean;
   appliedAt: any;
+}
+
+export interface ExamQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctAnswer: number; // 0-indexed correct option
+  marks: number;
+}
+
+export interface Exam {
+  id: string; // exam_jobId
+  jobId: string;
+  questions: ExamQuestion[];
+  createdAt: string;
+  createdBy: string;
 }
 
 export interface Candidate {
@@ -197,7 +219,7 @@ export interface Appeal {
   candidateId: string;
   candidateName?: string;
   jobTitle?: string;
-  relatedTestType: 'psychometric' | 'exam';
+  relatedTestType: 'screening' | 'psychometric' | 'exam';
   submittedAt: any;
   appealDeadline: any;
   status: 'pending' | 'approved' | 'rejected' | 'closed';

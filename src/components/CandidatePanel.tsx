@@ -56,11 +56,44 @@ interface CandidatePanelProps {
   candidateId: string;
 }
 
+const ScreeningCountdown = ({ screenedAt }: { screenedAt: string }) => {
+  const [timeLeft, setTimeLeft] = useState<string>('');
+
+  useEffect(() => {
+    const updateCountdown = () => {
+      const screenedTime = new Date(screenedAt).getTime();
+      const limitTime = screenedTime + 2 * 24 * 60 * 60 * 1000; // 2 days in ms
+      const now = Date.now();
+      const diff = limitTime - now;
+
+      if (diff <= 0) {
+        setTimeLeft('Countdown Expired');
+      } else {
+        const hours = Math.floor(diff / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+        setTimeLeft(`${hours}h ${minutes}m ${seconds}s remaining`);
+      }
+    };
+
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+    return () => clearInterval(interval);
+  }, [screenedAt]);
+
+  return (
+    <span className="text-[11px] font-mono font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+      {timeLeft || 'Calculating...'}
+    </span>
+  );
+};
+
 export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [profile, setProfile] = useState<Candidate | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
 
   // Profile Form States
   const [candidateName, setCandidateName] = useState('');
@@ -298,6 +331,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   // Candidate applies to a job
   const handleApply = async (job: Job) => {
     if (!profile) return;
+    setActionLoading(true);
     try {
       const docId = `app_${Date.now()}`;
       const hasMatch = isQualified(profile.certificateName, job.requiredCertificate);
@@ -308,7 +342,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         candidateId: profile.id,
         candidateName: profile.name,
         candidateEmail: profile.email,
-        stage: hasMatch ? (job.psychometricRequired ? 'psychometric' : 'exam') : 'applied',
+        stage: hasMatch ? (job.psychometricRequired ? 'psychometric' : 'screening') : 'applied',
         stageHistory: [
           {
             stage: 'applied',
@@ -329,12 +363,20 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           timestamp: new Date().toISOString(),
           note: "Promoted to psychometric testing stage based on degree verification."
         });
+      } else if (hasMatch && !job.psychometricRequired) {
+        newApp.stageHistory.push({
+          stage: 'screening',
+          timestamp: new Date().toISOString(),
+          note: "Submitted directly for Recruiter Screening (CV & certificate evaluation)."
+        });
       }
 
       await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', docId), newApp);
       setApplications(prev => [...prev, newApp]);
     } catch (err) {
       console.error(err);
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -546,16 +588,16 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       // Update Application pipeline state
       const updatedApp: Application = {
         ...application,
-        stage: passed ? 'exam' : 'rejected',
+        stage: passed ? 'screening' : 'rejected',
         psychometricScore: percentageScore,
         psychometricPassed: passed,
         stageHistory: [
           ...application.stageHistory,
           {
-            stage: passed ? 'exam' : 'rejected',
+            stage: passed ? 'screening' : 'rejected',
             timestamp: new Date().toISOString(),
             note: passed 
-              ? `Passed psychometric test with ${percentageScore}%. Upgraded to exam pipeline.` 
+              ? `Passed psychometric test with ${percentageScore}%. Submitted for Recruiter Review (CV, Certificate & Experience evaluation).` 
               : `Failed psychometric test with ${percentageScore}%. Pipeline closed.`
           }
         ]
@@ -665,7 +707,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const handlePostAppeal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeAppealApp || !profile) return;
-
+    setActionLoading(true);
     try {
       const appealId = `appeal_${Date.now()}`;
       const deadline = new Date();
@@ -677,7 +719,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         candidateId: profile.id,
         candidateName: profile.name,
         jobTitle: jobs.find(j => j.id === activeAppealApp.jobId)?.title || "Selected Role",
-        relatedTestType: activeAppealApp.psychometricPassed === false ? 'psychometric' : 'exam',
+        relatedTestType: activeAppealApp.isScreenedOut ? 'screening' : (activeAppealApp.psychometricPassed === false ? 'psychometric' : 'exam'),
         submittedAt: new Date().toISOString(),
         appealDeadline: deadline.toISOString(),
         status: 'pending',
@@ -704,12 +746,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setAppealReason('');
     } catch (err) {
       console.error(err);
+    } finally {
+      setActionLoading(false);
     }
   };
 
   // Candidate signs contract / offer letter
   const handleSignContract = async () => {
     if (!activeOfferApp) return;
+    setActionLoading(true);
     try {
       const updatedApp: Application = {
         ...activeOfferApp,
@@ -731,6 +776,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setSignatureText('');
     } catch (e) {
       console.error(e);
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -1162,24 +1209,48 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                         {app.stage === 'rejected' && (
                           <div className="space-y-2">
-                            <p className="text-xs text-rose-600 font-semibold">
-                              ✘ Assessment did not meet the company requirements.
-                            </p>
-                            {app.psychometricScore !== undefined && (
-                              <p className="text-xs text-slate-500">
-                                Your Psychometric Score: {app.psychometricScore}% (Pass requirement: {job?.psychometricConfig?.passScore || 60}%)
-                              </p>
+                            {app.isScreenedOut ? (
+                              <>
+                                <p className="text-xs text-rose-600 font-semibold bg-rose-50/50 p-2.5 rounded-xl border border-rose-150">
+                                  ✘ Screened Out: Your CV, certificate, and experience requirements did not match the criteria set by the recruiter.
+                                </p>
+                                <div className="flex flex-col gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100 mt-2">
+                                  <p className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider">Screening Appeal Countdown</p>
+                                  <div className="flex justify-between items-center">
+                                    <ScreeningCountdown screenedAt={app.screenedAt || new Date().toISOString()} />
+                                    {new Date(app.screenedAt || '').getTime() + 2 * 24 * 60 * 60 * 1000 > Date.now() && (
+                                      <button 
+                                        onClick={() => setActiveAppealApp(app)}
+                                        className="text-xs text-rose-600 hover:text-rose-700 font-extrabold underline cursor-pointer"
+                                      >
+                                        Submit Appeal Claim
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <p className="text-xs text-rose-600 font-semibold">
+                                  ✘ Assessment did not meet the company requirements.
+                                </p>
+                                {app.psychometricScore !== undefined && (
+                                  <p className="text-xs text-slate-500">
+                                    Your Psychometric Score: {app.psychometricScore}% (Pass requirement: {job?.psychometricConfig?.passScore || 60}%)
+                                  </p>
+                                )}
+                                {/* Check 4 day appeal window (mock is always active) */}
+                                <div className="pt-2 border-t border-rose-100 flex justify-between items-center">
+                                  <span className="text-[10px] text-slate-400">Appeal Window: 4 days remaining</span>
+                                  <button 
+                                    onClick={() => setActiveAppealApp(app)}
+                                    className="text-xs text-rose-600 hover:text-rose-700 font-semibold underline cursor-pointer"
+                                  >
+                                    Submit Official Appeal
+                                  </button>
+                                </div>
+                              </>
                             )}
-                            {/* Check 4 day appeal window (mock is always active) */}
-                            <div className="pt-2 border-t border-rose-100 flex justify-between items-center">
-                              <span className="text-[10px] text-slate-400">Appeal Window: 4 days remaining</span>
-                              <button 
-                                onClick={() => setActiveAppealApp(app)}
-                                className="text-xs text-rose-600 hover:text-rose-700 font-semibold underline cursor-pointer"
-                              >
-                                Submit Official Appeal
-                              </button>
-                            </div>
                           </div>
                         )}
                       </div>
@@ -1692,10 +1763,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             >
               <h4 className="font-extrabold text-lg text-slate-900 mb-2 flex items-center gap-1.5">
                 <ShieldAlert className="h-5 w-5 text-rose-600" />
-                Submit Assessment Appeal
+                {activeAppealApp.isScreenedOut ? "Submit Screening Appeal" : "Submit Assessment Appeal"}
               </h4>
               <p className="text-xs text-slate-500 mb-4">
-                You have a strict 4-day window following test termination/grading to file an appeal.
+                {activeAppealApp.isScreenedOut 
+                  ? "You have a strict 2-day window following recruiter screening to file a claim or appeal." 
+                  : "You have a strict 4-day window following test termination/grading to file an appeal."
+                }
               </p>
 
               <form onSubmit={handlePostAppeal} className="space-y-4">
@@ -1706,7 +1780,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     onChange={(e) => setAppealReason(e.target.value)}
                     rows={4}
                     className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-                    placeholder="Provide details about any device malfunctions, local network drops, or requested accommodation variables..."
+                    placeholder={activeAppealApp.isScreenedOut 
+                      ? "Explain why your CV, certificate, or experience matches the requirements, or describe any administrative discrepancies..."
+                      : "Provide details about any device malfunctions, local network drops, or requested accommodation variables..."
+                    }
                     required
                   />
                 </div>
@@ -1801,6 +1878,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           </div>
         )}
       </AnimatePresence>
+
+      {actionLoading && (
+        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px] z-[9999] flex flex-col items-center justify-center space-y-3">
+          <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent bg-white/10 p-1"></div>
+          <p className="text-white font-extrabold text-xs font-mono bg-slate-900/90 border border-slate-700/50 px-4 py-2 rounded-xl animate-pulse shadow-2xl">
+            Processing collection updates... Please wait...
+          </p>
+        </div>
+      )}
 
     </div>
   );

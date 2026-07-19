@@ -53,6 +53,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'codes' | 'proctoring' | 'appeals'>('jobs');
 
+  // Examiner worker assignment and loading states
+  const [examinerNames, setExaminerNames] = useState<{[jobId: string]: string}>({});
+  const [examinerEmails, setExaminerEmails] = useState<{[jobId: string]: string}>({});
+  const [actionLoading, setActionLoading] = useState(false);
+
   // New Job Form States
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
@@ -259,6 +264,100 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const handleApproveScreening = async (app: Application) => {
+    setActionLoading(true);
+    try {
+      const updatedApp = {
+        ...app,
+        stage: 'exam' as const,
+        stageHistory: [
+          ...app.stageHistory,
+          {
+            stage: 'exam',
+            timestamp: new Date().toISOString(),
+            note: "CV, Certificate/Degree and Experience verification successful. Eligible for technical exam."
+          }
+        ]
+      };
+      await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+    } catch (err) {
+      console.error("Error approving screening:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleScreenOut = async (app: Application) => {
+    setActionLoading(true);
+    try {
+      const updatedApp = {
+        ...app,
+        stage: 'rejected' as const,
+        isScreenedOut: true,
+        screenedAt: new Date().toISOString(),
+        stageHistory: [
+          ...app.stageHistory,
+          {
+            stage: 'rejected',
+            timestamp: new Date().toISOString(),
+            note: "Screened out: CV/Certificate/Experience mismatch with criteria. 2-day countdown initiated."
+          }
+        ]
+      };
+      await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+    } catch (err) {
+      console.error("Error screening out candidate:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleFinalizeCleaning = async (jobId: string) => {
+    setActionLoading(true);
+    try {
+      const jobRef = doc(db, 'companies', companyId, 'jobs', jobId);
+      await updateDoc(jobRef, { cleaningPhaseComplete: true });
+    } catch (err) {
+      console.error("Error finalizing cleaning phase:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleAssignExaminer = async (jobId: string, name: string, email: string) => {
+    if (!name.trim() || !email.trim()) return;
+    setActionLoading(true);
+    try {
+      // 1. Update Job document
+      const jobRef = doc(db, 'companies', companyId, 'jobs', jobId);
+      await updateDoc(jobRef, {
+        examinerName: name.trim(),
+        examinerEmail: email.trim().toLowerCase()
+      });
+
+      // 2. Write to users collection
+      const examinerUid = `unclaimed_${Date.now()}`;
+      await setDoc(doc(db, 'users', examinerUid), {
+        uid: examinerUid,
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        role: 'examiner',
+        status: 'unclaimed',
+        companyId: companyId,
+        assignedJobId: jobId,
+        createdAt: new Date().toISOString()
+      });
+
+      // Clear inputs
+      setExaminerNames(prev => ({ ...prev, [jobId]: '' }));
+      setExaminerEmails(prev => ({ ...prev, [jobId]: '' }));
+    } catch (err) {
+      console.error("Error assigning examiner:", err);
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -721,6 +820,66 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   </div>
                 </div>
 
+                {/* Cleaning Phase & Examiner Setup */}
+                <div className="pt-3 border-t border-slate-100 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Cleaning Stage:</span>
+                    {job.cleaningPhaseComplete ? (
+                      <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black px-2 py-0.5 rounded uppercase">
+                        ✓ Cleaning Complete
+                      </span>
+                    ) : (
+                      <span className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black px-2 py-0.5 rounded uppercase">
+                        ⏳ Screening In Progress
+                      </span>
+                    )}
+                  </div>
+
+                  {!job.cleaningPhaseComplete ? (
+                    <button
+                      onClick={() => handleFinalizeCleaning(job.id)}
+                      className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-extrabold uppercase tracking-wide cursor-pointer text-center"
+                    >
+                      Finalize Cleaning Phase
+                    </button>
+                  ) : (
+                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-2">
+                      <p className="font-bold text-slate-700 text-[11px] uppercase tracking-wide">Exam Staffing (Examiner)</p>
+                      {job.examinerEmail ? (
+                        <div className="space-y-0.5 text-[11px] text-slate-600">
+                          <p>Name: <span className="font-bold text-slate-800">{job.examinerName}</span></p>
+                          <p>Email: <span className="font-bold text-slate-800">{job.examinerEmail}</span></p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 pt-1">
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              placeholder="Examiner Name"
+                              value={examinerNames[job.id] || ''}
+                              onChange={(e) => setExaminerNames(prev => ({ ...prev, [job.id]: e.target.value }))}
+                              className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none"
+                            />
+                            <input
+                              type="email"
+                              placeholder="Examiner Email"
+                              value={examinerEmails[job.id] || ''}
+                              onChange={(e) => setExaminerEmails(prev => ({ ...prev, [job.id]: e.target.value }))}
+                              className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none"
+                            />
+                          </div>
+                          <button
+                            onClick={() => handleAssignExaminer(job.id, examinerNames[job.id] || '', examinerEmails[job.id] || '')}
+                            className="w-full py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[10px] font-extrabold uppercase cursor-pointer"
+                          >
+                            Register & Assign Examiner
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <div className="pt-2">
                   <button
                     onClick={() => {
@@ -734,7 +893,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                       setEditExamDurationMinutes(job.examDurationMinutes || 60);
                       setEditExamPassScore(job.examPassScore || 70);
                     }}
-                    className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
+                    className="w-full py-2 bg-slate-150 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center border border-slate-200"
                   >
                     Edit Criteria & Schedule Exam
                   </button>
@@ -777,9 +936,33 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     const cand = candidates[app.candidateId];
                     return (
                       <tr key={app.id} className="hover:bg-slate-50/40 transition-colors">
-                        <td className="p-4">
-                          <p className="font-bold text-slate-800 text-sm">{app.candidateName}</p>
-                          <p className="text-[10px] text-slate-400 font-mono">{app.candidateEmail}</p>
+                        <td className="p-4 space-y-1.5">
+                          <div>
+                            <p className="font-bold text-slate-800 text-sm">{app.candidateName}</p>
+                            <p className="text-[10px] text-slate-400 font-mono">{app.candidateEmail}</p>
+                          </div>
+                          <div className="flex gap-2">
+                            {app.cvUrl && (
+                              <a 
+                                href={app.cvUrl} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-bold hover:bg-blue-100 flex items-center gap-1 cursor-pointer"
+                              >
+                                <FileText className="h-3 w-3" /> View CV
+                              </a>
+                            )}
+                            {app.certificateUrl && (
+                              <a 
+                                href={app.certificateUrl} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Award className="h-3 w-3" /> Certificate
+                              </a>
+                            )}
+                          </div>
                         </td>
                         <td className="p-4 font-semibold">{job?.title || "Role"}</td>
                         <td className="p-4">
@@ -794,13 +977,18 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                           )}
                         </td>
                         <td className="p-4">
-                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                            app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
-                            app.stage === 'onboarding' ? 'bg-emerald-100 text-emerald-800' :
-                            'bg-indigo-100 text-indigo-850'
-                          }`}>
-                            {app.stage}
-                          </span>
+                          <div className="space-y-1">
+                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                              app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                              app.stage === 'onboarding' ? 'bg-emerald-100 text-emerald-800' :
+                              'bg-indigo-100 text-indigo-850'
+                            }`}>
+                              {app.stage}
+                            </span>
+                            {app.isScreenedOut && (
+                              <p className="text-[9px] font-semibold text-rose-600">Screened Out (Claim active)</p>
+                            )}
+                          </div>
                         </td>
                         <td className="p-4">
                           {app.idVerified ? (
@@ -816,27 +1004,35 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                             </button>
                           )}
                         </td>
-                        <td className="p-4 text-right space-x-1">
+                        <td className="p-4 text-right space-y-1">
                           {app.stage === 'screening' && (
-                            <button 
-                              onClick={() => handleUpdateStage(app, 'psychometric')}
-                              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
-                            >
-                              Unlock Psychometric
-                            </button>
+                            <div className="flex flex-col sm:flex-row justify-end gap-1">
+                              <button 
+                                onClick={() => handleApproveScreening(app)}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
+                              >
+                                Approve CV & Move to Exam
+                              </button>
+                              <button 
+                                onClick={() => handleScreenOut(app)}
+                                className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
+                              >
+                                Screen Out
+                              </button>
+                            </div>
                           )}
                           {app.stage === 'interview' && (
                             <button 
                               onClick={() => handleUpdateStage(app, 'offer', "Promoted to Offer Stage following successful candidate face-to-face interviews.")}
-                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
+                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
                             >
                               Issue Offer Contract
                             </button>
                           )}
-                          {app.stage !== 'rejected' && app.stage !== 'onboarding' && (
+                          {app.stage !== 'rejected' && app.stage !== 'onboarding' && app.stage !== 'screening' && (
                             <button 
                               onClick={() => handleUpdateStage(app, 'rejected', "Rejected following comprehensive recruiter reviews.")}
-                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
+                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
                             >
                               Reject
                             </button>
@@ -1210,6 +1406,15 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {actionLoading && (
+        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px] z-[9999] flex flex-col items-center justify-center space-y-3">
+          <div className="animate-spin rounded-full h-10 w-10 border-4 border-indigo-600 border-t-transparent bg-white/10 p-1"></div>
+          <p className="text-white font-extrabold text-xs font-mono bg-slate-900/90 border border-slate-700/50 px-4 py-2 rounded-xl animate-pulse shadow-2xl">
+            Synchronizing database collections... Please wait...
+          </p>
         </div>
       )}
 

@@ -122,7 +122,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
           if (!qSnap.empty) {
             const unclaimedDoc = qSnap.docs[0];
             const uData = unclaimedDoc.data();
-            const allowedRoles = ['recruiter', 'coordinator', 'registrar'];
+            const allowedRoles = ['recruiter', 'coordinator', 'registrar', 'examiner'];
             
             if (!allowedRoles.includes(uData.role)) {
               setError('Invalid email or password combination.');

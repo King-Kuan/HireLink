@@ -414,7 +414,7 @@ export default function HomePanel({
 
               {/* Bottom block: verification details and CTA */}
               <div className="pt-4 border-t border-slate-100 dark:border-slate-850 space-y-4">
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
                   <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Verification Standard</p>
                     <p className="font-bold text-slate-700 dark:text-slate-200 mt-0.5 truncate" title={job.requiredCertificate}>
@@ -435,6 +435,13 @@ export default function HomePanel({
                           <span>Standard Exam</span>
                         </>
                       )}
+                    </p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
+                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Deadline</p>
+                    <p className="font-bold text-rose-600 dark:text-rose-400 mt-0.5 flex items-center gap-1 text-[10px]">
+                      <Clock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+                      <span>{job.deadline ? new Date(job.deadline).toLocaleDateString() : 'N/A'}</span>
                     </p>
                   </div>
                 </div>
@@ -599,9 +606,15 @@ export default function HomePanel({
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Applying For:</p>
                       <p className="text-xs font-extrabold text-indigo-600 mt-0.5">{selectedJob.title}</p>
                     </div>
-                    <div>
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Required Certificate:</p>
-                      <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-0.5">{selectedJob.requiredCertificate}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Required Certificate:</p>
+                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-0.5">{selectedJob.requiredCertificate}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Application Deadline:</p>
+                        <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-0.5">{selectedJob.deadline ? new Date(selectedJob.deadline).toLocaleDateString() : 'No Limit'}</p>
+                      </div>
                     </div>
                   </div>
 
