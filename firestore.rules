@@ -103,5 +103,10 @@ service cloud.firestore {
       allow update: if true; // Recruiters or admins processing decision
       allow delete: if false;
     }
+
+    // Subscription tier upgrade requests
+    match /upgrade_requests/{reqId} {
+      allow read, write: if true;
+    }
   }
 }

@@ -23,6 +23,7 @@ import {
   Briefcase, 
   Coins,
   PhoneCall,
+  Clock,
   X
 } from 'lucide-react';
 
@@ -47,6 +48,8 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [preferredPhone, setPreferredPhone] = useState(loggedInUser?.phone || '');
   const [upgradeNotes, setUpgradeNotes] = useState('');
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
+  const [applications, setApplications] = useState<any[]>([]);
+  const [upgradeSuccessMessage, setUpgradeSuccessMessage] = useState('');
 
   useEffect(() => {
     // 1. Fetch Company details
@@ -86,6 +89,36 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       }
     );
 
+    // 5. Fetch Applications for all jobs reactively
+    const activeUnsubs: { [jobId: string]: () => void } = {};
+    const appsMap: { [jobId: string]: any[] } = {};
+
+    const unsubJobsAndApps = onSnapshot(collection(db, 'companies', companyId, 'jobs'), (snapshot) => {
+      const currentJobIds = snapshot.docs.map(doc => doc.id);
+
+      // Clean up unsubscribed jobs
+      Object.keys(activeUnsubs).forEach(jobId => {
+        if (!currentJobIds.includes(jobId)) {
+          activeUnsubs[jobId]();
+          delete activeUnsubs[jobId];
+          delete appsMap[jobId];
+        }
+      });
+
+      // Subscribe to active jobs applications
+      snapshot.docs.forEach((jDoc) => {
+        const jobId = jDoc.id;
+        if (!activeUnsubs[jobId]) {
+          activeUnsubs[jobId] = onSnapshot(collection(db, 'companies', companyId, 'jobs', jobId, 'applications'), (appSnapshot) => {
+            appsMap[jobId] = appSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            // Rebuild complete applications array
+            const allApps = Object.values(appsMap).flat();
+            setApplications(allApps);
+          });
+        }
+      });
+    });
+
     setLoading(false);
 
     return () => {
@@ -93,6 +126,8 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       unsubRecruiters();
       unsubJobs();
       unsubUpgrades();
+      unsubJobsAndApps();
+      Object.values(activeUnsubs).forEach(fn => fn());
     };
   }, [companyId]);
 
@@ -182,6 +217,29 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       setUpgradeNotes('');
     } catch (err) {
       console.error("Error submitting upgrade request:", err);
+    }
+  };
+
+  // Place waiting list candidate into active stage
+  const handlePlaceCandidate = async (app: any, targetStage: string) => {
+    try {
+      const updatedApp = {
+        ...app,
+        stage: targetStage,
+        stageHistory: [
+          ...app.stageHistory,
+          {
+            stage: targetStage,
+            timestamp: new Date().toISOString(),
+            note: `Placed into ${targetStage} stage by the Organization Director.`
+          }
+        ]
+      };
+      await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+      setUpgradeSuccessMessage(`Successfully placed ${app.candidateName} into the ${targetStage} stage.`);
+      setTimeout(() => setUpgradeSuccessMessage(''), 4000);
+    } catch (err) {
+      console.error("Error placing candidate:", err);
     }
   };
 
@@ -284,6 +342,84 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+
+          {/* Inline Success Notification Banner */}
+          {upgradeSuccessMessage && (
+            <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-4 py-3 rounded-xl flex items-center justify-between text-xs font-bold animate-pulse">
+              <span className="flex items-center gap-2">
+                <CheckCircle className="h-4 w-4 text-emerald-600" />
+                {upgradeSuccessMessage}
+              </span>
+              <button 
+                onClick={() => setUpgradeSuccessMessage('')}
+                className="text-emerald-500 hover:text-emerald-700 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {/* Candidates Waiting List Placement */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden" id="director_waiting_list">
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <Clock className="h-5 w-5 text-amber-500 animate-pulse" />
+                <span>Waiting List Placement Queue</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">Candidates on this list have completed their technical exam and require Director-level assignment to their next pipeline stage.</p>
+            </div>
+
+            {applications.filter(app => app.stage === 'waiting_list').length === 0 ? (
+              <div className="p-8 text-center text-slate-400 space-y-2">
+                <CheckCircle className="h-10 w-10 mx-auto text-slate-300" />
+                <p className="font-bold text-xs">No candidates currently on the waiting list.</p>
+                <p className="text-[10px]">When candidates finish their exams, they are automatically placed here for your review.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {applications.filter(app => app.stage === 'waiting_list').map((app) => {
+                  const job = jobs.find(j => j.id === app.jobId);
+                  return (
+                    <div key={app.id} className="p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:bg-slate-50/30 transition-colors">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-slate-800 text-sm">{app.candidateName}</p>
+                          <span className="bg-amber-100 text-amber-800 text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">Waiting List</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-mono">{app.candidateEmail}</p>
+                        <p className="text-[11px] text-slate-600">Target vacancy: <span className="font-bold text-indigo-600">{job?.title || 'Unknown Position'}</span></p>
+                        <div className="flex gap-4 pt-1 text-[10px] text-slate-400 font-mono">
+                          <span>🧠 Psychometric: <strong className="text-emerald-600">{app.psychometricScore || 0}%</strong></span>
+                          <span>📝 Tech Exam: <strong className="text-blue-600">{app.examScore || 0}%</strong> ({app.examPassed ? 'Passed' : 'Failed'})</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 shrink-0">
+                        <button
+                          onClick={() => handlePlaceCandidate(app, 'interview')}
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-1.5 rounded-xl text-[10px] cursor-pointer shadow-sm transition-colors"
+                        >
+                          Place to Interview
+                        </button>
+                        <button
+                          onClick={() => handlePlaceCandidate(app, 'offer')}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl text-[10px] cursor-pointer shadow-sm transition-colors"
+                        >
+                          Place to Offer
+                        </button>
+                        <button
+                          onClick={() => handlePlaceCandidate(app, 'rejected')}
+                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-xl text-[10px] cursor-pointer transition-colors"
+                        >
+                          Reject Candidate
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

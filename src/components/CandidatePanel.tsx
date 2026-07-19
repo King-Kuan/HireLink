@@ -678,20 +678,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         passed
       });
 
-      // 2. Update Application stage
+      // 2. Update Application stage to waiting_list
       const updatedApp: Application = {
         ...application,
-        stage: passed ? 'interview' : 'rejected',
+        stage: 'waiting_list' as const,
         examScore: finalScore,
         examPassed: passed,
         stageHistory: [
           ...application.stageHistory,
           {
-            stage: passed ? 'interview' : 'rejected',
+            stage: 'waiting_list',
             timestamp: new Date().toISOString(),
-            note: passed 
-              ? `Passed proctored exam with ${finalScore}%. Set for final interviews.` 
-              : `Failed proctored exam with ${finalScore}%. Application rejected.`
+            note: `Finished proctored exam with score of ${finalScore}%. Placed on the director's waiting list for final review and placement.`
           }
         ]
       };
@@ -1045,10 +1043,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                       {/* Stage progress timeline visual */}
                       <div className="flex items-center gap-1.5 overflow-x-auto py-2 mb-4 scrollbar-thin">
-                        {['applied', 'psychometric', 'exam', 'interview', 'offer', 'onboarding'].map((stg, idx) => {
+                        {['applied', 'psychometric', 'shortlisted', 'waiting_list', 'interview', 'offer', 'onboarding'].map((stg, idx) => {
                           // Determine if this step is past, current or future
-                          const stages = ['applied', 'psychometric', 'exam', 'interview', 'offer', 'onboarding'];
-                          const currentIdx = stages.indexOf(app.stage === 'rejected' ? 'applied' : app.stage);
+                          const stages = ['applied', 'psychometric', 'shortlisted', 'waiting_list', 'interview', 'offer', 'onboarding'];
+                          let mappedStage: string = app.stage;
+                          if (mappedStage === 'exam') mappedStage = 'shortlisted';
+                          const currentIdx = stages.indexOf(app.stage === 'rejected' ? 'applied' : mappedStage);
                           const isCompleted = idx < currentIdx;
                           const isCurrent = idx === currentIdx && app.stage !== 'rejected';
                           
@@ -1101,7 +1101,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           </div>
                         )}
 
-                        {app.stage === 'exam' && job && (
+                        {(app.stage === 'exam' || app.stage === 'shortlisted') && job && (
                           <div className="space-y-3">
                             {/* Display Exam Schedule if set by recruiter */}
                             {(job.examDate || job.examVenue) && (
@@ -1169,6 +1169,26 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                                 </p>
                               </div>
                             )}
+                          </div>
+                        )}
+
+                        {app.stage === 'waiting_list' && (
+                          <div className="flex flex-col gap-2 text-xs text-slate-600">
+                            <div>
+                              <p className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+                                <Clock className="h-4 w-4 text-amber-500 animate-pulse" />
+                                On Director's Waiting List
+                              </p>
+                              <p className="text-slate-500 mt-1">
+                                You have successfully completed your technical exam with a score of <strong className="text-blue-600">{app.examScore || 0}%</strong>.
+                              </p>
+                              <p className="text-slate-500 mt-1">
+                                Your application is now placed on our centralized organization waiting list. The Director is currently reviewing all exam results to determine the next stage assignments.
+                              </p>
+                            </div>
+                            <span className="text-[10px] bg-amber-50 text-amber-800 border border-amber-200 px-2 py-1 rounded-lg font-bold self-start mt-1">
+                              Awaiting Director Placement
+                            </span>
                           </div>
                         )}
 

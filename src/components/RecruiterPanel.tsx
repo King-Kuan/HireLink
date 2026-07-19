@@ -33,6 +33,7 @@ import {
   Clock, 
   UserCheck, 
   FileText, 
+  Eye,
   Cpu, 
   Sparkles,
   ExternalLink,
@@ -51,7 +52,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [candidates, setCandidates] = useState<{ [id: string]: Candidate }>({});
   
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'codes' | 'proctoring' | 'appeals'>('jobs');
 
   // Examiner worker assignment and loading states
   const [examinerNames, setExaminerNames] = useState<{[jobId: string]: string}>({});
@@ -272,13 +273,13 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     try {
       const updatedApp = {
         ...app,
-        stage: 'exam' as const,
+        stage: 'shortlisted' as const,
         stageHistory: [
           ...app.stageHistory,
           {
-            stage: 'exam',
+            stage: 'shortlisted',
             timestamp: new Date().toISOString(),
-            note: "CV, Certificate/Degree and Experience verification successful. Eligible for technical exam."
+            note: "CV, Certificate/Degree and Experience verification successful. Candidate is shortlisted and allowed to proceed."
           }
         ]
       };
@@ -531,6 +532,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         {[
           { key: 'jobs', label: 'Create & Manage Jobs', icon: <Briefcase className="h-4 w-4" /> },
           { key: 'pipeline', label: 'Applicant Pipeline', icon: <Users className="h-4 w-4" /> },
+          { key: 'psychometric-passed', label: 'Psychometric Passed', icon: <Award className="h-4 w-4" /> },
           { key: 'codes', label: 'Attending Codes', icon: <Key className="h-4 w-4" /> },
           { key: 'proctoring', label: 'Live Proctor Surveillance', icon: <Radio className="h-4 w-4" /> },
           { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, icon: <AlertTriangle className="h-4 w-4" /> }
@@ -1036,6 +1038,155 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                             >
                               Reject
                             </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== TAB: PSYCHOMETRIC PASSED ===================== */}
+      {activeTab === 'psychometric-passed' && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden" id="psychometric_passed_page">
+          <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <Award className="h-5 w-5 text-indigo-600 animate-pulse" />
+                <span>Psychometric Test Achievers</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">Review all candidates who successfully passed the Psychometric Test along with their uploaded documents.</p>
+            </div>
+            <div className="bg-indigo-50 border border-indigo-100 text-indigo-700 px-3 py-1.5 rounded-xl text-xs font-bold">
+              Total Passed: {applications.filter(app => app.psychometricPassed).length}
+            </div>
+          </div>
+
+          {applications.filter(app => app.psychometricPassed).length === 0 ? (
+            <div className="p-12 text-center text-slate-400 space-y-2">
+              <Award className="h-12 w-12 mx-auto text-slate-300" />
+              <p className="font-bold text-sm">No applicants have passed the Psychometric test yet.</p>
+              <p className="text-xs">Once candidates complete the cognitive assessment and achieve the required pass mark, they will appear here.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 font-extrabold uppercase tracking-wider text-[10px]">
+                    <th className="p-4">Candidate Details</th>
+                    <th className="p-4">Target Job</th>
+                    <th className="p-4">Psychometric Score</th>
+                    <th className="p-4">Verification Status</th>
+                    <th className="p-4">Current Stage</th>
+                    <th className="p-4 text-center">CV Document</th>
+                    <th className="p-4 text-center">ID Card</th>
+                    <th className="p-4 text-center">Certificate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {applications.filter(app => app.psychometricPassed).map(app => {
+                    const job = jobs.find(j => j.id === app.jobId);
+                    return (
+                      <tr key={app.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="p-4">
+                          <div className="font-bold text-slate-800 text-sm">{app.candidateName}</div>
+                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">{app.candidateEmail}</div>
+                          <div className="text-[9px] text-slate-300 font-mono mt-0.5">Applied: {app.appliedAt ? new Date(app.appliedAt).toLocaleDateString() : 'N/A'}</div>
+                        </td>
+                        <td className="p-4 font-semibold text-slate-700">{job?.title || "Role"}</td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-emerald-600 font-extrabold text-sm">{app.psychometricScore}%</span>
+                            <span className="text-[10px] text-slate-400 font-medium">/ Min: {job?.psychometricConfig?.passScore || 60}%</span>
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          {app.certificateMatch ? (
+                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase">
+                              ✓ Perfect Match
+                            </span>
+                          ) : (
+                            <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase">
+                              Mismatch
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-4">
+                          <span className="bg-indigo-50 text-indigo-800 border border-indigo-100 text-[9px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                            {app.stage}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          {app.cvUrl ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <a 
+                                href={app.cvUrl} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="w-20 text-[10px] text-center text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-1 rounded-lg font-bold hover:bg-blue-100 flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="h-3 w-3" /> View CV
+                              </a>
+                              <a 
+                                href={app.cvUrl} 
+                                download={`${app.candidateName}_CV.pdf`}
+                                className="w-20 text-[9px] text-center text-slate-500 hover:text-slate-700 font-semibold"
+                              >
+                                Download
+                              </a>
+                            </div>
+                          ) : (
+                            <div className="text-center text-slate-300 italic text-[10px]">Not Uploaded</div>
+                          )}
+                        </td>
+                        <td className="p-4">
+                          {app.idCardUrl ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <a 
+                                href={app.idCardUrl} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="w-20 text-[10px] text-center text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-1 rounded-lg font-bold hover:bg-indigo-100 flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="h-3 w-3" /> View ID
+                              </a>
+                              <a 
+                                href={app.idCardUrl} 
+                                download={`${app.candidateName}_ID.png`}
+                                className="w-20 text-[9px] text-center text-slate-500 hover:text-slate-700 font-semibold"
+                              >
+                                Download
+                              </a>
+                            </div>
+                          ) : (
+                            <div className="text-center text-slate-300 italic text-[10px]">Not Uploaded</div>
+                          )}
+                        </td>
+                        <td className="p-4">
+                          {app.certificateUrl ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <a 
+                                href={app.certificateUrl} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="w-20 text-[10px] text-center text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-1 rounded-lg font-bold hover:bg-emerald-100 flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="h-3 w-3" /> View Cert
+                              </a>
+                              <a 
+                                href={app.certificateUrl} 
+                                download={`${app.candidateName}_Certificate.pdf`}
+                                className="w-20 text-[9px] text-center text-slate-500 hover:text-slate-700 font-semibold"
+                              >
+                                Download
+                              </a>
+                            </div>
+                          ) : (
+                            <div className="text-center text-slate-300 italic text-[10px]">Not Uploaded</div>
                           )}
                         </td>
                       </tr>

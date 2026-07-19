@@ -62,7 +62,7 @@ export interface Application {
   candidateId: string;
   candidateName: string;
   candidateEmail: string;
-  stage: 'applied' | 'screening' | 'psychometric' | 'exam' | 'interview' | 'offer' | 'onboarding' | 'rejected';
+  stage: 'applied' | 'screening' | 'psychometric' | 'exam' | 'shortlisted' | 'waiting_list' | 'interview' | 'offer' | 'onboarding' | 'rejected';
   stageHistory: {
     stage: string;
     timestamp: any;

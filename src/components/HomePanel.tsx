@@ -38,6 +38,51 @@ interface HomePanelProps {
   theme: 'light' | 'dark';
 }
 
+function DeadlineCountdown({ deadlineStr }: { deadlineStr: string }) {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    expired: boolean;
+  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, expired: false });
+
+  useEffect(() => {
+    const calculateTime = () => {
+      const difference = +new Date(deadlineStr) - +new Date();
+      if (difference <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, expired: true });
+        return;
+      }
+
+      setTimeLeft({
+        days: Math.floor(difference / (1000 * 60 * 60 * 24)),
+        hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+        minutes: Math.floor((difference / 1000 / 60) % 60),
+        seconds: Math.floor((difference / 1000) % 60),
+        expired: false
+      });
+    };
+
+    calculateTime();
+    const timer = setInterval(calculateTime, 1000);
+    return () => clearInterval(timer);
+  }, [deadlineStr]);
+
+  if (timeLeft.expired) {
+    return <span className="text-rose-600 font-extrabold text-[10px]">EXPIRED ({new Date(deadlineStr).toLocaleDateString()})</span>;
+  }
+
+  return (
+    <div className="flex flex-col space-y-0.5">
+      <span className="text-slate-700 dark:text-slate-300 font-bold">{new Date(deadlineStr).toLocaleDateString()}</span>
+      <span className="text-rose-500 font-black font-mono text-[9px] uppercase tracking-wider animate-pulse">
+        ⏳ {timeLeft.days}d {timeLeft.hours}h {timeLeft.minutes}m {timeLeft.seconds}s left
+      </span>
+    </div>
+  );
+}
+
 export default function HomePanel({ 
   currentUser, 
   onNavigateToAuth, 
@@ -393,23 +438,27 @@ export default function HomePanel({
                 <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">
                   {job.description}
                 </p>
-                
-                {/* Requirements list */}
-                {job.requirements && job.requirements.length > 0 && (
-                  <div className="space-y-1 pt-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Key Criteria:</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {job.requirements.slice(0, 3).map((req, i) => (
-                        <span key={i} className="text-[10px] bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-800 dark:text-indigo-300 px-2 py-0.5 rounded-md font-semibold">
-                          {req}
-                        </span>
-                      ))}
-                      {job.requirements.length > 3 && (
-                        <span className="text-[10px] text-slate-400 font-bold px-1 py-0.5">+{job.requirements.length - 3} more</span>
-                      )}
-                    </div>
+                               {/* Requirements list */}
+                <div className="space-y-1.5 pt-1.5">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Recruiter-Set Criteria:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="text-[10px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 px-2 py-1 rounded-lg font-bold border border-indigo-100/50 dark:border-indigo-900/40 flex items-center gap-1">
+                      🎓 {job.requiredCertificate}
+                    </span>
+                    {job.psychometricRequired ? (
+                      <span className="text-[10px] bg-amber-50/75 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2 py-1 rounded-lg font-bold border border-amber-100/50 dark:border-amber-900/40 flex items-center gap-1">
+                        🧠 Psychometrics (Min: {job.psychometricConfig?.passScore || 60}%)
+                      </span>
+                    ) : (
+                      <span className="text-[10px] bg-slate-50/75 dark:bg-slate-950/45 text-slate-600 dark:text-slate-400 px-2 py-1 rounded-lg font-bold border border-slate-200 dark:border-slate-800 flex items-center gap-1">
+                        🧠 No Psychometrics
+                      </span>
+                    )}
+                    <span className="text-[10px] bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-2 py-1 rounded-lg font-bold border border-emerald-100/50 dark:border-emerald-900/40 flex items-center gap-1">
+                      📝 Exam (Min: {job.examPassScore || 70}%)
+                    </span>
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Bottom block: verification details and CTA */}
@@ -439,10 +488,13 @@ export default function HomePanel({
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
                     <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Deadline</p>
-                    <p className="font-bold text-rose-600 dark:text-rose-400 mt-0.5 flex items-center gap-1 text-[10px]">
-                      <Clock className="h-3.5 w-3.5 text-rose-500 shrink-0" />
-                      <span>{job.deadline ? new Date(job.deadline).toLocaleDateString() : 'N/A'}</span>
-                    </p>
+                    <div className="mt-1">
+                      {job.deadline ? (
+                        <DeadlineCountdown deadlineStr={job.deadline} />
+                      ) : (
+                        <span className="font-bold text-slate-400 text-[10px]">N/A</span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
