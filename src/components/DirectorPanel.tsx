@@ -462,7 +462,12 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                 {jobs.map((job) => (
                   <div key={job.id} className="p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:bg-slate-50/30 transition-colors">
                     <div className="space-y-1">
-                      <p className="font-bold text-slate-800 text-sm">{job.title}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-bold text-slate-800 text-sm">{job.title}</p>
+                        <span className="text-[10px] font-extrabold uppercase bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded">
+                          {job.employmentType || 'Under-Contract'}
+                        </span>
+                      </div>
                       <p className="text-[10px] text-indigo-600 font-semibold uppercase tracking-wider">Required Certificate: {job.requiredCertificate}</p>
                       <div className="text-[11px] text-slate-500 pt-1">
                         {job.examinerEmail ? (

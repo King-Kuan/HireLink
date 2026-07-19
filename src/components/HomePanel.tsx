@@ -446,6 +446,9 @@ export default function HomePanel({
                 <div className="space-y-1.5 pt-1.5">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Recruiter-Set Criteria:</p>
                   <div className="flex flex-wrap gap-1.5">
+                    <span className="text-[10px] bg-rose-50/70 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 px-2 py-1 rounded-lg font-bold border border-rose-100/50 dark:border-rose-900/40 flex items-center gap-1">
+                      💼 {job.employmentType || 'Under-Contract'}
+                    </span>
                     <span className="text-[10px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 px-2 py-1 rounded-lg font-bold border border-indigo-100/50 dark:border-indigo-900/40 flex items-center gap-1">
                       🎓 {job.requiredCertificate}
                     </span>

@@ -108,5 +108,25 @@ service cloud.firestore {
     match /upgrade_requests/{reqId} {
       allow read, write: if true;
     }
+
+    // Exams collection for Technical Examiners
+    match /exams/{examId} {
+      allow read, write: if true;
+    }
+
+    // System standard allowed certificates
+    match /allowed_certificates/{certId} {
+      allow read, write: if true;
+    }
+
+    // Coordinator communications log
+    match /coordinator_communications/{commId} {
+      allow read, write: if true;
+    }
+
+    // Root-level applications (e.g. for Admin monitoring)
+    match /applications/{appId} {
+      allow read, write: if true;
+    }
   }
 }

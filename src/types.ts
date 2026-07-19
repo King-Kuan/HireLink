@@ -52,6 +52,7 @@ export interface Job {
   examinerId?: string;
   examinerName?: string;
   examinerEmail?: string;
+  employmentType?: 'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time';
   createdAt: any; // timestamp
   createdBy: string;
   companyName?: string;

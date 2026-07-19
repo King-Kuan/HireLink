@@ -70,6 +70,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [examSiteUrl, setExamSiteUrl] = useState('https://exams.kigalitech.rw/software-eng');
   const [examDuration, setExamDuration] = useState(60);
   const [examPassScore, setExamPassScore] = useState(70);
+  const [employmentType, setEmploymentType] = useState<'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time'>('Under-Contract');
 
   // New Criterion, Deadline, and Exam setup fields
   const [dbCertificates, setDbCertificates] = useState<AllowedCertificate[]>([]);
@@ -90,6 +91,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [editExamSiteUrl, setEditExamSiteUrl] = useState('');
   const [editExamDurationMinutes, setEditExamDurationMinutes] = useState(60);
   const [editExamPassScore, setEditExamPassScore] = useState(70);
+  const [editEmploymentType, setEditEmploymentType] = useState<'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time'>('Under-Contract');
 
   useEffect(() => {
     // 7. Listen to allowed certificates from database
@@ -193,6 +195,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examSiteUrl,
         examDurationMinutes: examDuration,
         examPassScore,
+        employmentType: employmentType || 'Under-Contract',
         deadline: deadline || undefined,
         examDate: examDate || undefined,
         examTime: examTime || undefined,
@@ -237,6 +240,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examSiteUrl: editExamSiteUrl,
         examDurationMinutes: editExamDurationMinutes,
         examPassScore: editExamPassScore,
+        employmentType: editEmploymentType
       };
 
       await setDoc(doc(db, 'companies', companyId, 'jobs', editingJob.id), updatedJob);
@@ -609,6 +613,20 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Job Type (Employment Term) *</label>
+                  <select
+                    value={employmentType}
+                    onChange={(e) => setEmploymentType(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    required
+                  >
+                    <option value="Under-Contract">Under-Contract</option>
+                    <option value="Substitute">Substitute</option>
+                    <option value="Longtime">Longtime</option>
+                    <option value="short-time">short-time</option>
+                  </select>
+                </div>
+                <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree (Loaded from Database)</label>
                   <select
                     value={requiredCertificate}
@@ -781,7 +799,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   <div className="flex justify-between items-start gap-4">
                     <div>
                       <h4 className="font-extrabold text-slate-900 text-base">{job.title}</h4>
-                      <p className="text-xs text-indigo-600 font-semibold mt-0.5">Required Degree: <span className="font-bold">{job.requiredCertificate}</span></p>
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-lg shrink-0">
+                          {job.employmentType || 'Under-Contract'}
+                        </span>
+                        <p className="text-xs text-indigo-600 font-semibold">Required Degree: <span className="font-bold">{job.requiredCertificate}</span></p>
+                      </div>
                     </div>
                     <span className="text-[10px] uppercase font-bold bg-blue-50 border border-blue-200 text-blue-800 px-2 py-0.5 rounded-full shrink-0">
                       {job.status}
@@ -908,6 +931,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   <button
                     onClick={() => {
                       setEditingJob(job);
+                      setEditRequiredCertificate(job.requiredCertificate || '');
                       setEditDeadline(job.deadline || '');
                       setEditExamDate(job.examDate || '');
                       setEditExamTime(job.examTime || '');
@@ -916,6 +940,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                       setEditExamSiteUrl(job.examSiteUrl || '');
                       setEditExamDurationMinutes(job.examDurationMinutes || 60);
                       setEditExamPassScore(job.examPassScore || 70);
+                      setEditEmploymentType(job.employmentType || 'Under-Contract');
                     }}
                     className="w-full py-2 bg-slate-150 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center border border-slate-200"
                   >
@@ -1473,6 +1498,21 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     ])).map((certName) => (
                       <option key={certName} value={certName}>{certName}</option>
                     ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Job Type (Employment Term) *</label>
+                  <select
+                    value={editEmploymentType}
+                    onChange={(e) => setEditEmploymentType(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                    required
+                  >
+                    <option value="Under-Contract">Under-Contract</option>
+                    <option value="Substitute">Substitute</option>
+                    <option value="Longtime">Longtime</option>
+                    <option value="short-time">short-time</option>
                   </select>
                 </div>
 

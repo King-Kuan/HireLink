@@ -279,9 +279,14 @@ export default function ExaminerPanel() {
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <span className="text-[10px] uppercase font-bold text-indigo-500 dark:text-indigo-400 font-mono">
-                        {job.companyName}
-                      </span>
+                      <div className="flex justify-between items-center w-full">
+                        <span className="text-[10px] uppercase font-bold text-indigo-500 dark:text-indigo-400 font-mono">
+                          {job.companyName}
+                        </span>
+                        <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-50/85 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                          {job.employmentType || 'Under-Contract'}
+                        </span>
+                      </div>
                       <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">{job.title}</h4>
                       <p className="text-[10px] text-slate-400 mt-1">Requires: {job.requiredCertificate}</p>
                     </button>

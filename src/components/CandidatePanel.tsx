@@ -1039,7 +1039,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       <div className="flex justify-between items-start gap-4 mb-4">
                         <div>
                           <h4 className="font-bold text-slate-800 text-base">{job?.title || "Role"}</h4>
-                          <p className="text-xs text-slate-500 font-medium">{job?.companyName || "Organization"}</p>
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <span className="text-[10px] font-extrabold uppercase bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded">
+                              {job?.employmentType || 'Under-Contract'}
+                            </span>
+                            <p className="text-xs text-slate-500 font-medium">{job?.companyName || "Organization"}</p>
+                          </div>
                         </div>
                         <span className={`text-xs px-2.5 py-1 rounded-full font-bold uppercase ${
                           app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
@@ -1340,6 +1345,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap mb-1.5">
                           <h4 className="font-bold text-slate-800 text-base">{job.title}</h4>
+                          <span className="text-[10px] font-extrabold uppercase bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 rounded-lg shrink-0">
+                            {job.employmentType || 'Under-Contract'}
+                          </span>
                           <div className={`flex items-center gap-1 text-[11px] font-bold border px-2 py-0.5 rounded-full ${badgeColor}`}>
                             {badgeIcon}
                             <span>{badgeText}</span>
