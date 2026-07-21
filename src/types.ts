@@ -61,6 +61,21 @@ export interface Job {
   companyName?: string;
 }
 
+export interface WorkExperience {
+  id: string;
+  company: string;
+  role: string;
+  duration: string;
+  description: string;
+}
+
+export interface EducationBackground {
+  id: string;
+  institution: string;
+  degree: string;
+  year: string;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -91,6 +106,14 @@ export interface Application {
   screenedAt?: string;
   isScreenedOut?: boolean;
   appliedAt: any;
+  // Personal details snapshot on application
+  age?: number;
+  maritalStatus?: string;
+  hobbies?: string;
+  parentsInfo?: string;
+  bio?: string;
+  experiences?: WorkExperience[];
+  educations?: EducationBackground[];
 }
 
 export interface ExamQuestion {
@@ -120,6 +143,13 @@ export interface Candidate {
   cvUrl: string;
   profileComplete: boolean;
   createdAt: any;
+  age?: number;
+  maritalStatus?: string;
+  hobbies?: string;
+  parentsInfo?: string;
+  bio?: string;
+  experiences?: WorkExperience[];
+  educations?: EducationBackground[];
 }
 
 export interface PsychometricQuestion {

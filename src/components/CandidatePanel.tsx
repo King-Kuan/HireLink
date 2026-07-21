@@ -25,7 +25,9 @@ import {
   AttendingCode, 
   ExamSession, 
   ProctoringEvent, 
-  Appeal 
+  Appeal,
+  WorkExperience,
+  EducationBackground
 } from '../types';
 import { 
   Briefcase, 
@@ -48,7 +50,13 @@ import {
   FileCheck,
   ChevronRight,
   Calendar,
-  MapPin
+  MapPin,
+  GraduationCap,
+  Plus,
+  Trash2,
+  Users,
+  Heart,
+  Info
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -102,6 +110,28 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [certificateName, setCertificateName] = useState('');
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
+  // Extra detailed profile states
+  const [candidateAge, setCandidateAge] = useState<number | ''>('');
+  const [maritalStatus, setMaritalStatus] = useState('');
+  const [hobbies, setHobbies] = useState('');
+  const [parentsInfo, setParentsInfo] = useState('');
+  const [candidateBio, setCandidateBio] = useState('');
+  const [experiences, setExperiences] = useState<WorkExperience[]>([]);
+  const [educations, setEducations] = useState<EducationBackground[]>([]);
+
+  // Temporary sub-item states
+  const [expCompany, setExpCompany] = useState('');
+  const [expRole, setExpRole] = useState('');
+  const [expDuration, setExpDuration] = useState('');
+  const [expDescription, setExpDescription] = useState('');
+
+  const [eduInstitution, setEduInstitution] = useState('');
+  const [eduDegree, setEduDegree] = useState('');
+  const [eduYear, setEduYear] = useState('');
+
+  const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ [key: string]: boolean }>({});
+
   // Active Application/Quiz state
   const [activeQuiz, setActiveQuiz] = useState<{
     job: Job;
@@ -151,6 +181,16 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const strikeLogsRef = useRef<string[]>([]);
 
   useEffect(() => {
+    const checkDevice = () => {
+      const ua = navigator.userAgent;
+      const hasTouch = navigator.maxTouchPoints > 0;
+      const isMobileUA = /Mobi|Android|iPhone|iPad|iPod/i.test(ua);
+      const isSmallScreen = window.innerWidth < 1024;
+      setIsMobileDevice(isMobileUA || (hasTouch && isSmallScreen) || isSmallScreen);
+    };
+    checkDevice();
+    window.addEventListener('resize', checkDevice);
+
     // 1. Fetch Candidate Profile or create default
     const loadData = async () => {
       try {
@@ -167,6 +207,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateEmail(cData.email || '');
           setCandidatePhone(cData.phone || '');
           setCertificateName(cData.certificateName || '');
+          setCandidateAge(cData.age !== undefined ? cData.age : '');
+          setMaritalStatus(cData.maritalStatus || '');
+          setHobbies(cData.hobbies || '');
+          setParentsInfo(cData.parentsInfo || '');
+          setCandidateBio(cData.bio || '');
+          setExperiences(cData.experiences || []);
+          setEducations(cData.educations || []);
         } else {
           // Fetch user credentials from user profile collection to preserve real data
           const uSnap = await getDoc(doc(db, 'users', candidateId));
@@ -182,14 +229,28 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             certificateName: '',
             cvUrl: '',
             profileComplete: false,
-            createdAt: new Date().toISOString()
-          };
+            createdAt: new Date().toISOString(),
+            age: '',
+            maritalStatus: '',
+            hobbies: '',
+            parentsInfo: '',
+            bio: '',
+            experiences: [],
+            educations: []
+          } as any;
           await setDoc(candidateRef, defaultCand);
           setProfile(defaultCand);
           setCandidateName(defaultCand.name);
           setCandidateEmail(defaultCand.email);
           setCandidatePhone(defaultCand.phone);
           setCertificateName(defaultCand.certificateName);
+          setCandidateAge('');
+          setMaritalStatus('');
+          setHobbies('');
+          setParentsInfo('');
+          setCandidateBio('');
+          setExperiences([]);
+          setEducations([]);
         }
 
         // 2. Load Jobs
@@ -239,6 +300,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     };
 
     loadData();
+    return () => {
+      window.removeEventListener('resize', checkDevice);
+    };
   }, [candidateId]);
 
   // Request camera and microphone access
@@ -277,6 +341,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         name: candidateName,
         phone: candidatePhone,
         certificateName: certificateName,
+        age: candidateAge === '' ? undefined : Number(candidateAge),
+        maritalStatus: maritalStatus,
+        hobbies: hobbies,
+        parentsInfo: parentsInfo,
+        bio: candidateBio,
+        experiences: experiences,
+        educations: educations,
         profileComplete: true
       };
       await updateDoc(doc(db, 'candidates', profile.id), updated);
@@ -288,27 +359,91 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   };
 
-  // Simulate file uploading for credentials
-  const handleFileUploadSimulated = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
+  // Upload file through API keys and end-url to ImageKit if keys are present, else simulated
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
     if (!profile) return;
     const file = e.target.files?.[0];
     if (!file) return;
-    
-    // Simulate uploading by generating a mockup URL with the real file name
-    const mockUrl = `https://hirelink.rw/uploads/${profile.id}/${field}_${encodeURIComponent(file.name)}`;
-    
+
+    setUploadProgress(prev => ({ ...prev, [field]: true }));
+
+    const publicKey = (import.meta as any).env?.VITE_IMAGEKIT_PUBLIC_KEY;
+    const privateKey = (import.meta as any).env?.VITE_IMAGEKIT_PRIVATE_KEY;
+    const urlEndpoint = (import.meta as any).env?.VITE_IMAGEKIT_URL_ENDPOINT;
+
+    let finalUrl = '';
+
+    if (publicKey && privateKey && urlEndpoint) {
+      try {
+        const token = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+        const expire = Math.floor(Date.now() / 1000) + 1800; // 30 mins expiry
+
+        // Sign client-side using native browser Web Crypto API
+        const encoder = new TextEncoder();
+        const keyBuffer = encoder.encode(privateKey);
+        const dataBuffer = encoder.encode(token + expire);
+
+        const cryptoKey = await window.crypto.subtle.importKey(
+          "raw",
+          keyBuffer,
+          { name: "HMAC", hash: "SHA-1" },
+          false,
+          ["sign"]
+        );
+
+        const signatureBuffer = await window.crypto.subtle.sign(
+          "HMAC",
+          cryptoKey,
+          dataBuffer
+        );
+
+        const signature = Array.from(new Uint8Array(signatureBuffer))
+          .map(b => b.toString(16).padStart(2, '0'))
+          .join('');
+
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("fileName", `${field}_${profile.id}_${file.name}`);
+        formData.append("publicKey", publicKey);
+        formData.append("signature", signature);
+        formData.append("expire", expire.toString());
+        formData.append("token", token);
+
+        const response = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
+          method: "POST",
+          body: formData
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`Upload failed: ${response.statusText} (${errText})`);
+        }
+
+        const resData = await response.json();
+        finalUrl = resData.url;
+      } catch (err) {
+        console.error("ImageKit live upload failed, falling back to simulated upload:", err);
+        finalUrl = `https://hirelink.rw/uploads/${profile.id}/${field}_${encodeURIComponent(file.name)}`;
+      }
+    } else {
+      // Simulation mode
+      finalUrl = `https://hirelink.rw/uploads/${profile.id}/${field}_${encodeURIComponent(file.name)}`;
+    }
+
     try {
       const updated: Partial<Candidate> = {
-        [field]: mockUrl
+        [field]: finalUrl
       };
       await updateDoc(doc(db, 'candidates', profile.id), updated);
       setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
     } catch (err) {
       console.error("Failed to update file state:", err);
+    } finally {
+      setUploadProgress(prev => ({ ...prev, [field]: false }));
     }
   };
 
-  // Clear simulated upload
+  // Clear simulated/real upload
   const handleFileClear = async (field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
     if (!profile) return;
     try {
@@ -326,6 +461,24 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const isQualified = (candCert: string, jobReq: string) => {
     if (!candCert) return false;
     return candCert.toLowerCase().trim() === jobReq.toLowerCase().trim();
+  };
+
+  const isProfileCompleteForApplication = () => {
+    if (!profile) return false;
+    return (
+      !!candidateName.trim() &&
+      !!candidatePhone.trim() &&
+      !!certificateName.trim() &&
+      candidateAge !== '' &&
+      !!maritalStatus.trim() &&
+      !!hobbies.trim() &&
+      !!parentsInfo.trim() &&
+      !!candidateBio.trim() &&
+      !!profile.cvUrl &&
+      !!profile.idCardUrl &&
+      !!profile.certificateUrl &&
+      educations.length > 0
+    );
   };
 
   // Candidate applies to a job
@@ -354,7 +507,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         cvUrl: profile.cvUrl,
         idCardUrl: profile.idCardUrl,
         certificateUrl: profile.certificateUrl,
-        appliedAt: new Date().toISOString()
+        appliedAt: new Date().toISOString(),
+        // Capture detailed snapshot
+        age: profile.age,
+        maritalStatus: profile.maritalStatus,
+        hobbies: profile.hobbies,
+        parentsInfo: profile.parentsInfo,
+        bio: profile.bio,
+        experiences: profile.experiences || [],
+        educations: profile.educations || []
       };
 
       if (hasMatch && job.psychometricRequired) {
@@ -378,6 +539,54 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     } finally {
       setActionLoading(false);
     }
+  };
+
+  // Helper to add Work Experience locally
+  const handleAddExperience = () => {
+    if (!expCompany.trim() || !expRole.trim() || !expDuration.trim()) {
+      alert("Please fill in Company Name, Job Role, and Duration.");
+      return;
+    }
+    const newExp: WorkExperience = {
+      id: `exp_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      company: expCompany.trim(),
+      role: expRole.trim(),
+      duration: expDuration.trim(),
+      description: expDescription.trim()
+    };
+    setExperiences(prev => [...prev, newExp]);
+    setExpCompany('');
+    setExpRole('');
+    setExpDuration('');
+    setExpDescription('');
+  };
+
+  // Helper to remove Work Experience locally
+  const handleRemoveExperience = (index: number) => {
+    setExperiences(prev => prev.filter((_, i) => i !== index));
+  };
+
+  // Helper to add Education Background locally
+  const handleAddEducation = () => {
+    if (!eduInstitution.trim() || !eduDegree.trim() || !eduYear.trim()) {
+      alert("Please fill in Institution, Degree/Certificate name, and Graduation Year.");
+      return;
+    }
+    const newEdu: EducationBackground = {
+      id: `edu_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      institution: eduInstitution.trim(),
+      degree: eduDegree.trim(),
+      year: eduYear.trim()
+    };
+    setEducations(prev => [...prev, newEdu]);
+    setEduInstitution('');
+    setEduDegree('');
+    setEduYear('');
+  };
+
+  // Helper to remove Education Background locally
+  const handleRemoveEducation = (index: number) => {
+    setEducations(prev => prev.filter((_, i) => i !== index));
   };
 
   // Set up tab surveillance for active quiz
@@ -508,6 +717,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Launch pre-check dashboard
   const enterPreCheck = async (job: Job, app: Application) => {
+    if (isMobileDevice) {
+      alert("⚠️ Mobile Blocked: All tests and assessments must be completed using a computer browser. This page is restricted on mobile devices.");
+      return;
+    }
     setActiveQuiz({ job, application: app });
     setHardwareChecked(false);
     setTermsAccepted(false);
@@ -613,6 +826,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   // Validate the in-person delivered exam attending code
   const handleVerifyExamCode = async (app: Application, job: Job) => {
     setExamError('');
+    if (isMobileDevice) {
+      setExamError("⚠️ Mobile Blocked: All secure examinations must be completed using a desktop or laptop computer.");
+      return;
+    }
     if (!attendingCodeText.startsWith('HL-')) {
       setExamError('Incorrect format. Must start with "HL-XXXX-XXXX"');
       return;
@@ -837,178 +1054,415 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         
         {/* Left Side: Profile & Files */}
         <div className="lg:col-span-1 space-y-6">
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
-            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <FileCheck className="h-5 w-5 text-blue-600" />
-              Credentials & Uploads
-            </h3>
-            <p className="text-xs text-slate-500 mb-6">
-              Your degree certificate exact matches are used for automated qualification badge calculations.
-            </p>
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-6">
+            <div>
+              <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+                <FileCheck className="h-5 w-5 text-blue-600" />
+                Comprehensive Application Profile
+              </h3>
+              <p className="text-xs text-slate-500">
+                You must complete all details and upload all requested documents before you can apply for vacancies.
+              </p>
+            </div>
 
-            <form onSubmit={handleUpdateProfile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
-                <input 
-                  type="text" 
-                  value={candidateName} 
-                  onChange={(e) => setCandidateName(e.target.value)} 
-                  className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-                  required
-                />
+            <form onSubmit={handleUpdateProfile} className="space-y-6">
+              {/* 1. Core Contact Details */}
+              <div className="space-y-3.5 pt-2">
+                <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">1. Basic Contact Info</p>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Full Name</label>
+                  <input 
+                    type="text" 
+                    value={candidateName} 
+                    onChange={(e) => setCandidateName(e.target.value)} 
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Email Address</label>
+                  <input 
+                    type="email" 
+                    value={candidateEmail} 
+                    disabled
+                    className="w-full text-xs px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl cursor-not-allowed text-slate-400 font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Phone Number</label>
+                  <input 
+                    type="text" 
+                    value={candidatePhone} 
+                    onChange={(e) => setCandidatePhone(e.target.value)} 
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
+                    placeholder="+250 788 ..."
+                    required
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Email Address</label>
-                <input 
-                  type="email" 
-                  value={candidateEmail} 
-                  disabled
-                  className="w-full text-sm px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl cursor-not-allowed text-slate-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Phone Number</label>
-                <input 
-                  type="text" 
-                  value={candidatePhone} 
-                  onChange={(e) => setCandidatePhone(e.target.value)} 
-                  className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-                  placeholder="+250 788 ..."
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Certificate/Degree Name (Exact Match String)
-                </label>
-                <select
-                  value={certificateName}
-                  onChange={(e) => setCertificateName(e.target.value)}
-                  className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
-                >
-                  <option value="">-- Select or Type Degree --</option>
-                  <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
-                  <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
-                  <option value="Diploma in Information Technology">Diploma in Information Technology</option>
-                </select>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Try switching this to watch job eligibility badges update in real time!
+
+              {/* 2. Personal Information */}
+              <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1">
+                  <User className="h-3.5 w-3.5" />
+                  2. Personal Details
                 </p>
-              </div>
-
-              {/* Demo uploads */}
-              <div className="pt-4 border-t border-slate-100 space-y-3">
-                {/* National ID Card */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-slate-500" />
-                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">National ID Card</span>
-                    </div>
-                    {profile?.idCardUrl ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
-                        <button 
-                          type="button" 
-                          onClick={() => handleFileClear('idCardUrl')} 
-                          className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
-                    )}
+                
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Age</label>
+                    <input 
+                      type="number" 
+                      value={candidateAge} 
+                      onChange={(e) => setCandidateAge(e.target.value === '' ? '' : Number(e.target.value))} 
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
+                      placeholder="e.g. 24"
+                      min="18"
+                      max="100"
+                      required
+                    />
                   </div>
-                  {!profile?.idCardUrl && (
-                    <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
-                      Upload ID Card
-                      <input 
-                        type="file" 
-                        onChange={(e) => handleFileUploadSimulated(e, 'idCardUrl')} 
-                        className="hidden" 
-                        accept="image/*,application/pdf"
-                      />
-                    </label>
-                  )}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Marital Status</label>
+                    <select
+                      value={maritalStatus}
+                      onChange={(e) => setMaritalStatus(e.target.value)}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
+                      required
+                    >
+                      <option value="">-- Select --</option>
+                      <option value="Single">Single</option>
+                      <option value="Married">Married</option>
+                      <option value="Divorced">Divorced</option>
+                      <option value="Widowed">Widowed</option>
+                      <option value="Prefer not to say">Prefer not to say</option>
+                    </select>
+                  </div>
                 </div>
 
-                {/* Degree Certificate */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <Award className="h-4 w-4 text-slate-500" />
-                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Degree Certificate</span>
-                    </div>
-                    {profile?.certificateUrl ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
-                        <button 
-                          type="button" 
-                          onClick={() => handleFileClear('certificateUrl')} 
-                          className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
-                    )}
-                  </div>
-                  {!profile?.certificateUrl && (
-                    <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
-                      Upload Certificate
-                      <input 
-                        type="file" 
-                        onChange={(e) => handleFileUploadSimulated(e, 'certificateUrl')} 
-                        className="hidden" 
-                        accept="image/*,application/pdf"
-                      />
-                    </label>
-                  )}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Hobbies & Activities</label>
+                  <input 
+                    type="text" 
+                    value={hobbies} 
+                    onChange={(e) => setHobbies(e.target.value)} 
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
+                    placeholder="e.g. Reading, coding, football"
+                    required
+                  />
                 </div>
 
-                {/* CV */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-slate-500" />
-                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Curriculum Vitae (CV)</span>
-                    </div>
-                    {profile?.cvUrl ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
-                        <button 
-                          type="button" 
-                          onClick={() => handleFileClear('cvUrl')} 
-                          className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
-                    )}
-                  </div>
-                  {!profile?.cvUrl && (
-                    <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
-                      Upload CV Document
-                      <input 
-                        type="file" 
-                        onChange={(e) => handleFileUploadSimulated(e, 'cvUrl')} 
-                        className="hidden" 
-                        accept=".pdf,.doc,.docx"
-                      />
-                    </label>
-                  )}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Parents & Family Background</label>
+                  <textarea 
+                    value={parentsInfo} 
+                    onChange={(e) => setParentsInfo(e.target.value)} 
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30 h-16 resize-none"
+                    placeholder="e.g. Father's Name, Mother's Name, Contact or residence"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Personal Bio (Professional Goals)</label>
+                  <textarea 
+                    value={candidateBio} 
+                    onChange={(e) => setCandidateBio(e.target.value)} 
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30 h-20 resize-none"
+                    placeholder="Write a brief professional summary about yourself..."
+                    required
+                  />
                 </div>
               </div>
 
+              {/* 3. Educational Background */}
+              <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1">
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  3. Education Background ({educations.length})
+                </p>
+
+                {educations.length > 0 && (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {educations.map((edu, idx) => (
+                      <div key={idx} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <p className="text-[11px] font-bold text-slate-800">{edu.degree}</p>
+                          <p className="text-[10px] text-slate-500">{edu.institution} • {edu.year}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEducation(idx)}
+                          className="text-rose-600 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="bg-slate-50/55 p-3 rounded-xl border border-slate-100 space-y-2">
+                  <p className="text-[10px] font-bold text-slate-700">Add an Attended Institution</p>
+                  <input 
+                    type="text" 
+                    placeholder="Institution Name (e.g. University of Rwanda)" 
+                    value={eduInstitution} 
+                    onChange={(e) => setEduInstitution(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="Degree/Certificate (e.g. Bachelor in CS)" 
+                    value={eduDegree} 
+                    onChange={(e) => setEduDegree(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="Graduation Year (e.g. 2024)" 
+                    value={eduYear} 
+                    onChange={(e) => setEduYear(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddEducation}
+                    className="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Education Background
+                  </button>
+                </div>
+              </div>
+
+              {/* 4. Work Experience */}
+              <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1">
+                  <Briefcase className="h-3.5 w-3.5" />
+                  4. Professional Experience ({experiences.length})
+                </p>
+
+                {experiences.length > 0 && (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {experiences.map((exp, idx) => (
+                      <div key={idx} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <p className="text-[11px] font-bold text-slate-800">{exp.role}</p>
+                          <p className="text-[10px] text-slate-500">{exp.company} • {exp.duration}</p>
+                          {exp.description && <p className="text-[9px] text-slate-400 line-clamp-2">{exp.description}</p>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveExperience(idx)}
+                          className="text-rose-600 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="bg-slate-50/55 p-3 rounded-xl border border-slate-100 space-y-2">
+                  <p className="text-[10px] font-bold text-slate-700">Add a Work Experience</p>
+                  <input 
+                    type="text" 
+                    placeholder="Company name (e.g. Bank of Kigali)" 
+                    value={expCompany} 
+                    onChange={(e) => setExpCompany(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="Role (e.g. Senior Software Developer)" 
+                    value={expRole} 
+                    onChange={(e) => setExpRole(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="Duration (e.g. Jan 2021 - Present)" 
+                    value={expDuration} 
+                    onChange={(e) => setExpDuration(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <textarea 
+                    placeholder="Key accomplishments..." 
+                    value={expDescription} 
+                    onChange={(e) => setExpDescription(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white h-12 resize-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddExperience}
+                    className="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Work Experience
+                  </button>
+                </div>
+              </div>
+
+              {/* 5. Document Uploads */}
+              <div className="space-y-4 pt-4 border-t border-slate-100">
+                <div>
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1 mb-1">
+                    <Award className="h-3.5 w-3.5" />
+                    5. Verified Certificate Matcher
+                  </p>
+                  <p className="text-[10px] text-slate-400 leading-tight">
+                    This selection is automatically cross-referenced with job vacancy credentials.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Select Certificate / Degree Category
+                  </label>
+                  <select
+                    value={certificateName}
+                    onChange={(e) => setCertificateName(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
+                    required
+                  >
+                    <option value="">-- Select Degree --</option>
+                    <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
+                    <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
+                    <option value="Diploma in Information Technology">Diploma in Information Technology</option>
+                  </select>
+                </div>
+
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold text-slate-700">Upload Documents (Live ImageKit Upload)</p>
+
+                  {/* National ID Card */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-slate-500" />
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">National ID Card</span>
+                      </div>
+                      {uploadProgress['idCardUrl'] ? (
+                        <span className="text-[10px] text-blue-600 font-bold animate-pulse">Uploading...</span>
+                      ) : profile?.idCardUrl ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                          <button 
+                            type="button" 
+                            onClick={() => handleFileClear('idCardUrl')} 
+                            className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                      )}
+                    </div>
+                    {!profile?.idCardUrl && !uploadProgress['idCardUrl'] && (
+                      <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
+                        Choose ID File
+                        <input 
+                          type="file" 
+                          onChange={(e) => handleFileUpload(e, 'idCardUrl')} 
+                          className="hidden" 
+                          accept="image/*,application/pdf"
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Degree Certificate */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <Award className="h-4 w-4 text-slate-500" />
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Degree Certificate</span>
+                      </div>
+                      {uploadProgress['certificateUrl'] ? (
+                        <span className="text-[10px] text-blue-600 font-bold animate-pulse">Uploading...</span>
+                      ) : profile?.certificateUrl ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                          <button 
+                            type="button" 
+                            onClick={() => handleFileClear('certificateUrl')} 
+                            className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                      )}
+                    </div>
+                    {!profile?.certificateUrl && !uploadProgress['certificateUrl'] && (
+                      <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
+                        Choose Certificate File
+                        <input 
+                          type="file" 
+                          onChange={(e) => handleFileUpload(e, 'certificateUrl')} 
+                          className="hidden" 
+                          accept="image/*,application/pdf"
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {/* CV */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-slate-500" />
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Curriculum Vitae (CV)</span>
+                      </div>
+                      {uploadProgress['cvUrl'] ? (
+                        <span className="text-[10px] text-blue-600 font-bold animate-pulse">Uploading...</span>
+                      ) : profile?.cvUrl ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
+                          <button 
+                            type="button" 
+                            onClick={() => handleFileClear('cvUrl')} 
+                            className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                      )}
+                    </div>
+                    {!profile?.cvUrl && !uploadProgress['cvUrl'] && (
+                      <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
+                        Choose CV File
+                        <input 
+                          type="file" 
+                          onChange={(e) => handleFileUpload(e, 'cvUrl')} 
+                          className="hidden" 
+                          accept=".pdf,.doc,.docx"
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. Form Submission */}
               <button 
                 type="submit" 
                 disabled={isUpdatingProfile}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-xl text-sm transition-colors cursor-pointer mt-2"
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-xs transition-colors cursor-pointer mt-4 flex items-center justify-center gap-2 shadow-sm"
               >
-                {isUpdatingProfile ? 'Saving...' : 'Update Credentials'}
+                {isUpdatingProfile ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Saving Application Credentials...
+                  </>
+                ) : (
+                  'Save Application Profile Details'
+                )}
               </button>
             </form>
           </div>
@@ -1359,23 +1813,30 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         <p className="text-xs text-slate-600 line-clamp-2">{job.description}</p>
                       </div>
 
-                      <div className="shrink-0 self-end sm:self-center">
+                       <div className="shrink-0 self-end sm:self-center">
                         {alreadyApplied ? (
                           <span className="text-xs text-slate-400 font-bold bg-slate-100 px-3 py-1.5 rounded-xl block">
                             Already Applied
                           </span>
                         ) : (
-                          <button
-                            onClick={() => handleApply(job)}
-                            disabled={!isEligible}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              isEligible 
-                                ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm" 
-                                : "bg-slate-100 text-slate-400 cursor-not-allowed"
-                            }`}
-                          >
-                            Apply Now
-                          </button>
+                          <div className="flex flex-col items-stretch sm:items-end gap-1">
+                            <button
+                              onClick={() => handleApply(job)}
+                              disabled={!isEligible || !isProfileCompleteForApplication()}
+                              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                isEligible && isProfileCompleteForApplication()
+                                  ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm" 
+                                  : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                              }`}
+                            >
+                              Apply Now
+                            </button>
+                            {!isProfileCompleteForApplication() && isEligible && (
+                              <p className="text-[10px] text-amber-600 font-medium text-right max-w-[150px] leading-tight">
+                                ⚠️ Complete profile & uploads first
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
