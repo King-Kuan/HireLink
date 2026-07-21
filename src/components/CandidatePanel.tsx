@@ -29,7 +29,8 @@ import {
   WorkExperience,
   EducationBackground,
   AllowedCertificate,
-  CandidateCertificate
+  CandidateCertificate,
+  FamilyMember
 } from '../types';
 import { 
   Briefcase, 
@@ -133,6 +134,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [candidateBio, setCandidateBio] = useState('');
   const [experiences, setExperiences] = useState<WorkExperience[]>([]);
   const [educations, setEducations] = useState<EducationBackground[]>([]);
+  const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
+  const [famMemberName, setFamMemberName] = useState('');
+  const [famMemberRelationship, setFamMemberRelationship] = useState('');
+  const [famMemberPhone, setFamMemberPhone] = useState('');
+  const [isProfileFormExpanded, setIsProfileFormExpanded] = useState(true);
 
   // Certificates multiple upload & database state
   const [dbCertificates, setDbCertificates] = useState<AllowedCertificate[]>([]);
@@ -237,6 +243,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateBio(cData.bio || '');
           setExperiences(cData.experiences || []);
           setEducations(cData.educations || []);
+          setFamilyMembers(cData.familyMembers || []);
+          setIsProfileFormExpanded(!cData.profileComplete);
 
           let initialCerts = cData.certificates || [];
           if (initialCerts.length === 0 && cData.certificateName && cData.certificateUrl) {
@@ -271,7 +279,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             bio: '',
             experiences: [],
             educations: [],
-            certificates: []
+            certificates: [],
+            familyMembers: []
           } as any;
           await setDoc(candidateRef, defaultCand);
           setProfile(defaultCand);
@@ -287,6 +296,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setExperiences([]);
           setEducations([]);
           setCandidateCertificates([]);
+          setFamilyMembers([]);
+          setIsProfileFormExpanded(true);
         }
 
         // Fetch Allowed Certificates from Firestore
@@ -398,6 +409,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         maritalStatus: maritalStatus,
         hobbies: hobbies,
         parentsInfo: parentsInfo,
+        familyMembers: familyMembers,
         bio: candidateBio,
         experiences: experiences,
         educations: educations,
@@ -407,6 +419,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       await updateDoc(doc(db, 'candidates', profile.id), updated);
       setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
       setCandidateCertificates(sortedCerts);
+      setIsProfileFormExpanded(false); // Collapse form after editing
       setIsUpdatingProfile(false);
     } catch (err) {
       console.error(err);
@@ -484,7 +497,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   };
 
   // Upload file through helper
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl' | 'passportPhotoUrl') => {
     if (!profile) return;
     const file = e.target.files?.[0];
     if (!file) return;
@@ -507,7 +520,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   };
 
   // Clear simulated/real upload
-  const handleFileClear = async (field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
+  const handleFileClear = async (field: 'idCardUrl' | 'certificateUrl' | 'cvUrl' | 'passportPhotoUrl') => {
     if (!profile) return;
     try {
       const updated: Partial<Candidate> = {
@@ -575,11 +588,24 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     try {
       const fileUrl = await uploadFileDirect(file, 'cert_replace');
       if (fileUrl) {
-        setCandidateCertificates(prev => {
-          const updated = [...prev];
-          updated[index] = { ...updated[index], url: fileUrl };
-          return updated;
-        });
+        const updated = [...candidateCertificates];
+        updated[index] = { ...updated[index], url: fileUrl };
+        setCandidateCertificates(updated);
+
+        if (profile) {
+          const firstCert = updated[0];
+          await updateDoc(doc(db, 'candidates', profile.id), {
+            certificates: updated,
+            certificateName: firstCert ? firstCert.name : '',
+            certificateUrl: firstCert ? firstCert.url : ''
+          });
+          setProfile(prev => prev ? { 
+            ...prev, 
+            certificates: updated,
+            certificateName: firstCert ? firstCert.name : '',
+            certificateUrl: firstCert ? firstCert.url : ''
+          } : null);
+        }
       }
     } catch (err) {
       console.error("Error replacing certificate file:", err);
@@ -588,8 +614,45 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   };
 
-  const handleRemoveCert = (index: number) => {
-    setCandidateCertificates(prev => prev.filter((_, i) => i !== index));
+  const handleRemoveCert = async (index: number) => {
+    const updated = candidateCertificates.filter((_, i) => i !== index);
+    setCandidateCertificates(updated);
+
+    if (profile) {
+      const firstCert = updated[0];
+      await updateDoc(doc(db, 'candidates', profile.id), {
+        certificates: updated,
+        certificateName: firstCert ? firstCert.name : '',
+        certificateUrl: firstCert ? firstCert.url : ''
+      });
+      setProfile(prev => prev ? { 
+        ...prev, 
+        certificates: updated,
+        certificateName: firstCert ? firstCert.name : '',
+        certificateUrl: firstCert ? firstCert.url : ''
+      } : null);
+    }
+  };
+
+  const handleAddFamilyMember = () => {
+    if (!famMemberName.trim() || !famMemberRelationship.trim()) {
+      alert("Please provide the Name and Relationship for the family member.");
+      return;
+    }
+    const newMember: FamilyMember = {
+      id: `fam_${Date.now()}`,
+      name: famMemberName.trim(),
+      relationship: famMemberRelationship.trim(),
+      contactPhone: famMemberPhone.trim()
+    };
+    setFamilyMembers(prev => [...prev, newMember]);
+    setFamMemberName('');
+    setFamMemberRelationship('');
+    setFamMemberPhone('');
+  };
+
+  const handleRemoveFamilyMember = (index: number) => {
+    setFamilyMembers(prev => prev.filter((_, i) => i !== index));
   };
 
   // Job Qualification logic helper
@@ -612,10 +675,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!candidateDob &&
       !!maritalStatus.trim() &&
       !!hobbies.trim() &&
-      !!parentsInfo.trim() &&
+      (familyMembers.length > 0 || !!parentsInfo.trim()) &&
       !!candidateBio.trim() &&
       !!profile.cvUrl &&
       !!profile.idCardUrl &&
+      !!profile.passportPhotoUrl &&
       educations.length > 0
     );
   };
@@ -655,6 +719,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         maritalStatus: profile.maritalStatus,
         hobbies: profile.hobbies,
         parentsInfo: profile.parentsInfo,
+        familyMembers: familyMembers || [],
+        passportPhotoUrl: profile.passportPhotoUrl || '',
         bio: profile.bio,
         experiences: profile.experiences || [],
         educations: profile.educations || []
@@ -1209,8 +1275,167 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               </p>
             </div>
 
-            <form onSubmit={handleUpdateProfile} className="space-y-6">
-              {/* 1. Core Contact Details */}
+            {!isProfileFormExpanded ? (
+              <div className="space-y-6" id="profile_summary_view">
+                {/* Passport Photo Preview at top of Summary */}
+                {profile?.passportPhotoUrl && (
+                  <div className="flex flex-col items-center gap-2 pt-2">
+                    <img 
+                      src={profile.passportPhotoUrl} 
+                      alt="Passport Photo Preview" 
+                      className="h-24 w-24 object-cover rounded-full border-2 border-indigo-100 shadow-md"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className="text-[10px] text-slate-400">Passport photo uploaded</span>
+                  </div>
+                )}
+
+                {/* Profile completed status badge */}
+                <div className="bg-emerald-50 text-emerald-800 p-3 rounded-xl border border-emerald-100 flex items-center gap-2.5">
+                  <CheckCircle className="h-5 w-5 text-emerald-500 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold">Profile is Complete & Saved!</p>
+                    <p className="text-[10px] text-emerald-700">You are eligible to apply for vacancies matching your skills.</p>
+                  </div>
+                </div>
+
+                {/* Personal Information */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Personal Information</p>
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 text-xs">
+                    <p className="text-slate-600"><strong className="text-slate-800">Full Name:</strong> {candidateName || profile?.name}</p>
+                    <p className="text-slate-600"><strong className="text-slate-800">Phone:</strong> {candidatePhone || profile?.phone}</p>
+                    <p className="text-slate-600"><strong className="text-slate-800">Date of Birth:</strong> {candidateDob || 'Not set'} {candidateDob && `(Age: ${calculateAge(candidateDob)})`}</p>
+                    <p className="text-slate-600"><strong className="text-slate-800">Marital Status:</strong> {maritalStatus || 'Not set'}</p>
+                    <p className="text-slate-600"><strong className="text-slate-800">Hobbies:</strong> {hobbies || 'Not set'}</p>
+                  </div>
+                </div>
+
+                {/* Bio */}
+                {candidateBio && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Professional Bio</p>
+                    <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100 italic leading-relaxed">
+                      "{candidateBio}"
+                    </p>
+                  </div>
+                )}
+
+                {/* Parents/Guardians */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Parents & Guardians</p>
+                  {familyMembers.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {familyMembers.map((fam) => (
+                        <div key={fam.id} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-800">{fam.name}</span>
+                            <span className="text-[9px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full font-semibold">
+                              {fam.relationship}
+                            </span>
+                          </div>
+                          {fam.contactPhone && (
+                            <p className="text-[10px] text-slate-400 mt-0.5">📞 {fam.contactPhone}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">No family members added yet.</p>
+                  )}
+                </div>
+
+                {/* Education Background */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Educations ({educations.length})</p>
+                  {educations.length > 0 ? (
+                    <div className="space-y-2">
+                      {educations.map((edu, idx) => (
+                        <div key={idx} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl text-xs">
+                          <p className="font-bold text-slate-800">{edu.degree}</p>
+                          <p className="text-[10px] text-slate-500">{edu.institution} • {edu.year}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">No education history added yet.</p>
+                  )}
+                </div>
+
+                {/* Experience Summary */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Work Experience ({experiences.length})</p>
+                  {experiences.length > 0 ? (
+                    <div className="space-y-2">
+                      {experiences.map((exp, idx) => (
+                        <div key={idx} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl text-xs">
+                          <p className="font-bold text-slate-800">{exp.role}</p>
+                          <p className="text-[10px] text-slate-500">{exp.company} • {exp.duration}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">No work experience added yet.</p>
+                  )}
+                </div>
+
+                {/* Academic & Professional Certificates */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Uploaded Certificates ({candidateCertificates.length})</p>
+                  {candidateCertificates.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {[...candidateCertificates]
+                        .sort((a, b) => a.name.localeCompare(b.name))
+                        .map((cert) => (
+                          <div key={cert.id} className="bg-slate-50 border border-slate-100 p-2 rounded-xl flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-700 truncate max-w-[150px]">{cert.name}</span>
+                            <a 
+                              href={cert.url} 
+                              target="_blank" 
+                              rel="noopener noreferrer" 
+                              className="text-blue-600 hover:text-blue-700 font-semibold hover:underline text-[10px]"
+                            >
+                              View File
+                            </a>
+                          </div>
+                        ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-rose-500 font-medium">⚠️ No certificates uploaded. It is mandatory to add at least one certificate before applying.</p>
+                  )}
+                </div>
+
+                {/* Other Documents */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Other Documents Status</p>
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-1.5 text-xs">
+                    <p className="flex justify-between">
+                      <span className="text-slate-600">National ID Card:</span>
+                      <span className={profile?.idCardUrl ? "text-emerald-600 font-bold" : "text-rose-500 font-bold"}>
+                        {profile?.idCardUrl ? "Uploaded" : "Missing"}
+                      </span>
+                    </p>
+                    <p className="flex justify-between">
+                      <span className="text-slate-600">CV:</span>
+                      <span className={profile?.cvUrl ? "text-emerald-600 font-bold" : "text-rose-500 font-bold"}>
+                        {profile?.cvUrl ? "Uploaded" : "Missing"}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Edit Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsProfileFormExpanded(true)}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  Edit Application Profile Details
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleUpdateProfile} className="space-y-6">
+                {/* 1. Core Contact Details */}
               <div className="space-y-3.5 pt-2">
                 <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">1. Basic Contact Info</p>
                 <div>
@@ -1295,15 +1520,71 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Parents & Family Background</label>
-                  <textarea 
-                    value={parentsInfo} 
-                    onChange={(e) => setParentsInfo(e.target.value)} 
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30 h-16 resize-none"
-                    placeholder="e.g. Father's Name, Mother's Name, Contact or residence"
-                    required
-                  />
+                <div className="space-y-3">
+                  <label className="block text-[11px] font-semibold text-slate-600">Parents & Guardians</label>
+                  
+                  {familyMembers.length > 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto bg-slate-50 p-2 rounded-xl border border-slate-100">
+                      {familyMembers.map((fam, idx) => (
+                        <div key={fam.id} className="bg-white border border-slate-100 p-2 rounded-lg flex items-center justify-between gap-2 shadow-sm">
+                          <div>
+                            <span className="text-[11px] font-bold text-slate-800">{fam.name}</span>
+                            <span className="text-[9px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full font-semibold ml-2">
+                              {fam.relationship}
+                            </span>
+                            {fam.contactPhone && (
+                              <p className="text-[10px] text-slate-400 mt-0.5">{fam.contactPhone}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFamilyMember(idx)}
+                            className="text-rose-600 hover:text-rose-750 p-1 rounded hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="bg-slate-50/50 p-2.5 rounded-xl border border-slate-100 space-y-2">
+                    <p className="text-[10px] font-bold text-slate-700">Add Parent or Guardian</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input 
+                        type="text" 
+                        placeholder="Full Name" 
+                        value={famMemberName} 
+                        onChange={(e) => setFamMemberName(e.target.value)} 
+                        className="text-[11px] px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      />
+                      <select 
+                        value={famMemberRelationship} 
+                        onChange={(e) => setFamMemberRelationship(e.target.value)} 
+                        className="text-[11px] px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      >
+                        <option value="">Relationship</option>
+                        <option value="Father">Father</option>
+                        <option value="Mother">Mother</option>
+                        <option value="Guardian">Guardian</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <input 
+                      type="text" 
+                      placeholder="Contact Number (e.g. +250 788 000 000)" 
+                      value={famMemberPhone} 
+                      onChange={(e) => setFamMemberPhone(e.target.value)} 
+                      className="w-full text-[11px] px-2 py-1.5 border border-slate-200 rounded-lg bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddFamilyMember}
+                      className="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1"
+                    >
+                      <Plus className="h-3 w-3" /> Add Family Member
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -1648,61 +1929,69 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     )}
                   </div>
 
-                  {/* Degree Certificate */}
+                  {/* Passport Size Photo */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-2">
-                        <Award className="h-4 w-4 text-slate-500" />
-                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Degree Certificate</span>
+                        <Camera className="h-4 w-4 text-slate-500" />
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Passport Size Photo <span className="text-rose-500">*</span></span>
                       </div>
-                      {uploadProgress['certificateUrl'] ? (
+                      {uploadProgress['passportPhotoUrl'] ? (
                         <span className="text-[10px] text-blue-600 font-bold animate-pulse">Uploading...</span>
-                      ) : profile?.certificateUrl ? (
+                      ) : profile?.passportPhotoUrl ? (
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
                         </div>
                       ) : (
-                        <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
+                        <span className="text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 px-2 py-0.5 rounded-full font-medium">Mandatory</span>
                       )}
                     </div>
-                    {profile?.certificateUrl && !uploadProgress['certificateUrl'] && (
-                      <div className="flex items-center justify-end gap-3 px-1 text-[10px]">
-                        <a 
-                          href={profile.certificateUrl} 
-                          target="_blank" 
-                          rel="noopener noreferrer" 
-                          className="text-blue-600 hover:text-blue-700 font-bold hover:underline flex items-center gap-0.5"
-                        >
-                          <Eye className="h-3 w-3" /> View / Download
-                        </a>
-                        <span className="text-slate-300">|</span>
-                        <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
-                          <RefreshCw className="h-3 w-3" /> Replace
-                          <input 
-                            type="file" 
-                            onChange={(e) => handleFileUpload(e, 'certificateUrl')} 
-                            className="hidden" 
-                            accept="image/*,application/pdf"
-                          />
-                        </label>
-                        <span className="text-slate-300">|</span>
-                        <button 
-                          type="button" 
-                          onClick={() => handleFileClear('certificateUrl')} 
-                          className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
-                        >
-                          <Trash2 className="h-3 w-3" /> Clear
-                        </button>
+                    {profile?.passportPhotoUrl && !uploadProgress['passportPhotoUrl'] && (
+                      <div className="flex flex-col items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-100">
+                        <img 
+                          src={profile.passportPhotoUrl} 
+                          alt="Passport Photo" 
+                          className="h-20 w-20 object-cover rounded-full border border-slate-200 shadow-sm"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="flex items-center justify-center gap-3 text-[10px] w-full">
+                          <a 
+                            href={profile.passportPhotoUrl} 
+                            target="_blank" 
+                            rel="noopener noreferrer" 
+                            className="text-blue-600 hover:text-blue-700 font-bold hover:underline flex items-center gap-0.5"
+                          >
+                            <Eye className="h-3 w-3" /> View Large
+                          </a>
+                          <span className="text-slate-300">|</span>
+                          <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
+                            <RefreshCw className="h-3 w-3" /> Replace
+                            <input 
+                              type="file" 
+                              onChange={(e) => handleFileUpload(e, 'passportPhotoUrl')} 
+                              className="hidden" 
+                              accept="image/*"
+                            />
+                          </label>
+                          <span className="text-slate-300">|</span>
+                          <button 
+                            type="button" 
+                            onClick={() => handleFileClear('passportPhotoUrl')} 
+                            className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
+                          >
+                            <Trash2 className="h-3 w-3" /> Clear
+                          </button>
+                        </div>
                       </div>
                     )}
-                    {!profile?.certificateUrl && !uploadProgress['certificateUrl'] && (
+                    {!profile?.passportPhotoUrl && !uploadProgress['passportPhotoUrl'] && (
                       <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
-                        Choose Certificate File
+                        Choose Passport Photo Image
                         <input 
                           type="file" 
-                          onChange={(e) => handleFileUpload(e, 'certificateUrl')} 
+                          onChange={(e) => handleFileUpload(e, 'passportPhotoUrl')} 
                           className="hidden" 
-                          accept="image/*,application/pdf"
+                          accept="image/*"
                         />
                       </label>
                     )}
@@ -1771,21 +2060,33 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               </div>
 
               {/* 6. Form Submission */}
-              <button 
-                type="submit" 
-                disabled={isUpdatingProfile}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-xs transition-colors cursor-pointer mt-4 flex items-center justify-center gap-2 shadow-sm"
-              >
-                {isUpdatingProfile ? (
-                  <>
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    Saving Application Credentials...
-                  </>
-                ) : (
-                  'Save Application Profile Details'
+              <div className="flex gap-3 pt-4 border-t border-slate-100">
+                <button 
+                  type="submit" 
+                  disabled={isUpdatingProfile}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                >
+                  {isUpdatingProfile ? (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      Saving Profile...
+                    </>
+                  ) : (
+                    'Save & Collapse Profile'
+                  )}
+                </button>
+                {profile?.profileComplete && (
+                  <button
+                    type="button"
+                    onClick={() => setIsProfileFormExpanded(false)}
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 px-4 rounded-xl text-xs transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
                 )}
-              </button>
+              </div>
             </form>
+            )}
           </div>
         </div>
 

@@ -83,6 +83,13 @@ export interface CandidateCertificate {
   uploadedAt: string;
 }
 
+export interface FamilyMember {
+  id: string;
+  name: string;
+  relationship: string;
+  contactPhone: string;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -107,6 +114,7 @@ export interface Application {
   cvUrl?: string;
   idCardUrl?: string;
   certificateUrl?: string;
+  passportPhotoUrl?: string;
   certificates?: CandidateCertificate[];
   idVerified?: boolean;
   idVerifiedBy?: string;
@@ -120,6 +128,7 @@ export interface Application {
   maritalStatus?: string;
   hobbies?: string;
   parentsInfo?: string;
+  familyMembers?: FamilyMember[];
   bio?: string;
   experiences?: WorkExperience[];
   educations?: EducationBackground[];
@@ -150,6 +159,7 @@ export interface Candidate {
   certificateUrl: string;
   certificateName: string;
   cvUrl: string;
+  passportPhotoUrl?: string;
   profileComplete: boolean;
   createdAt: any;
   dob?: string;
@@ -157,6 +167,7 @@ export interface Candidate {
   maritalStatus?: string;
   hobbies?: string;
   parentsInfo?: string;
+  familyMembers?: FamilyMember[];
   bio?: string;
   experiences?: WorkExperience[];
   educations?: EducationBackground[];
