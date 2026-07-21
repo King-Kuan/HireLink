@@ -56,7 +56,8 @@ import {
   Trash2,
   Users,
   Heart,
-  Info
+  Info,
+  Eye
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -111,7 +112,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
   // Extra detailed profile states
-  const [candidateAge, setCandidateAge] = useState<number | ''>('');
+  const [candidateDob, setCandidateDob] = useState('');
+
+  const calculateAge = (dobString: string): number | '' => {
+    if (!dobString) return '';
+    const today = new Date();
+    const birthDate = new Date(dobString);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return age >= 0 ? age : '';
+  };
   const [maritalStatus, setMaritalStatus] = useState('');
   const [hobbies, setHobbies] = useState('');
   const [parentsInfo, setParentsInfo] = useState('');
@@ -207,7 +220,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateEmail(cData.email || '');
           setCandidatePhone(cData.phone || '');
           setCertificateName(cData.certificateName || '');
-          setCandidateAge(cData.age !== undefined ? cData.age : '');
+          setCandidateDob(cData.dob || '');
           setMaritalStatus(cData.maritalStatus || '');
           setHobbies(cData.hobbies || '');
           setParentsInfo(cData.parentsInfo || '');
@@ -230,7 +243,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             cvUrl: '',
             profileComplete: false,
             createdAt: new Date().toISOString(),
-            age: '',
+            dob: '',
             maritalStatus: '',
             hobbies: '',
             parentsInfo: '',
@@ -244,7 +257,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateEmail(defaultCand.email);
           setCandidatePhone(defaultCand.phone);
           setCertificateName(defaultCand.certificateName);
-          setCandidateAge('');
+          setCandidateDob('');
           setMaritalStatus('');
           setHobbies('');
           setParentsInfo('');
@@ -337,11 +350,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     if (!profile) return;
     setIsUpdatingProfile(true);
     try {
+      const calculatedAge = calculateAge(candidateDob);
       const updated: Partial<Candidate> = {
         name: candidateName,
         phone: candidatePhone,
         certificateName: certificateName,
-        age: candidateAge === '' ? undefined : Number(candidateAge),
+        dob: candidateDob,
+        age: calculatedAge === '' ? undefined : Number(calculatedAge),
         maritalStatus: maritalStatus,
         hobbies: hobbies,
         parentsInfo: parentsInfo,
@@ -469,7 +484,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!candidateName.trim() &&
       !!candidatePhone.trim() &&
       !!certificateName.trim() &&
-      candidateAge !== '' &&
+      !!candidateDob &&
       !!maritalStatus.trim() &&
       !!hobbies.trim() &&
       !!parentsInfo.trim() &&
@@ -509,6 +524,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         certificateUrl: profile.certificateUrl,
         appliedAt: new Date().toISOString(),
         // Capture detailed snapshot
+        dob: profile.dob,
         age: profile.age,
         maritalStatus: profile.maritalStatus,
         hobbies: profile.hobbies,
@@ -1110,15 +1126,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Age</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Date of Birth {candidateDob && `(Age: ${calculateAge(candidateDob)})`}
+                    </label>
                     <input 
-                      type="number" 
-                      value={candidateAge} 
-                      onChange={(e) => setCandidateAge(e.target.value === '' ? '' : Number(e.target.value))} 
+                      type="date" 
+                      value={candidateDob} 
+                      onChange={(e) => setCandidateDob(e.target.value)} 
                       className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
-                      placeholder="e.g. 24"
-                      min="18"
-                      max="100"
                       required
                     />
                   </div>
@@ -1348,18 +1363,41 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       ) : profile?.idCardUrl ? (
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
-                          <button 
-                            type="button" 
-                            onClick={() => handleFileClear('idCardUrl')} 
-                            className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
-                          >
-                            Clear
-                          </button>
                         </div>
                       ) : (
                         <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
                       )}
                     </div>
+                    {profile?.idCardUrl && !uploadProgress['idCardUrl'] && (
+                      <div className="flex items-center justify-end gap-3 px-1 text-[10px]">
+                        <a 
+                          href={profile.idCardUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="text-blue-600 hover:text-blue-700 font-bold hover:underline flex items-center gap-0.5"
+                        >
+                          <Eye className="h-3 w-3" /> View / Download
+                        </a>
+                        <span className="text-slate-300">|</span>
+                        <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
+                          <RefreshCw className="h-3 w-3" /> Replace
+                          <input 
+                            type="file" 
+                            onChange={(e) => handleFileUpload(e, 'idCardUrl')} 
+                            className="hidden" 
+                            accept="image/*,application/pdf"
+                          />
+                        </label>
+                        <span className="text-slate-300">|</span>
+                        <button 
+                          type="button" 
+                          onClick={() => handleFileClear('idCardUrl')} 
+                          className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      </div>
+                    )}
                     {!profile?.idCardUrl && !uploadProgress['idCardUrl'] && (
                       <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
                         Choose ID File
@@ -1385,18 +1423,41 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       ) : profile?.certificateUrl ? (
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
-                          <button 
-                            type="button" 
-                            onClick={() => handleFileClear('certificateUrl')} 
-                            className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
-                          >
-                            Clear
-                          </button>
                         </div>
                       ) : (
                         <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
                       )}
                     </div>
+                    {profile?.certificateUrl && !uploadProgress['certificateUrl'] && (
+                      <div className="flex items-center justify-end gap-3 px-1 text-[10px]">
+                        <a 
+                          href={profile.certificateUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="text-blue-600 hover:text-blue-700 font-bold hover:underline flex items-center gap-0.5"
+                        >
+                          <Eye className="h-3 w-3" /> View / Download
+                        </a>
+                        <span className="text-slate-300">|</span>
+                        <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
+                          <RefreshCw className="h-3 w-3" /> Replace
+                          <input 
+                            type="file" 
+                            onChange={(e) => handleFileUpload(e, 'certificateUrl')} 
+                            className="hidden" 
+                            accept="image/*,application/pdf"
+                          />
+                        </label>
+                        <span className="text-slate-300">|</span>
+                        <button 
+                          type="button" 
+                          onClick={() => handleFileClear('certificateUrl')} 
+                          className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      </div>
+                    )}
                     {!profile?.certificateUrl && !uploadProgress['certificateUrl'] && (
                       <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
                         Choose Certificate File
@@ -1422,18 +1483,41 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       ) : profile?.cvUrl ? (
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-medium">Uploaded</span>
-                          <button 
-                            type="button" 
-                            onClick={() => handleFileClear('cvUrl')} 
-                            className="text-[10px] text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none"
-                          >
-                            Clear
-                          </button>
                         </div>
                       ) : (
                         <span className="text-[10px] bg-slate-200 dark:bg-slate-850 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-medium">Not Uploaded</span>
                       )}
                     </div>
+                    {profile?.cvUrl && !uploadProgress['cvUrl'] && (
+                      <div className="flex items-center justify-end gap-3 px-1 text-[10px]">
+                        <a 
+                          href={profile.cvUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="text-blue-600 hover:text-blue-700 font-bold hover:underline flex items-center gap-0.5"
+                        >
+                          <Eye className="h-3 w-3" /> View / Download
+                        </a>
+                        <span className="text-slate-300">|</span>
+                        <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
+                          <RefreshCw className="h-3 w-3" /> Replace
+                          <input 
+                            type="file" 
+                            onChange={(e) => handleFileUpload(e, 'cvUrl')} 
+                            className="hidden" 
+                            accept=".pdf,.doc,.docx"
+                          />
+                        </label>
+                        <span className="text-slate-300">|</span>
+                        <button 
+                          type="button" 
+                          onClick={() => handleFileClear('cvUrl')} 
+                          className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      </div>
+                    )}
                     {!profile?.cvUrl && !uploadProgress['cvUrl'] && (
                       <label className="block text-[10px] text-blue-600 hover:text-blue-700 cursor-pointer font-semibold text-right">
                         Choose CV File
