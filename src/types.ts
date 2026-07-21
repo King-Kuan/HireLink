@@ -76,6 +76,13 @@ export interface EducationBackground {
   year: string;
 }
 
+export interface CandidateCertificate {
+  id: string;
+  name: string;
+  url: string;
+  uploadedAt: string;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -100,6 +107,7 @@ export interface Application {
   cvUrl?: string;
   idCardUrl?: string;
   certificateUrl?: string;
+  certificates?: CandidateCertificate[];
   idVerified?: boolean;
   idVerifiedBy?: string;
   idVerifiedAt?: any;
@@ -152,6 +160,7 @@ export interface Candidate {
   bio?: string;
   experiences?: WorkExperience[];
   educations?: EducationBackground[];
+  certificates?: CandidateCertificate[];
 }
 
 export interface PsychometricQuestion {

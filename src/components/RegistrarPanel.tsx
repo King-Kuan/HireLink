@@ -29,13 +29,11 @@ import {
 
 export default function RegistrarPanel() {
   const [certificates, setCertificates] = useState<AllowedCertificate[]>([]);
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Search/Filter states
   const [certSearch, setCertSearch] = useState('');
   const [certCategoryFilter, setCertCategoryFilter] = useState('all');
-  const [candidateSearch, setCandidateSearch] = useState('');
 
   // New Certificate Form states
   const [certName, setCertName] = useState('');
@@ -46,7 +44,7 @@ export default function RegistrarPanel() {
   const [editingCert, setEditingCert] = useState<AllowedCertificate | null>(null);
 
   useEffect(() => {
-    // 1. Listen to allowed certificates
+    // Listen to allowed certificates
     const unsubCerts = onSnapshot(collection(db, 'allowed_certificates'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AllowedCertificate));
       if (list.length === 0) {
@@ -57,17 +55,10 @@ export default function RegistrarPanel() {
       }
     });
 
-    // 2. Listen to candidates to verify certificates
-    const unsubCandidates = onSnapshot(collection(db, 'candidates'), (snapshot) => {
-      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Candidate));
-      setCandidates(list);
-    });
-
     setLoading(false);
 
     return () => {
       unsubCerts();
-      unsubCandidates();
     };
   }, []);
 
@@ -123,6 +114,16 @@ export default function RegistrarPanel() {
 
     if (!certName.trim() || !certIssuer.trim()) {
       alert("Please fill in all required fields.");
+      return;
+    }
+
+    // Prevent certificate duplicates (case-insensitive check)
+    const isDuplicate = certificates.some(c => 
+      c.name.toLowerCase().trim() === certName.toLowerCase().trim() && 
+      (!editingCert || c.id !== editingCert.id)
+    );
+    if (isDuplicate) {
+      alert("A certificate standard with this name already exists. Duplicates are not allowed.");
       return;
     }
 
@@ -201,33 +202,15 @@ export default function RegistrarPanel() {
     }
   };
 
-  // Verify Candidate Certificate
-  const handleVerifyCandidateCertificate = async (candId: string, status: 'approved' | 'rejected') => {
-    try {
-      await setDoc(doc(db, 'candidates', candId), {
-        certificateVerificationStatus: status,
-        certificateVerifiedBy: 'registrar',
-        certificateVerifiedAt: new Date().toISOString()
-      }, { merge: true });
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // Filtered Certificates
-  const filteredCertificates = certificates.filter(c => {
-    const matchesSearch = c.name.toLowerCase().includes(certSearch.toLowerCase()) || 
-                          c.issuer.toLowerCase().includes(certSearch.toLowerCase());
-    const matchesCategory = certCategoryFilter === 'all' || c.category === certCategoryFilter;
-    return matchesSearch && matchesCategory;
-  });
-
-  // Filtered Candidates with uploaded credentials
-  const candidatesWithCerts = candidates.filter(cand => cand.certificateUrl);
-  const filteredCandidates = candidatesWithCerts.filter(cand => 
-    cand.name.toLowerCase().includes(candidateSearch.toLowerCase()) || 
-    cand.certificateName.toLowerCase().includes(candidateSearch.toLowerCase())
-  );
+  // Filtered Certificates sorted alphabetically
+  const filteredCertificates = certificates
+    .filter(c => {
+      const matchesSearch = c.name.toLowerCase().includes(certSearch.toLowerCase()) || 
+                            c.issuer.toLowerCase().includes(certSearch.toLowerCase());
+      const matchesCategory = certCategoryFilter === 'all' || c.category === certCategoryFilter;
+      return matchesSearch && matchesCategory;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <div className="space-y-8" id="registrar_panel_root">
@@ -243,21 +226,21 @@ export default function RegistrarPanel() {
         </div>
         <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
           <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Pending Candidate Audits</p>
-            <p className="text-2xl font-black text-amber-400 mt-1">
-              {candidatesWithCerts.filter(c => !(c as any).certificateVerificationStatus).length}
+            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Active Standards</p>
+            <p className="text-2xl font-black text-emerald-400 mt-1">
+              {certificates.filter(c => c.status === 'active').length}
             </p>
           </div>
-          <Clock className="h-8 w-8 text-amber-500 bg-slate-850 p-1.5 rounded-xl" />
+          <CheckCircle className="h-8 w-8 text-emerald-500 bg-slate-850 p-1.5 rounded-xl" />
         </div>
         <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
           <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Verified Credentials</p>
-            <p className="text-2xl font-black text-emerald-400 mt-1">
-              {candidatesWithCerts.filter(c => (c as any).certificateVerificationStatus === 'approved').length}
+            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Deprecated Standards</p>
+            <p className="text-2xl font-black text-slate-400 mt-1">
+              {certificates.filter(c => c.status === 'deprecated').length}
             </p>
           </div>
-          <ShieldCheck className="h-8 w-8 text-emerald-500 bg-slate-850 p-1.5 rounded-xl" />
+          <XCircle className="h-8 w-8 text-slate-400 bg-slate-850 p-1.5 rounded-xl" />
         </div>
       </div>
 
@@ -366,124 +349,8 @@ export default function RegistrarPanel() {
           </div>
         </div>
 
-        {/* Right 2 columns: Audit candidate certificates and standard lists */}
+        {/* Right 2 columns: Standard lists alphabetically */}
         <div className="lg:col-span-2 space-y-6">
-          
-          {/* Candidates Certificate Audit Queue */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-850 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                  <span>Candidate Credentials Verification Queue</span>
-                  {candidatesWithCerts.filter(c => !(c as any).certificateVerificationStatus).length > 0 && (
-                    <span className="bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                      {candidatesWithCerts.filter(c => !(c as any).certificateVerificationStatus).length} PENDING
-                    </span>
-                  )}
-                </h3>
-                <p className="text-[10px] text-slate-400">Review candidates' uploaded index files and verify authenticity.</p>
-              </div>
-
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                <input 
-                  type="text"
-                  value={candidateSearch}
-                  onChange={(e) => setCandidateSearch(e.target.value)}
-                  placeholder="Search candidate or cert..."
-                  className="pl-8 pr-3 py-1.5 text-[11px] border border-slate-200 dark:border-slate-700 rounded-lg w-full max-w-[200px] dark:bg-slate-800 text-slate-100"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
-              {filteredCandidates.length === 0 ? (
-                <div className="text-center p-8 bg-slate-50 dark:bg-slate-950 rounded-xl text-slate-400 text-xs">
-                  No candidates found with uploaded certificates matching the filter.
-                </div>
-              ) : (
-                filteredCandidates.map((cand) => {
-                  const status = (cand as any).certificateVerificationStatus;
-                  const certMatch = certificates.some(c => c.name.toLowerCase().trim() === cand.certificateName.toLowerCase().trim() && c.status === 'active');
-                  
-                  return (
-                    <div key={cand.id} className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-3 text-xs">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-150 dark:border-slate-850 pb-2">
-                        <div>
-                          <p className="font-extrabold text-slate-800 dark:text-white">{cand.name}</p>
-                          <p className="text-[10px] text-slate-400 font-mono">ID: {cand.id} | Email: {cand.email}</p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {status === 'approved' && (
-                            <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-black px-2 py-0.5 rounded-md uppercase border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                              <CheckCircle className="h-3.5 w-3.5" /> Approved
-                            </span>
-                          )}
-                          {status === 'rejected' && (
-                            <span className="text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 font-black px-2 py-0.5 rounded-md uppercase border border-rose-200 dark:border-rose-800 flex items-center gap-1">
-                              <XCircle className="h-3.5 w-3.5" /> Rejected
-                            </span>
-                          )}
-                          {!status && (
-                            <span className="text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-black px-2 py-0.5 rounded-md uppercase border border-amber-200 dark:border-amber-800 flex items-center gap-1">
-                              <Clock className="h-3.5 w-3.5" /> Pending Audit
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1 bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-150 dark:border-slate-850">
-                          <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Claimed Certificate</p>
-                          <p className="font-bold text-slate-700 dark:text-slate-200 text-xs">{cand.certificateName || 'No Name Provided'}</p>
-                          
-                          <div className="pt-2 flex items-center gap-2">
-                            {certMatch ? (
-                              <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-bold">✓ Matches Registered Standard</span>
-                            ) : (
-                              <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-bold">⚠️ Unregistered Standard Name</span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col justify-between space-y-2">
-                          <div className="flex items-center gap-2">
-                            <a 
-                              href={cand.certificateUrl} 
-                              target="_blank" 
-                              referrerPolicy="no-referrer"
-                              className="text-xs text-indigo-600 hover:text-indigo-700 font-bold hover:underline flex items-center gap-1"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>View Certificate Document</span>
-                            </a>
-                          </div>
-
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => handleVerifyCandidateCertificate(cand.id, 'rejected')}
-                              className="flex-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold py-1.5 rounded-lg border border-slate-200 dark:border-slate-750 hover:border-rose-300 text-[11px] transition-all cursor-pointer flex items-center justify-center gap-1"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              <span>Reject</span>
-                            </button>
-                            <button
-                              onClick={() => handleVerifyCandidateCertificate(cand.id, 'approved')}
-                              className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-1.5 rounded-lg text-[11px] transition-all cursor-pointer flex items-center justify-center gap-1 shadow-sm"
-                            >
-                              <Check className="h-3.5 w-3.5 animate-pulse" />
-                              <span>Verify standard</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
           {/* List of Registered System Certificates */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -515,7 +382,7 @@ export default function RegistrarPanel() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[350px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto pr-1">
               {filteredCertificates.map((c) => (
                 <div key={c.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-2 text-xs relative group flex flex-col justify-between">
                   <div className="space-y-1.5">
@@ -559,7 +426,6 @@ export default function RegistrarPanel() {
               ))}
             </div>
           </div>
-
         </div>
 
       </div>

@@ -27,7 +27,9 @@ import {
   ProctoringEvent, 
   Appeal,
   WorkExperience,
-  EducationBackground
+  EducationBackground,
+  AllowedCertificate,
+  CandidateCertificate
 } from '../types';
 import { 
   Briefcase, 
@@ -132,6 +134,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [experiences, setExperiences] = useState<WorkExperience[]>([]);
   const [educations, setEducations] = useState<EducationBackground[]>([]);
 
+  // Certificates multiple upload & database state
+  const [dbCertificates, setDbCertificates] = useState<AllowedCertificate[]>([]);
+  const [candidateCertificates, setCandidateCertificates] = useState<CandidateCertificate[]>([]);
+  const [newCertInputName, setNewCertInputName] = useState('');
+  const [customCertName, setCustomCertName] = useState('');
+  const [newCertFile, setNewCertFile] = useState<File | null>(null);
+  const [newCertFileUploading, setNewCertFileUploading] = useState(false);
+
   // Temporary sub-item states
   const [expCompany, setExpCompany] = useState('');
   const [expRole, setExpRole] = useState('');
@@ -227,6 +237,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateBio(cData.bio || '');
           setExperiences(cData.experiences || []);
           setEducations(cData.educations || []);
+
+          let initialCerts = cData.certificates || [];
+          if (initialCerts.length === 0 && cData.certificateName && cData.certificateUrl) {
+            initialCerts = [{
+              id: 'legacy',
+              name: cData.certificateName,
+              url: cData.certificateUrl,
+              uploadedAt: cData.createdAt || new Date().toISOString()
+            }];
+          }
+          setCandidateCertificates(initialCerts);
         } else {
           // Fetch user credentials from user profile collection to preserve real data
           const uSnap = await getDoc(doc(db, 'users', candidateId));
@@ -249,7 +270,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             parentsInfo: '',
             bio: '',
             experiences: [],
-            educations: []
+            educations: [],
+            certificates: []
           } as any;
           await setDoc(candidateRef, defaultCand);
           setProfile(defaultCand);
@@ -264,6 +286,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateBio('');
           setExperiences([]);
           setEducations([]);
+          setCandidateCertificates([]);
+        }
+
+        // Fetch Allowed Certificates from Firestore
+        try {
+          const certsSnap = await getDocs(collection(db, 'allowed_certificates'));
+          const certsList: AllowedCertificate[] = certsSnap.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+          })) as AllowedCertificate[];
+          setDbCertificates(certsList);
+        } catch (certsErr) {
+          console.error("Error loading allowed certificates from DB:", certsErr);
         }
 
         // 2. Load Jobs
@@ -351,10 +386,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setIsUpdatingProfile(true);
     try {
       const calculatedAge = calculateAge(candidateDob);
+      const sortedCerts = [...candidateCertificates].sort((a, b) => a.name.localeCompare(b));
+      const firstCert = sortedCerts[0];
       const updated: Partial<Candidate> = {
         name: candidateName,
         phone: candidatePhone,
-        certificateName: certificateName,
+        certificateName: firstCert ? firstCert.name : '',
+        certificateUrl: firstCert ? firstCert.url : '',
         dob: candidateDob,
         age: calculatedAge === '' ? undefined : Number(calculatedAge),
         maritalStatus: maritalStatus,
@@ -363,10 +401,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         bio: candidateBio,
         experiences: experiences,
         educations: educations,
+        certificates: sortedCerts,
         profileComplete: true
       };
       await updateDoc(doc(db, 'candidates', profile.id), updated);
       setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+      setCandidateCertificates(sortedCerts);
       setIsUpdatingProfile(false);
     } catch (err) {
       console.error(err);
@@ -374,13 +414,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   };
 
-  // Upload file through API keys and end-url to ImageKit if keys are present, else simulated
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
-    if (!profile) return;
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadProgress(prev => ({ ...prev, [field]: true }));
+  // Generic upload helper through API keys and end-url to ImageKit if keys are present, else simulated
+  const uploadFileDirect = async (file: File, filenamePrefix: string): Promise<string> => {
+    if (!profile) return '';
 
     const publicKey = (import.meta as any).env?.VITE_IMAGEKIT_PUBLIC_KEY;
     const privateKey = (import.meta as any).env?.VITE_IMAGEKIT_PRIVATE_KEY;
@@ -418,7 +454,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
         const formData = new FormData();
         formData.append("file", file);
-        formData.append("fileName", `${field}_${profile.id}_${file.name}`);
+        formData.append("fileName", `${filenamePrefix}_${profile.id}_${file.name}`);
         formData.append("publicKey", publicKey);
         formData.append("signature", signature);
         formData.append("expire", expire.toString());
@@ -438,19 +474,31 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         finalUrl = resData.url;
       } catch (err) {
         console.error("ImageKit live upload failed, falling back to simulated upload:", err);
-        finalUrl = `https://hirelink.rw/uploads/${profile.id}/${field}_${encodeURIComponent(file.name)}`;
+        finalUrl = `https://hirelink.rw/uploads/${profile.id}/${filenamePrefix}_${encodeURIComponent(file.name)}`;
       }
     } else {
       // Simulation mode
-      finalUrl = `https://hirelink.rw/uploads/${profile.id}/${field}_${encodeURIComponent(file.name)}`;
+      finalUrl = `https://hirelink.rw/uploads/${profile.id}/${filenamePrefix}_${encodeURIComponent(file.name)}`;
     }
+    return finalUrl;
+  };
 
+  // Upload file through helper
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl') => {
+    if (!profile) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadProgress(prev => ({ ...prev, [field]: true }));
     try {
-      const updated: Partial<Candidate> = {
-        [field]: finalUrl
-      };
-      await updateDoc(doc(db, 'candidates', profile.id), updated);
-      setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+      const finalUrl = await uploadFileDirect(file, field);
+      if (finalUrl) {
+        const updated: Partial<Candidate> = {
+          [field]: finalUrl
+        };
+        await updateDoc(doc(db, 'candidates', profile.id), updated);
+        setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+      }
     } catch (err) {
       console.error("Failed to update file state:", err);
     } finally {
@@ -472,10 +520,86 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   };
 
+  // Multiple certificates handlers
+  const handleAddNewCertificate = async () => {
+    const finalName = newCertInputName === 'Custom' ? customCertName : newCertInputName;
+    if (!finalName.trim()) {
+      alert("Please select or type a certificate name.");
+      return;
+    }
+    if (!newCertFile) {
+      alert("Please choose a certificate document file to upload.");
+      return;
+    }
+
+    // Check duplicates case-insensitively as requested
+    const isDup = candidateCertificates.some(
+      c => c.name.toLowerCase().trim() === finalName.toLowerCase().trim()
+    );
+    if (isDup) {
+      alert("Duplicates are not allowed. You already have this certificate listed!");
+      return;
+    }
+
+    setNewCertFileUploading(true);
+    try {
+      const fileUrl = await uploadFileDirect(newCertFile, 'cert');
+      if (fileUrl) {
+        const newCert: CandidateCertificate = {
+          id: `cert_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+          name: finalName.trim(),
+          url: fileUrl,
+          uploadedAt: new Date().toISOString()
+        };
+        setCandidateCertificates(prev => {
+          const updated = [...prev, newCert];
+          return updated.sort((a, b) => a.name.localeCompare(b.name));
+        });
+        setNewCertInputName('');
+        setCustomCertName('');
+        setNewCertFile(null);
+      }
+    } catch (err) {
+      console.error("Error adding certificate:", err);
+    } finally {
+      setNewCertFileUploading(false);
+    }
+  };
+
+  const handleReplaceCertFile = async (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const certId = candidateCertificates[index].id;
+    setUploadProgress(prev => ({ ...prev, [`cert_${certId}`]: true }));
+    try {
+      const fileUrl = await uploadFileDirect(file, 'cert_replace');
+      if (fileUrl) {
+        setCandidateCertificates(prev => {
+          const updated = [...prev];
+          updated[index] = { ...updated[index], url: fileUrl };
+          return updated;
+        });
+      }
+    } catch (err) {
+      console.error("Error replacing certificate file:", err);
+    } finally {
+      setUploadProgress(prev => ({ ...prev, [`cert_${certId}`]: false }));
+    }
+  };
+
+  const handleRemoveCert = (index: number) => {
+    setCandidateCertificates(prev => prev.filter((_, i) => i !== index));
+  };
+
   // Job Qualification logic helper
-  const isQualified = (candCert: string, jobReq: string) => {
-    if (!candCert) return false;
-    return candCert.toLowerCase().trim() === jobReq.toLowerCase().trim();
+  const isQualified = (candidateCerts: CandidateCertificate[], legacyCertName: string, jobReq: string) => {
+    if (!jobReq || jobReq === "None / No Certificate Required") return true;
+    const certNames = candidateCerts.map(c => c.name.toLowerCase().trim());
+    if (legacyCertName) {
+      certNames.push(legacyCertName.toLowerCase().trim());
+    }
+    return certNames.includes(jobReq.toLowerCase().trim());
   };
 
   const isProfileCompleteForApplication = () => {
@@ -483,7 +607,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     return (
       !!candidateName.trim() &&
       !!candidatePhone.trim() &&
-      !!certificateName.trim() &&
+      candidateCertificates.length > 0 &&
+      candidateCertificates.every(c => !!c.name.trim() && !!c.url) &&
       !!candidateDob &&
       !!maritalStatus.trim() &&
       !!hobbies.trim() &&
@@ -491,7 +616,6 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!candidateBio.trim() &&
       !!profile.cvUrl &&
       !!profile.idCardUrl &&
-      !!profile.certificateUrl &&
       educations.length > 0
     );
   };
@@ -502,7 +626,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setActionLoading(true);
     try {
       const docId = `app_${Date.now()}`;
-      const hasMatch = isQualified(profile.certificateName, job.requiredCertificate);
+      const hasMatch = isQualified(candidateCertificates, profile.certificateName || '', job.requiredCertificate);
+      const firstCert = candidateCertificates[0];
       const newApp: Application = {
         id: docId,
         jobId: job.id,
@@ -521,7 +646,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         certificateMatch: hasMatch,
         cvUrl: profile.cvUrl,
         idCardUrl: profile.idCardUrl,
-        certificateUrl: profile.certificateUrl,
+        certificateUrl: firstCert ? firstCert.url : (profile.certificateUrl || ''),
+        certificates: candidateCertificates,
         appliedAt: new Date().toISOString(),
         // Capture detailed snapshot
         dob: profile.dob,
@@ -1057,9 +1183,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         <div className="flex items-center gap-3 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
           <Award className="h-5 w-5 text-emerald-500" />
           <div>
-            <p className="text-xs text-slate-400">Verified Qualification</p>
+            <p className="text-xs text-slate-400">Verified Qualifications</p>
             <p className="text-sm font-semibold text-slate-700">
-              {profile?.certificateName || 'Not uploaded yet'}
+              {candidateCertificates.length > 0 
+                ? `${candidateCertificates.length} Certificate${candidateCertificates.length > 1 ? 's' : ''} Uploaded` 
+                : (profile?.certificateName || 'Not uploaded yet')}
             </p>
           </div>
         </div>
@@ -1324,32 +1452,141 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 <div>
                   <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1 mb-1">
                     <Award className="h-3.5 w-3.5" />
-                    5. Verified Certificate Matcher
+                    5. Academic & Professional Certificates ({candidateCertificates.length})
                   </p>
                   <p className="text-[10px] text-slate-400 leading-tight">
-                    This selection is automatically cross-referenced with job vacancy credentials.
+                    Add one or more verified credentials. Duplicates are not allowed. Your certificates will be automatically sorted alphabetically.
                   </p>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Select Certificate / Degree Category
-                  </label>
-                  <select
-                    value={certificateName}
-                    onChange={(e) => setCertificateName(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
-                    required
+                {/* Certificates List */}
+                {candidateCertificates.length > 0 && (
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {[...candidateCertificates]
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((cert, index) => {
+                        const originalIndex = candidateCertificates.findIndex(c => c.id === cert.id);
+                        return (
+                          <div key={cert.id} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-bold text-slate-700 leading-tight">{cert.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCert(originalIndex)}
+                                className="text-rose-600 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-slate-500">
+                              <a 
+                                href={cert.url} 
+                                target="_blank" 
+                                rel="noopener noreferrer" 
+                                className="text-blue-600 hover:text-blue-700 font-bold hover:underline flex items-center gap-0.5"
+                              >
+                                <Eye className="h-3 w-3" /> View / Download
+                              </a>
+                              <span className="text-slate-300">|</span>
+                              <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
+                                {uploadProgress[`cert_${cert.id}`] ? (
+                                  <span className="animate-pulse font-bold">Uploading...</span>
+                                ) : (
+                                  <>
+                                    <RefreshCw className="h-3 w-3" /> Replace
+                                  </>
+                                )}
+                                <input 
+                                  type="file" 
+                                  onChange={(e) => handleReplaceCertFile(e, originalIndex)} 
+                                  className="hidden" 
+                                  accept="image/*,application/pdf"
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+
+                {/* Interactive Add Certificate Form */}
+                <div className="bg-slate-50/55 p-3 rounded-xl border border-slate-100 space-y-2">
+                  <p className="text-[10px] font-bold text-slate-700">Add a Certificate</p>
+                  <div>
+                    <label className="block text-[9px] font-semibold text-slate-500 mb-1">Select Category</label>
+                    <select
+                      value={newCertInputName}
+                      onChange={(e) => {
+                        setNewCertInputName(e.target.value);
+                        if (e.target.value !== 'Custom') {
+                          setCustomCertName('');
+                        }
+                      }}
+                      className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                    >
+                      <option value="">-- Select Certificate --</option>
+                      {[...dbCertificates]
+                        .sort((a, b) => a.name.localeCompare(b.name))
+                        .map(c => (
+                          <option key={c.id} value={c.name}>{c.name}</option>
+                        ))}
+                      <option value="Custom">-- Custom Certificate Name --</option>
+                    </select>
+                  </div>
+
+                  {newCertInputName === 'Custom' && (
+                    <div>
+                      <label className="block text-[9px] font-semibold text-slate-500 mb-1">Custom Name</label>
+                      <input 
+                        type="text" 
+                        placeholder="e.g. Certified Scrum Master (CSM)" 
+                        value={customCertName} 
+                        onChange={(e) => setCustomCertName(e.target.value)} 
+                        className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[9px] font-semibold text-slate-500 mb-1">Upload File (PDF/Image)</label>
+                    <input 
+                      type="file" 
+                      onChange={(e) => {
+                        if (e.target.files?.[0]) {
+                          setNewCertFile(e.target.files[0]);
+                        }
+                      }} 
+                      className="w-full text-[10px] text-slate-600 bg-white border border-slate-200 rounded-lg px-2.5 py-1 cursor-pointer"
+                      accept="image/*,application/pdf"
+                    />
+                    {newCertFile && (
+                      <p className="text-[9px] text-emerald-600 font-medium mt-1">✓ File: {newCertFile.name}</p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleAddNewCertificate}
+                    disabled={newCertFileUploading}
+                    className="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                   >
-                    <option value="">-- Select Degree --</option>
-                    <option value="Bachelor's Degree in Computer Science">Bachelor's Degree in Computer Science</option>
-                    <option value="Bachelor's Degree in Business Administration">Bachelor's Degree in Business Administration</option>
-                    <option value="Diploma in Information Technology">Diploma in Information Technology</option>
-                  </select>
+                    {newCertFileUploading ? (
+                      <>
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                        Uploading Certificate...
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        Upload & Add Certificate
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <div className="space-y-3">
-                  <p className="text-[11px] font-bold text-slate-700">Upload Documents (Live ImageKit Upload)</p>
+                <div className="space-y-3 pt-2">
+                  <p className="text-[11px] font-bold text-slate-700">Other Required Application Documents</p>
 
                   {/* National ID Card */}
                   <div className="space-y-1.5">
@@ -1860,8 +2097,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 let badgeIcon = <Clock className="h-3.5 w-3.5" />;
                 let isEligible = false;
 
-                if (profile?.certificateName) {
-                  const match = isQualified(profile.certificateName, job.requiredCertificate);
+                if (candidateCertificates.length > 0 || profile?.certificateName) {
+                  const match = isQualified(candidateCertificates, profile?.certificateName || '', job.requiredCertificate);
                   if (match) {
                     badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200";
                     badgeText = "✅ Qualified";

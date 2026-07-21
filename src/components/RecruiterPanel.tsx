@@ -63,7 +63,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [requiredCertificate, setRequiredCertificate] = useState("Bachelor's Degree in Computer Science");
+  const [requiredCertificate, setRequiredCertificate] = useState("None / No Certificate Required");
   const [psychometricRequired, setPsychometricRequired] = useState(true);
   const [distribution, setDistribution] = useState<'balanced' | 'analytical' | 'intermediate' | 'contrast' | 'uniform'>('balanced');
   const [passScore, setPassScore] = useState(60);
@@ -666,17 +666,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
                   >
                     {Array.from(new Set([
-                      "Bachelor's Degree in Computer Science",
-                      "Bachelor's Degree in Business Administration",
-                      "Diploma in Information Technology",
-                      "Bachelor's Degree in Hospitality & Tourism Management",
-                      "Certificate in Culinary Arts & Food Safety",
-                      "Diploma in Civil Engineering or Construction",
-                      "Bachelor's Degree in Finance / Accounting",
-                      "Secondary School Advanced Certificate (A2)",
-                      "Certificate in Customer Service Excellence",
                       "None / No Certificate Required",
-                      ...dbCertificates.filter(c => c.status === 'active').map(c => c.name)
+                      ...dbCertificates
+                        .filter(c => c.status === 'active')
+                        .map(c => c.name)
+                        .sort((a, b) => a.localeCompare(b))
                     ])).map((certName) => (
                       <option key={certName} value={certName}>{certName}</option>
                     ))}
@@ -1074,15 +1068,30 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                                 <FileText className="h-3 w-3" /> View CV
                               </a>
                             )}
-                            {app.certificateUrl && (
-                              <a 
-                                href={app.certificateUrl} 
-                                target="_blank" 
-                                rel="noreferrer" 
-                                className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
-                              >
-                                <Award className="h-3 w-3" /> Certificate
-                              </a>
+                            {app.certificates && app.certificates.length > 0 ? (
+                              app.certificates.map((cert: any, cIdx: number) => (
+                                <a 
+                                  key={cert.id || cIdx}
+                                  href={cert.url} 
+                                  target="_blank" 
+                                  rel="noreferrer" 
+                                  className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
+                                  title={cert.name}
+                                >
+                                  <Award className="h-3 w-3" /> {cert.name.length > 15 ? cert.name.substring(0, 15) + '...' : cert.name}
+                                </a>
+                              ))
+                            ) : (
+                              app.certificateUrl && (
+                                <a 
+                                  href={app.certificateUrl} 
+                                  target="_blank" 
+                                  rel="noreferrer" 
+                                  className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Award className="h-3 w-3" /> Certificate
+                                </a>
+                              )
                             )}
                           </div>
                         </td>
@@ -1287,7 +1296,30 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                           )}
                         </td>
                         <td className="p-4">
-                          {app.certificateUrl ? (
+                          {app.certificates && app.certificates.length > 0 ? (
+                            <div className="flex flex-col gap-2.5 items-center">
+                              {app.certificates.map((cert: any, cIdx: number) => (
+                                <div key={cert.id || cIdx} className="flex flex-col items-center gap-1 border-b border-slate-100/80 last:border-0 pb-1.5 last:pb-0 w-full">
+                                  <span className="text-[9px] font-black text-slate-600 max-w-[90px] truncate text-center leading-tight" title={cert.name}>{cert.name}</span>
+                                  <a 
+                                    href={cert.url} 
+                                    target="_blank" 
+                                    rel="noreferrer" 
+                                    className="w-20 text-[10px] text-center text-emerald-600 bg-emerald-50 border border-emerald-200 px-1 py-0.5 rounded-md font-bold hover:bg-emerald-100 flex items-center justify-center gap-1 cursor-pointer"
+                                  >
+                                    <Eye className="h-2.5 w-2.5" /> View
+                                  </a>
+                                  <a 
+                                    href={cert.url} 
+                                    download={`${app.candidateName}_${cert.name}.pdf`}
+                                    className="w-20 text-[9px] text-center text-slate-500 hover:text-slate-700 font-semibold"
+                                  >
+                                    Download
+                                  </a>
+                                </div>
+                              ))}
+                            </div>
+                          ) : app.certificateUrl ? (
                             <div className="flex flex-col items-center gap-1">
                               <a 
                                 href={app.certificateUrl} 
@@ -1557,17 +1589,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
                   >
                     {Array.from(new Set([
-                      "Bachelor's Degree in Computer Science",
-                      "Bachelor's Degree in Business Administration",
-                      "Diploma in Information Technology",
-                      "Bachelor's Degree in Hospitality & Tourism Management",
-                      "Certificate in Culinary Arts & Food Safety",
-                      "Diploma in Civil Engineering or Construction",
-                      "Bachelor's Degree in Finance / Accounting",
-                      "Secondary School Advanced Certificate (A2)",
-                      "Certificate in Customer Service Excellence",
                       "None / No Certificate Required",
-                      ...dbCertificates.filter(c => c.status === 'active').map(c => c.name)
+                      ...dbCertificates
+                        .filter(c => c.status === 'active')
+                        .map(c => c.name)
+                        .sort((a, b) => a.localeCompare(b))
                     ])).map((certName) => (
                       <option key={certName} value={certName}>{certName}</option>
                     ))}
