@@ -89,8 +89,8 @@ export default function ExaminerPanel() {
   // 2. Fetch exam questions when a job is selected
   const handleSelectJob = async (job: Job) => {
     setSelectedJob(job);
-    setExamEndDate(job.examEndDate || '');
-    setExamEndTime(job.examEndTime || '');
+    setExamEndDate(job.proposedExamEndDate || job.examEndDate || '');
+    setExamEndTime(job.proposedExamEndTime || job.examEndTime || '');
     setMessage(null);
     setLoading(true);
     try {
@@ -124,18 +124,20 @@ export default function ExaminerPanel() {
     try {
       const jobRef = doc(db, 'companies', selectedJob.companyId, 'jobs', selectedJob.id);
       await updateDoc(jobRef, {
-        examEndDate: examEndDate.trim() || null,
-        examEndTime: examEndTime.trim() || null
+        proposedExamEndDate: examEndDate.trim() || null,
+        proposedExamEndTime: examEndTime.trim() || null,
+        examScheduleConfirmed: false
       });
       setSelectedJob(prev => prev ? { 
         ...prev, 
-        examEndDate: examEndDate.trim(), 
-        examEndTime: examEndTime.trim() 
+        proposedExamEndDate: examEndDate.trim(), 
+        proposedExamEndTime: examEndTime.trim(),
+        examScheduleConfirmed: false 
       } : null);
-      setMessage({ type: 'success', text: 'Exam closing schedule and deadline limits successfully updated!' });
+      setMessage({ type: 'success', text: 'Exam closing schedule proposal successfully submitted for Recruiter approval!' });
     } catch (err) {
       console.error("Error saving exam schedule:", err);
-      setMessage({ type: 'error', text: 'Failed to update exam closing schedule.' });
+      setMessage({ type: 'error', text: 'Failed to submit exam closing schedule proposal.' });
     } finally {
       setActionLoading(false);
     }
@@ -338,6 +340,26 @@ export default function ExaminerPanel() {
                 <p className="text-[11px] text-slate-400">
                   Configure the exact date and time when the exam will automatically close. Once this limit has been reached, no candidate will be allowed to start or attend the exam.
                 </p>
+
+                {selectedJob && (
+                  <div className="text-[11px] p-3 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-850 space-y-1.5">
+                    <div>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">Live Status:</span>{' '}
+                      {selectedJob.examEndDate ? (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5 rounded">
+                          ✓ Active closing scheduled for {selectedJob.examEndDate} at {selectedJob.examEndTime || '23:59'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic">No live closing schedule set yet.</span>
+                      )}
+                    </div>
+                    {selectedJob.proposedExamEndDate && !selectedJob.examScheduleConfirmed && (
+                      <div className="mt-1 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/30 text-amber-800 dark:text-amber-400 font-bold">
+                        ⏳ Proposal pending confirmation: {selectedJob.proposedExamEndDate} at {selectedJob.proposedExamEndTime || '23:59'}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div className="space-y-1">

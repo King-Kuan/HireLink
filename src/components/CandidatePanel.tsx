@@ -618,7 +618,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       return;
     }
 
-    if (job.examEndDate) {
+    if (job.examEndDate && job.examScheduleConfirmed) {
       const endTimeStr = job.examEndTime || '23:59';
       const endDateTime = new Date(`${job.examEndDate}T${endTimeStr}`);
       if (new Date() > endDateTime) {
@@ -1117,7 +1117,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                         {(app.stage === 'exam' || app.stage === 'shortlisted') && job && (
                           <div className="space-y-3">
-                            {job.examEndDate && (
+                            {job.examEndDate && job.examScheduleConfirmed && (
                               <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 rounded-xl p-4 space-y-1.5">
                                 <p className="text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase tracking-wide flex items-center gap-1.5">
                                   <Clock className="h-4 w-4 text-rose-600 animate-pulse" />

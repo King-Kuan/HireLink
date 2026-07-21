@@ -46,6 +46,9 @@ export interface Job {
   examTime?: string;
   examEndDate?: string;
   examEndTime?: string;
+  proposedExamEndDate?: string;
+  proposedExamEndTime?: string;
+  examScheduleConfirmed?: boolean;
   examVenue?: string;
   examInstructions?: string;
   cleaningPhaseComplete?: boolean;

@@ -382,6 +382,38 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     }
   };
 
+  const handleConfirmExamSchedule = async (job: Job) => {
+    setActionLoading(true);
+    try {
+      const jobRef = doc(db, 'companies', companyId, 'jobs', job.id);
+      await updateDoc(jobRef, {
+        examEndDate: job.proposedExamEndDate || null,
+        examEndTime: job.proposedExamEndTime || null,
+        examScheduleConfirmed: true
+      });
+    } catch (err) {
+      console.error("Error confirming exam schedule:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeclineExamSchedule = async (job: Job) => {
+    setActionLoading(true);
+    try {
+      const jobRef = doc(db, 'companies', companyId, 'jobs', job.id);
+      await updateDoc(jobRef, {
+        proposedExamEndDate: null,
+        proposedExamEndTime: null,
+        examScheduleConfirmed: false
+      });
+    } catch (err) {
+      console.error("Error declining exam schedule:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Recruiter verifies Physical ID Card on test day
   const handleVerifyCandidateID = async (app: Application) => {
     try {
@@ -858,6 +890,47 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                         <p className="text-[11px] text-slate-400 italic">No technical exam scheduled yet.</p>
                       )}
                     </div>
+
+                    {/* Proposed Exam Closing Schedule (Examiner set) */}
+                    {job.proposedExamEndDate && !job.examScheduleConfirmed && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                        <div className="flex items-center gap-1.5 text-xs text-amber-800 font-bold uppercase tracking-wider">
+                          <Clock className="h-3.5 w-3.5 text-amber-600 animate-pulse" />
+                          <span>Pending Examiner Schedule Confirmation</span>
+                        </div>
+                        <p className="text-[11px] text-amber-700">
+                          The assigned examiner has proposed the exam closing deadline for:
+                          <strong className="block mt-0.5 text-slate-800">{job.proposedExamEndDate} at {job.proposedExamEndTime || '23:59'}</strong>
+                        </p>
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            onClick={() => handleConfirmExamSchedule(job)}
+                            className="flex-1 py-1 px-2 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-lg text-[10px] uppercase cursor-pointer text-center"
+                          >
+                            Confirm & Publish
+                          </button>
+                          <button
+                            onClick={() => handleDeclineExamSchedule(job)}
+                            className="py-1 px-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-[10px] uppercase cursor-pointer text-center"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Active Confirmed Exam Closing Schedule */}
+                    {job.examEndDate && job.examScheduleConfirmed && (
+                      <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs text-emerald-800 font-bold uppercase tracking-wider">
+                          <Clock className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Active Exam Closing Schedule</span>
+                        </div>
+                        <p className="text-[11px] text-slate-700">
+                          Candidates can attend until: <strong className="text-emerald-700">{job.examEndDate} at {job.examEndTime || '23:59'}</strong>
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
