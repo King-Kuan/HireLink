@@ -1915,23 +1915,30 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </div>
 
                 <div className="relative z-10 space-y-8">
-                  {/* Header branding */}
+                  {/* System Header Branding */}
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-6">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="bg-slate-900 text-white font-black text-xs px-3 py-1 rounded-md tracking-wider">
-                          HireLink
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-500">
-                          The Palace, Inc. - The Palace Tech House
-                        </span>
+                    <div className="flex items-center gap-3">
+                      <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2.5 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
+                        <svg className="w-9 h-9 fill-current" viewBox="0 0 24 24">
+                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                        </svg>
                       </div>
-                      <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 pt-1">
-                        OFFICIAL CANDIDATE DOSSIER — PAGE 1
-                      </h1>
-                      <p className="text-xs text-slate-500 font-mono">
-                        Ref: HL-DOSSIER-{dossierApp.id} | Date: {new Date().toLocaleDateString()}
-                      </p>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="bg-slate-900 text-amber-400 font-black text-xs px-2.5 py-0.5 rounded tracking-wider uppercase">
+                            HIRELINK
+                          </span>
+                          <span className="text-xs font-black text-slate-800 tracking-tight">
+                            THE PALACE, INC. — THE PALACE TECH HOUSE
+                          </span>
+                        </div>
+                        <h1 className="text-xl font-black uppercase tracking-tight text-slate-900 pt-0.5">
+                          OFFICIAL CANDIDATE DOSSIER — PAGE 1
+                        </h1>
+                        <p className="text-xs text-slate-500 font-mono">
+                          Ref: HL-DOSSIER-{dossierApp.id} | Date: {new Date().toLocaleDateString()}
+                        </p>
+                      </div>
                     </div>
 
                     {/* Passport Photo Image */}
@@ -2002,24 +2009,64 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                       <div>
                         <span className="text-slate-400 block text-[10px]">Date of Birth / Age</span>
                         <p className="font-bold text-slate-800">
-                          {candidates[dossierApp.candidateId]?.dob || 'N/A'}
+                          {candidates[dossierApp.candidateId]?.dob || dossierApp.dob || 'N/A'}
                         </p>
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[10px]">Marital Status</span>
-                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.maritalStatus || 'Single'}</p>
+                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.maritalStatus || dossierApp.maritalStatus || 'Single'}</p>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Candidate Bio / Statement of Intent */}
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      2. Candidate Bio & Statement of Purpose
+                    </h3>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs leading-relaxed italic text-slate-700">
+                      "{candidates[dossierApp.candidateId]?.bio || dossierApp.bio || 'Candidate statement of purpose and professional biography logged.'}"
+                    </div>
+                  </div>
+
+                  {/* Parents & Family Background */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      3. Parents & Family Background
+                    </h3>
+                    {((candidates[dossierApp.candidateId]?.familyMembers && candidates[dossierApp.candidateId].familyMembers.length > 0) || (dossierApp.familyMembers && dossierApp.familyMembers.length > 0)) ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {(candidates[dossierApp.candidateId]?.familyMembers || dossierApp.familyMembers || []).map((fam: any, idx: number) => (
+                          <div key={fam.id || idx} className="bg-slate-50 border border-slate-200 p-3 rounded-xl text-xs space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-900">{fam.name}</span>
+                              <span className="text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-bold">
+                                {fam.relationship}
+                              </span>
+                            </div>
+                            {fam.contactPhone && (
+                              <p className="text-[10px] text-slate-500 font-mono">📞 {fam.contactPhone}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (candidates[dossierApp.candidateId]?.parentsInfo || dossierApp.parentsInfo) ? (
+                      <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-xs text-slate-800 font-medium">
+                        {candidates[dossierApp.candidateId]?.parentsInfo || dossierApp.parentsInfo}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 italic">No parent or family background records specified.</p>
+                    )}
                   </div>
 
                   {/* Character References (Minimum 3) */}
                   <div className="space-y-3">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
-                      2. Verified Character References ({candidates[dossierApp.candidateId]?.references?.length || 0})
+                      4. Verified Character References ({candidates[dossierApp.candidateId]?.references?.length || dossierApp.references?.length || 0})
                     </h3>
-                    {candidates[dossierApp.candidateId]?.references && candidates[dossierApp.candidateId].references.length > 0 ? (
+                    {((candidates[dossierApp.candidateId]?.references && candidates[dossierApp.candidateId].references.length > 0) || (dossierApp.references && dossierApp.references.length > 0)) ? (
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {candidates[dossierApp.candidateId].references.map((ref: any, idx: number) => (
+                        {(candidates[dossierApp.candidateId]?.references || dossierApp.references || []).map((ref: any, idx: number) => (
                           <div key={ref.id || idx} className="bg-slate-50 border border-slate-200 p-3 rounded-xl text-xs space-y-1">
                             <p className="font-bold text-slate-900">{ref.name}</p>
                             <p className="text-[10px] text-indigo-700 font-semibold">{ref.relationship}</p>
@@ -2035,7 +2082,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* Assessment Performance */}
                   <div className="space-y-3">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
-                      3. Assessment & Examination Results
+                      5. Assessment & Examination Results
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div className="bg-indigo-50/50 border border-indigo-100 p-4 rounded-xl space-y-1">
@@ -2083,30 +2130,71 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </div>
 
                 <div className="relative z-10 space-y-8">
-                  <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">
-                        NATIONAL ID CARD DOCUMENT — PAGE 2
-                      </h2>
-                      <p className="text-xs text-slate-500">Candidate: {dossierApp.candidateName} | ID No: {candidates[dossierApp.candidateId]?.idCardNumber || dossierApp.candidateIdCardNumber || 'Verified'}</p>
+                  {/* System Header Branding */}
+                  <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
+                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
+                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="bg-slate-900 text-amber-400 font-black text-xs px-2.5 py-0.5 rounded tracking-wider uppercase">
+                            HIRELINK
+                          </span>
+                          <span className="text-xs font-black text-slate-800 tracking-tight">
+                            THE PALACE, INC. — THE PALACE TECH HOUSE
+                          </span>
+                        </div>
+                        <h2 className="text-lg font-black uppercase tracking-tight text-slate-900 pt-0.5">
+                          NATIONAL ID CARD DOCUMENT — PAGE 2
+                        </h2>
+                      </div>
                     </div>
                     <span className="bg-emerald-100 text-emerald-800 text-xs font-black px-3 py-1 rounded-full uppercase border border-emerald-200">
                       ✓ Physical ID Verified
                     </span>
                   </div>
 
-                  {candidates[dossierApp.candidateId]?.idCardUrl ? (
+                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <span>Candidate: <strong className="text-slate-900">{dossierApp.candidateName}</strong></span>
+                    <span>National ID No: <strong className="font-mono text-indigo-700">{candidates[dossierApp.candidateId]?.idCardNumber || dossierApp.candidateIdCardNumber || 'Verified ID On File'}</strong></span>
+                  </div>
+
+                  {/* Visual Document On-Screen Preview */}
+                  {(candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl) ? (
                     <div className="space-y-4 text-center">
-                      <div className="border-2 border-slate-800 rounded-2xl p-4 bg-slate-50 inline-block shadow-md max-w-2xl w-full">
-                        <img 
-                          src={candidates[dossierApp.candidateId].idCardUrl} 
-                          alt="Candidate National ID Card" 
-                          className="max-h-[500px] w-auto mx-auto object-contain rounded-xl border border-slate-200"
-                          referrerPolicy="no-referrer"
-                        />
+                      <div className="border-2 border-slate-800 rounded-2xl p-4 bg-slate-50 inline-block shadow-md max-w-3xl w-full">
+                        {((candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl || '')) ? (
+                          <img 
+                            src={candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl} 
+                            alt="Candidate National ID Card Scan" 
+                            className="max-h-[500px] w-auto mx-auto object-contain rounded-xl border border-slate-200 shadow"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <div className="space-y-4">
+                            <iframe 
+                              src={candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl} 
+                              title="National ID Card PDF Preview" 
+                              className="w-full h-[450px] rounded-xl border border-slate-300 bg-white"
+                            />
+                            <div className="flex justify-center items-center gap-3">
+                              <a 
+                                href={candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-5 py-2 rounded-xl transition-all shadow-sm"
+                              >
+                                ↗ Open Original ID Document in New Tab
+                              </a>
+                            </div>
+                          </div>
+                        )}
                       </div>
                       <p className="text-xs font-bold text-slate-600">
-                        Official National Identity Card Scan attached to candidate file.
+                        Official National Identity Card scan attached to candidate profile.
                       </p>
                     </div>
                   ) : (
@@ -2139,47 +2227,128 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </div>
 
                 <div className="relative z-10 space-y-8">
-                  <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">
-                        CURRICULUM VITAE (CV) — PAGE 3
-                      </h2>
-                      <p className="text-xs text-slate-500">Candidate: {dossierApp.candidateName} ({dossierApp.candidateEmail})</p>
+                  {/* System Header Branding */}
+                  <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
+                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
+                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="bg-slate-900 text-amber-400 font-black text-xs px-2.5 py-0.5 rounded tracking-wider uppercase">
+                            HIRELINK
+                          </span>
+                          <span className="text-xs font-black text-slate-800 tracking-tight">
+                            THE PALACE, INC. — THE PALACE TECH HOUSE
+                          </span>
+                        </div>
+                        <h2 className="text-lg font-black uppercase tracking-tight text-slate-900 pt-0.5">
+                          CURRICULUM VITAE (CV) — PAGE 3
+                        </h2>
+                      </div>
                     </div>
                     <span className="bg-blue-100 text-blue-800 text-xs font-black px-3 py-1 rounded-full uppercase border border-blue-200">
-                      CV File Attached
+                      CV File & Experience
                     </span>
                   </div>
 
-                  {/* Bio & Experience Summary */}
-                  {candidates[dossierApp.candidateId]?.bio && (
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
-                      <p className="text-[10px] font-black uppercase text-indigo-600 tracking-wider">Professional Bio Statement</p>
-                      <p className="text-xs text-slate-700 italic leading-relaxed">
-                        "{candidates[dossierApp.candidateId].bio}"
-                      </p>
-                    </div>
-                  )}
-
-                  {dossierApp.cvUrl ? (
-                    <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-8 space-y-4 text-center">
-                      <FileText className="h-16 w-16 text-indigo-600 mx-auto" />
-                      <div className="space-y-1">
-                        <p className="text-base font-black text-slate-900">Attached Curriculum Vitae (CV) Document</p>
-                        <p className="text-xs text-slate-500 font-mono break-all max-w-xl mx-auto">{dossierApp.cvUrl}</p>
+                  {/* Work Experience Section */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      Professional Work Experience
+                    </h3>
+                    {((candidates[dossierApp.candidateId]?.experiences && candidates[dossierApp.candidateId].experiences.length > 0) || (dossierApp.experiences && dossierApp.experiences.length > 0)) ? (
+                      <div className="space-y-2.5">
+                        {(candidates[dossierApp.candidateId]?.experiences || dossierApp.experiences || []).map((exp: any, idx: number) => (
+                          <div key={exp.id || idx} className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-xs space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-900 text-sm">{exp.role}</span>
+                              <span className="text-[10px] text-indigo-700 font-mono font-bold bg-indigo-50 px-2 py-0.5 rounded">
+                                {exp.duration}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 font-medium">{exp.company}</p>
+                            {exp.description && (
+                              <p className="text-[11px] text-slate-500 pt-1 leading-relaxed">{exp.description}</p>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                      <a 
-                        href={dossierApp.cvUrl} 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        className="inline-block bg-indigo-600 text-white font-extrabold text-xs px-6 py-2.5 rounded-xl hover:bg-indigo-700 transition-colors shadow-sm"
-                      >
-                        📄 Open Full Original CV Document ↗
-                      </a>
+                    ) : (
+                      <p className="text-xs text-slate-400 italic">No formal work experiences logged.</p>
+                    )}
+                  </div>
+
+                  {/* Education Background Section */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      Educational Qualifications & Degrees
+                    </h3>
+                    {((candidates[dossierApp.candidateId]?.educations && candidates[dossierApp.candidateId].educations.length > 0) || (dossierApp.educations && dossierApp.educations.length > 0)) ? (
+                      <div className="space-y-2.5">
+                        {(candidates[dossierApp.candidateId]?.educations || dossierApp.educations || []).map((edu: any, idx: number) => (
+                          <div key={edu.id || idx} className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-xs space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-900 text-sm">{edu.degree}</span>
+                              <span className="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded">
+                                Graduation Year: {edu.year}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 font-medium">{edu.institution}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 italic">No education history logged.</p>
+                    )}
+                  </div>
+
+                  {/* Attached CV Visual Preview Container */}
+                  {(dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl) ? (
+                    <div className="bg-slate-50 border-2 border-slate-300 rounded-2xl p-6 space-y-4">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                        <div className="flex items-center gap-2">
+                          <FileText className="h-6 w-6 text-indigo-600" />
+                          <div>
+                            <p className="text-xs font-black text-slate-900">Attached Curriculum Vitae (CV) File</p>
+                            <p className="text-[10px] text-slate-500 font-mono truncate max-w-md">
+                              {dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl}
+                            </p>
+                          </div>
+                        </div>
+                        <a 
+                          href={dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl} 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-4 py-2 rounded-xl transition-all shadow-sm"
+                        >
+                          📄 Open Full Original CV ↗
+                        </a>
+                      </div>
+
+                      {/* Embedded CV Document Viewer frame */}
+                      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                        {((dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl || '')) ? (
+                          <img 
+                            src={dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl} 
+                            alt="CV Document Image Preview" 
+                            className="max-h-[450px] w-auto mx-auto object-contain p-2"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <iframe 
+                            src={dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl} 
+                            title="Candidate CV Document Live Viewer" 
+                            className="w-full h-[400px] bg-slate-100"
+                          />
+                        )}
+                      </div>
                     </div>
                   ) : (
-                    <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center text-slate-400">
-                      <p className="text-xs font-bold">No CV file link registered on file.</p>
+                    <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center text-slate-400">
+                      <p className="text-xs font-bold">No standalone CV file URL uploaded.</p>
                     </div>
                   )}
 
@@ -2205,59 +2374,116 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </div>
 
                 <div className="relative z-10 space-y-8">
-                  <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">
-                        ACADEMIC & PROFESSIONAL CERTIFICATES — PAGE 4
-                      </h2>
-                      <p className="text-xs text-slate-500">Verified Credentials for: {dossierApp.candidateName}</p>
+                  {/* System Header Branding */}
+                  <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
+                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
+                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="bg-slate-900 text-amber-400 font-black text-xs px-2.5 py-0.5 rounded tracking-wider uppercase">
+                            HIRELINK
+                          </span>
+                          <span className="text-xs font-black text-slate-800 tracking-tight">
+                            THE PALACE, INC. — THE PALACE TECH HOUSE
+                          </span>
+                        </div>
+                        <h2 className="text-lg font-black uppercase tracking-tight text-slate-900 pt-0.5">
+                          ACADEMIC & PROFESSIONAL CERTIFICATES — PAGE 4
+                        </h2>
+                      </div>
                     </div>
                     <span className="bg-indigo-100 text-indigo-800 text-xs font-black px-3 py-1 rounded-full uppercase border border-indigo-200">
                       Verified Qualifications
                     </span>
                   </div>
 
-                  {dossierApp.certificates && dossierApp.certificates.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {dossierApp.certificates.map((cert: any, idx: number) => (
-                        <div key={cert.id || idx} className="bg-slate-50 border border-slate-200 p-5 rounded-2xl space-y-3">
-                          <div className="flex items-center gap-2">
-                            <Award className="h-6 w-6 text-indigo-600 shrink-0" />
-                            <div>
-                              <p className="font-bold text-xs text-slate-900">{cert.name}</p>
-                              <p className="text-[10px] text-slate-400">Verified Certificate Record #{idx + 1}</p>
+                  {/* Certificate Document Previews */}
+                  {((dossierApp.certificates && dossierApp.certificates.length > 0) || (candidates[dossierApp.candidateId]?.certificates && candidates[dossierApp.candidateId].certificates.length > 0)) ? (
+                    <div className="space-y-6">
+                      {(dossierApp.certificates || candidates[dossierApp.candidateId]?.certificates || []).map((cert: any, idx: number) => (
+                        <div key={cert.id || idx} className="bg-slate-50 border-2 border-slate-200 p-5 rounded-2xl space-y-4 shadow-sm">
+                          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                            <div className="flex items-center gap-2.5">
+                              <Award className="h-6 w-6 text-indigo-600 shrink-0" />
+                              <div>
+                                <p className="font-extrabold text-sm text-slate-900">{cert.name}</p>
+                                <p className="text-[10px] text-slate-400 font-mono">Verified Certificate Record #{idx + 1}</p>
+                              </div>
                             </div>
+                            {cert.url && (
+                              <a 
+                                href={cert.url} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1"
+                              >
+                                📜 Open File ↗
+                              </a>
+                            )}
                           </div>
+
+                          {/* Visual Certificate Document Preview */}
                           {cert.url && (
-                            <a 
-                              href={cert.url} 
-                              target="_blank" 
-                              rel="noreferrer" 
-                              className="text-xs text-indigo-600 font-extrabold hover:underline block"
-                            >
-                              📜 View / Download Certificate File ↗
-                            </a>
+                            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden p-2 text-center">
+                              {(cert.url.startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(cert.url)) ? (
+                                <img 
+                                  src={cert.url} 
+                                  alt={`Certificate Preview - ${cert.name}`} 
+                                  className="max-h-[350px] w-auto mx-auto object-contain rounded-lg border border-slate-100"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <iframe 
+                                  src={cert.url} 
+                                  title={`Certificate Document Viewer - ${cert.name}`} 
+                                  className="w-full h-[320px] rounded-lg border border-slate-200 bg-slate-100"
+                                />
+                              )}
+                            </div>
                           )}
                         </div>
                       ))}
                     </div>
-                  ) : dossierApp.certificateUrl ? (
-                    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Award className="h-6 w-6 text-indigo-600 shrink-0" />
-                        <div>
-                          <p className="font-bold text-xs text-slate-900">Degree Qualification Certificate</p>
-                          <p className="text-[10px] text-slate-400">Official Certificate File</p>
+                  ) : (dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl) ? (
+                    <div className="bg-slate-50 border-2 border-slate-200 p-6 rounded-2xl space-y-4 shadow-sm">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                        <div className="flex items-center gap-2.5">
+                          <Award className="h-6 w-6 text-indigo-600 shrink-0" />
+                          <div>
+                            <p className="font-extrabold text-sm text-slate-900">Degree Qualification Certificate</p>
+                            <p className="text-[10px] text-slate-400 font-mono">Official Qualification File</p>
+                          </div>
                         </div>
+                        <a 
+                          href={dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl} 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition-all shadow-sm"
+                        >
+                          📜 Open Certificate File ↗
+                        </a>
                       </div>
-                      <a 
-                        href={dossierApp.certificateUrl} 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        className="text-xs text-indigo-600 font-extrabold hover:underline block"
-                      >
-                        📜 View Certificate File ↗
-                      </a>
+
+                      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden p-2 text-center">
+                        {((dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl || '')) ? (
+                          <img 
+                            src={dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl} 
+                            alt="Degree Qualification Certificate Preview" 
+                            className="max-h-[380px] w-auto mx-auto object-contain rounded-lg border border-slate-100"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <iframe 
+                            src={dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl} 
+                            title="Degree Certificate Live Viewer" 
+                            className="w-full h-[350px] rounded-lg border border-slate-200 bg-slate-100"
+                          />
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center text-slate-400">
