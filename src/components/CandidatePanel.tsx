@@ -841,6 +841,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', docId), newApp);
       setApplications(prev => [...prev, newApp]);
+      setActiveCandidateTab('applications');
     } catch (err) {
       console.error(err);
     } finally {
@@ -1563,11 +1564,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         </div>
       )}
 
-      {/* Main Grid: Forms, Applications, and Vacancies sorted by activeCandidateTab */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      {/* Separated Content Views by activeCandidateTab */}
+      <div className="space-y-6">
         
-        {/* Left Side: Profile & Files (expands when Profile tab is active) */}
-        <div className={`space-y-6 transition-all ${activeCandidateTab === 'profile' ? 'lg:col-span-3' : 'lg:col-span-1'}`}>
+        {/* 1. MY PROFILE TAB VIEW */}
+        <div className={activeCandidateTab === 'profile' ? 'block space-y-6' : 'hidden'}>
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-6">
             <div>
               <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
@@ -2522,10 +2523,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           </div>
         </div>
 
-        {/* Right Side: Active Applications & Job Listings (Sorted by activeCandidateTab) */}
-        <div className={`space-y-6 ${activeCandidateTab === 'profile' ? 'hidden' : 'lg:col-span-2'}`}>
-          
-          {/* Applications Pipeline Tracking */}
+        {/* 2. MY APPLICATIONS TAB VIEW */}
+        <div className={activeCandidateTab === 'applications' ? 'block space-y-6' : 'hidden'}>
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
             <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-indigo-600" />
@@ -2533,10 +2532,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             </h3>
 
             {applications.length === 0 ? (
-              <div className="text-center py-8 bg-slate-50 rounded-xl border border-slate-100">
-                <Briefcase className="h-10 w-10 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm text-slate-600">No active applications found.</p>
-                <p className="text-xs text-slate-400">Qualify and apply for jobs below to trigger pipeline stages.</p>
+              <div className="text-center py-12 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
+                <Briefcase className="h-10 w-10 text-slate-300 mx-auto" />
+                <div>
+                  <p className="text-sm font-bold text-slate-700">No active applications found</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Explore available vacancies to apply and trigger your recruitment pipeline.</p>
+                </div>
+                <button
+                  onClick={() => setActiveCandidateTab('vacancies')}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2.5 px-5 rounded-xl transition-colors cursor-pointer shadow-sm inline-flex items-center gap-1.5"
+                >
+                  <Briefcase className="h-4 w-4" />
+                  Browse Available Vacancies
+                </button>
               </div>
             ) : (
               <div className="space-y-6">
@@ -2814,13 +2822,38 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               </div>
             )}
           </div>
+        </div>
 
-          {/* Job Listings with Badges */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
-            <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <Briefcase className="h-5 w-5 text-indigo-600" />
-              Vacancies in Rwanda & Global
-            </h3>
+        {/* 3. AVAILABLE VACANCIES TAB VIEW */}
+        <div className={activeCandidateTab === 'vacancies' ? 'block space-y-6' : 'hidden'}>
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-6">
+            {!isProfileCompleteForApplication() && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-800">
+                <div className="flex items-center gap-2.5">
+                  <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold">Profile & Documents Required Before Applying</p>
+                    <p className="text-[11px] text-amber-700">Complete your profile details and upload your National ID, Passport Photo, and Certificates to apply.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveCandidateTab('profile')}
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shrink-0 cursor-pointer shadow-sm"
+                >
+                  Complete Profile
+                </button>
+              </div>
+            )}
+
+            <div>
+              <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+                <Briefcase className="h-5 w-5 text-indigo-600" />
+                Vacancies in Rwanda & Global
+              </h3>
+              <p className="text-xs text-slate-500">
+                Explore open positions matching your qualifications and apply directly.
+              </p>
+            </div>
 
             <div className="space-y-4">
               {jobs.filter(j => j.status === 'published').map((job) => {
