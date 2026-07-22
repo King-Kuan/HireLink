@@ -1908,10 +1908,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
-                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
-                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
-                  </p>
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.04] z-0 overflow-hidden">
+                  <div className="-rotate-45 transform text-center select-none">
+                    <p className="text-3xl sm:text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap text-slate-900">
+                      HIRELINK & THE PALACE, INC.{"\n"}THE PALACE TECH HOUSE{"\n"}OFFICIAL VERIFICATION WATERMARK
+                    </p>
+                  </div>
                 </div>
 
                 <div className="relative z-10 space-y-8">
@@ -2126,10 +2128,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
-                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
-                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
-                  </p>
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.04] z-0 overflow-hidden">
+                  <div className="-rotate-45 transform text-center select-none">
+                    <p className="text-3xl sm:text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap text-slate-900">
+                      HIRELINK & THE PALACE, INC.{"\n"}THE PALACE TECH HOUSE{"\n"}OFFICIAL VERIFICATION WATERMARK
+                    </p>
+                  </div>
                 </div>
 
                 <div className="relative z-10 space-y-8">
@@ -2230,10 +2234,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
-                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
-                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
-                  </p>
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.04] z-0 overflow-hidden">
+                  <div className="-rotate-45 transform text-center select-none">
+                    <p className="text-3xl sm:text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap text-slate-900">
+                      HIRELINK & THE PALACE, INC.{"\n"}THE PALACE TECH HOUSE{"\n"}OFFICIAL VERIFICATION WATERMARK
+                    </p>
+                  </div>
                 </div>
 
                 <div className="relative z-10 space-y-8">
@@ -2376,10 +2382,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
-                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
-                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
-                  </p>
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.04] z-0 overflow-hidden">
+                  <div className="-rotate-45 transform text-center select-none">
+                    <p className="text-3xl sm:text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap text-slate-900">
+                      HIRELINK & THE PALACE, INC.{"\n"}THE PALACE TECH HOUSE{"\n"}OFFICIAL VERIFICATION WATERMARK
+                    </p>
+                  </div>
                 </div>
 
                 <div className="relative z-10 space-y-8">
