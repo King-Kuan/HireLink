@@ -1,6 +1,29 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
+// Helper to convert any CSS color string (including oklch, oklab, color-mix) to standard hex/rgba
+// using a 2D canvas context.
+const createColorNormalizer = () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  return (colorStr: string): string => {
+    if (!colorStr || (!colorStr.includes('oklch') && !colorStr.includes('oklab') && !colorStr.includes('color('))) {
+      return colorStr;
+    }
+    if (!ctx) return '#0f172a';
+    try {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = colorStr;
+      return ctx.fillStyle; // Converts oklch(...) -> "#abcdef" or "rgba(...)"
+    } catch {
+      return '#0f172a';
+    }
+  };
+};
+
 // Safe SVG Data URL generator for fallback images (UTF-8 safe, never throws on btoa)
 const createSafeSvgDataUrl = (label: string): string => {
   const cleanLabel = (label || 'Verified Candidate Record')
@@ -85,13 +108,13 @@ const waitForImages = async (element: HTMLElement): Promise<void> => {
       };
       img.onload = done;
       img.onerror = done;
-      setTimeout(done, 1000);
+      setTimeout(done, 1500);
     });
   });
   await Promise.all(promises);
 };
 
-// Fallback canvas generator if html2canvas fails completely on an element
+// High-fidelity fallback canvas generator if html2canvas fails on an element
 const createFallbackCanvasForElement = async (
   element: HTMLElement, 
   pageNum: number, 
@@ -161,6 +184,7 @@ export const generateCandidateDossierPDF = async (
     const pdf = new jsPDF('p', 'mm', 'a4');
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
+    const normalizeColor = createColorNormalizer();
 
     let pageAddedCount = 0;
 
@@ -192,7 +216,7 @@ export const generateCandidateDossierPDF = async (
 
       let canvas: HTMLCanvasElement | null = null;
 
-      // 2. Render element using html2canvas with STRICT allowTaint: false
+      // 2. Render element using html2canvas with STRICT allowTaint: false and oklch color normalization
       try {
         canvas = await html2canvas(element, {
           scale: 2,             // Retina quality render
@@ -207,6 +231,26 @@ export const generateCandidateDossierPDF = async (
             clonedElement.style.width = '800px';
             clonedElement.style.boxSizing = 'border-box';
             clonedElement.style.margin = '0 auto';
+            clonedElement.style.backgroundColor = '#ffffff';
+
+            // Convert any oklch/oklab CSS colors in Tailwind v4 to standard rgb/hex for html2canvas
+            const allElements = Array.from(clonedDoc.querySelectorAll('*')) as HTMLElement[];
+            allElements.forEach((el) => {
+              try {
+                const computed = window.getComputedStyle(el);
+                if (computed.color && (computed.color.includes('oklch') || computed.color.includes('oklab'))) {
+                  el.style.color = normalizeColor(computed.color);
+                }
+                if (computed.backgroundColor && (computed.backgroundColor.includes('oklch') || computed.backgroundColor.includes('oklab'))) {
+                  el.style.backgroundColor = normalizeColor(computed.backgroundColor);
+                }
+                if (computed.borderColor && (computed.borderColor.includes('oklch') || computed.borderColor.includes('oklab'))) {
+                  el.style.borderColor = normalizeColor(computed.borderColor);
+                }
+              } catch {
+                // Ignore element style read errors
+              }
+            });
 
             // Convert any remaining non-data URL images in cloned DOM to inline SVG
             const clonedImgs = Array.from(clonedDoc.querySelectorAll('img'));
