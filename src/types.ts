@@ -90,6 +90,14 @@ export interface FamilyMember {
   contactPhone: string;
 }
 
+export interface CandidateReference {
+  id: string;
+  name: string;
+  relationship: string;
+  contactPhone: string;
+  email?: string;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -113,6 +121,7 @@ export interface Application {
   offerSignedAt?: any;
   cvUrl?: string;
   idCardUrl?: string;
+  idCardNumber?: string;
   certificateUrl?: string;
   passportPhotoUrl?: string;
   certificates?: CandidateCertificate[];
@@ -129,9 +138,12 @@ export interface Application {
   hobbies?: string;
   parentsInfo?: string;
   familyMembers?: FamilyMember[];
+  references?: CandidateReference[];
   bio?: string;
   experiences?: WorkExperience[];
   educations?: EducationBackground[];
+  banned?: boolean;
+  banReason?: string;
 }
 
 export interface ExamQuestion {
@@ -156,6 +168,7 @@ export interface Candidate {
   email: string;
   phone: string;
   idCardUrl: string;
+  idCardNumber?: string;
   certificateUrl: string;
   certificateName: string;
   cvUrl: string;
@@ -168,10 +181,13 @@ export interface Candidate {
   hobbies?: string;
   parentsInfo?: string;
   familyMembers?: FamilyMember[];
+  references?: CandidateReference[];
   bio?: string;
   experiences?: WorkExperience[];
   educations?: EducationBackground[];
   certificates?: CandidateCertificate[];
+  banned?: boolean;
+  banReason?: string;
 }
 
 export interface PsychometricQuestion {
@@ -229,6 +245,7 @@ export interface GlobalQuestion {
   duplicateCheckHash: string;
   createdAt: any;
   createdBy: string;
+  timesUsed?: number;
 }
 
 export interface AttendingCode {

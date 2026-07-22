@@ -26,7 +26,8 @@ import {
   UserCheck,
   Check,
   X,
-  PhoneCall
+  PhoneCall,
+  AlertTriangle
 } from 'lucide-react';
 
 export default function CoordinatorPanel() {
@@ -282,9 +283,75 @@ export default function CoordinatorPanel() {
     return matchesSearch && matchesCategory;
   });
 
+  // Calculate question counts per category for Coordinator warning
+  const REQUIRED_CATEGORIES = [
+    "Cognitive Ability",
+    "Work Ethic & Conscientiousness",
+    "Emotional Stability & Stress Tolerance",
+    "Agreeableness & Team Fit",
+    "Openness to Experience",
+    "Integrity & Counterproductive Work Behavior"
+  ];
+
+  const currentPool = questions.length > 0 ? questions : (seedQuestions as any[]);
+  const categoryCounts = REQUIRED_CATEGORIES.map(cat => {
+    const count = currentPool.filter(q => q.category === cat).length;
+    return { category: cat, count, isDeficient: count < 100 };
+  });
+  const deficientCategories = categoryCounts.filter(c => c.isDeficient);
+
   return (
     <div className="space-y-8" id="coordinator_panel_root">
       
+      {/* Question Bank Capacity Warning Banner */}
+      {deficientCategories.length > 0 && (
+        <div className="bg-gradient-to-r from-amber-950 via-rose-950 to-slate-900 border-2 border-amber-500/60 rounded-2xl p-5 text-white shadow-xl space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-6 w-6 text-amber-400 shrink-0 mt-0.5 animate-bounce" />
+            <div className="space-y-1">
+              <h3 className="text-sm font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                <span>⚠️ PSYCHOMETRIC QUESTION BANK CAPACITY WARNING</span>
+                <span className="bg-rose-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full">
+                  {deficientCategories.length} Categories Deficient
+                </span>
+              </h3>
+              <p className="text-xs text-amber-100/90 leading-relaxed">
+                To guarantee anti-cheating question rolling and ensure candidates receive unique question sets, coordinators must maintain <strong>at least 100 questions in each category</strong>. Please add questions to the categories highlighted in red below.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 pt-2 border-t border-amber-500/30">
+            {categoryCounts.map((item) => (
+              <div 
+                key={item.category} 
+                className={`p-2.5 rounded-xl text-center border transition-all ${
+                  item.isDeficient 
+                    ? 'bg-rose-900/60 border-rose-500/60 text-rose-100 shadow-sm ring-1 ring-rose-500/30' 
+                    : 'bg-emerald-950/60 border-emerald-500/60 text-emerald-100'
+                }`}
+              >
+                <p className="text-[10px] font-bold truncate text-slate-200" title={item.category}>
+                  {item.category.split(' ')[0]}...
+                </p>
+                <p className="text-base font-black mt-0.5">
+                  {item.count} <span className="text-[10px] opacity-75 font-normal">/ 100</span>
+                </p>
+                {item.isDeficient ? (
+                  <span className="text-[8px] font-black uppercase bg-rose-500 text-white px-1.5 py-0.5 rounded mt-1 block">
+                    Add {100 - item.count} More
+                  </span>
+                ) : (
+                  <span className="text-[8px] font-black uppercase bg-emerald-500/40 text-emerald-300 px-1.5 py-0.5 rounded mt-1 block">
+                    ✓ Optimal
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">

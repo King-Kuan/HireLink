@@ -9,7 +9,8 @@ import {
   addDoc, 
   query, 
   where,
-  onSnapshot
+  onSnapshot,
+  increment
 } from 'firebase/firestore';
 import { 
   db, 
@@ -30,7 +31,8 @@ import {
   EducationBackground,
   AllowedCertificate,
   CandidateCertificate,
-  FamilyMember
+  FamilyMember,
+  CandidateReference
 } from '../types';
 import { 
   Briefcase, 
@@ -138,6 +140,35 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [famMemberName, setFamMemberName] = useState('');
   const [famMemberRelationship, setFamMemberRelationship] = useState('');
   const [famMemberPhone, setFamMemberPhone] = useState('');
+  
+  // National ID Card & References states
+  const [idCardNumber, setIdCardNumber] = useState('');
+  const [references, setReferences] = useState<CandidateReference[]>([]);
+  const [refName, setRefName] = useState('');
+  const [refRelationship, setRefRelationship] = useState('');
+  const [refPhone, setRefPhone] = useState('');
+
+  const handleAddReference = () => {
+    if (!refName.trim() || !refRelationship.trim() || !refPhone.trim()) {
+      alert("Please fill in reference Name, Relationship, and Contact Phone.");
+      return;
+    }
+    const newRef: CandidateReference = {
+      id: `ref_${Date.now()}`,
+      name: refName.trim(),
+      relationship: refRelationship.trim(),
+      contactPhone: refPhone.trim()
+    };
+    setReferences(prev => [...prev, newRef]);
+    setRefName('');
+    setRefRelationship('');
+    setRefPhone('');
+  };
+
+  const handleRemoveReference = (index: number) => {
+    setReferences(prev => prev.filter((_, i) => i !== index));
+  };
+
   const [isProfileFormExpanded, setIsProfileFormExpanded] = useState(true);
 
   // Certificates multiple upload & database state
@@ -244,6 +275,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setExperiences(cData.experiences || []);
           setEducations(cData.educations || []);
           setFamilyMembers(cData.familyMembers || []);
+          setIdCardNumber(cData.idCardNumber || '');
+          setReferences(cData.references || []);
           setIsProfileFormExpanded(!cData.profileComplete);
 
           let initialCerts = cData.certificates || [];
@@ -280,7 +313,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             experiences: [],
             educations: [],
             certificates: [],
-            familyMembers: []
+            familyMembers: [],
+            idCardNumber: '',
+            references: [],
+            banned: false,
+            banReason: ''
           } as any;
           await setDoc(candidateRef, defaultCand);
           setProfile(defaultCand);
@@ -297,6 +334,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setEducations([]);
           setCandidateCertificates([]);
           setFamilyMembers([]);
+          setIdCardNumber('');
+          setReferences([]);
           setIsProfileFormExpanded(true);
         }
 
@@ -396,6 +435,44 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     if (!profile) return;
     setIsUpdatingProfile(true);
     try {
+      if (!idCardNumber.trim()) {
+        alert("Please specify your National ID Card Number.");
+        setIsUpdatingProfile(false);
+        return;
+      }
+      if (references.length < 3) {
+        alert("You must add at least three professional references before you can save your profile.");
+        setIsUpdatingProfile(false);
+        return;
+      }
+
+      // Check if this National ID Card Number is already used by another account
+      const q = query(
+        collection(db, 'candidates'),
+        where('idCardNumber', '==', idCardNumber.trim())
+      );
+      const qSnap = await getDocs(q);
+      let duplicateFound = false;
+      qSnap.forEach((docSnap) => {
+        if (docSnap.id !== profile.id) {
+          duplicateFound = true;
+        }
+      });
+
+      if (duplicateFound) {
+        // Automatically BAN!
+        const updatedBan: Partial<Candidate> = {
+          idCardNumber: idCardNumber.trim(),
+          banned: true,
+          banReason: `Duplicate ID Card Number (${idCardNumber.trim()}) detected. This account has been automatically banned because this ID number is already registered under another candidate account.`
+        };
+        await updateDoc(doc(db, 'candidates', profile.id), updatedBan);
+        setProfile(prev => prev ? { ...prev, ...updatedBan } as Candidate : null);
+        alert("AUTOMATIC BAN TRIGGERED! Duplicate ID Card Number detected. This National ID Card Number is already associated with another account. This account has been permanently locked.");
+        setIsUpdatingProfile(false);
+        return;
+      }
+
       const calculatedAge = calculateAge(candidateDob);
       const sortedCerts = [...candidateCertificates].sort((a, b) => a.name.localeCompare(b));
       const firstCert = sortedCerts[0];
@@ -414,6 +491,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         experiences: experiences,
         educations: educations,
         certificates: sortedCerts,
+        idCardNumber: idCardNumber.trim(),
+        references: references,
         profileComplete: true
       };
       await updateDoc(doc(db, 'candidates', profile.id), updated);
@@ -668,8 +747,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const isProfileCompleteForApplication = () => {
     if (!profile) return false;
     return (
+      !profile.banned &&
       !!candidateName.trim() &&
       !!candidatePhone.trim() &&
+      !!idCardNumber.trim() &&
+      references.length >= 3 &&
       candidateCertificates.length > 0 &&
       candidateCertificates.every(c => !!c.name.trim() && !!c.url) &&
       !!candidateDob &&
@@ -687,6 +769,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   // Candidate applies to a job
   const handleApply = async (job: Job) => {
     if (!profile) return;
+    if (profile.banned) {
+      alert("⛔ ACCOUNT BANNED: Your account has been automatically banned due to a duplicate National ID Card Number registration. You cannot apply for jobs.");
+      return;
+    }
+    if (!idCardNumber.trim()) {
+      alert("⚠️ National ID Card Number is required. Please edit your profile and specify your ID Card Number before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (references.length < 3) {
+      alert("⚠️ At least 3 character references are required. Please edit your profile and add 3 references before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+
     setActionLoading(true);
     try {
       const docId = `app_${Date.now()}`;
@@ -710,6 +807,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         certificateMatch: hasMatch,
         cvUrl: profile.cvUrl,
         idCardUrl: profile.idCardUrl,
+        idCardNumber: idCardNumber.trim(),
         certificateUrl: firstCert ? firstCert.url : (profile.certificateUrl || ''),
         certificates: candidateCertificates,
         appliedAt: new Date().toISOString(),
@@ -720,6 +818,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         hobbies: profile.hobbies,
         parentsInfo: profile.parentsInfo,
         familyMembers: familyMembers || [],
+        references: references || [],
         passportPhotoUrl: profile.passportPhotoUrl || '',
         bio: profile.bio,
         experiences: profile.experiences || [],
@@ -942,21 +1041,64 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Start actual proctored test
   const startQuiz = async (job: Job, app: Application) => {
-    // Load psychometric questions from seedQuestions / globalQuestions
+    // Load psychometric questions from globalQuestions (fallback to seedQuestions)
     try {
       const qSnap = await getDocs(collection(db, 'globalQuestions'));
-      let dbQuestions = qSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      let dbQuestions = qSnap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })) as any[];
       
       if (dbQuestions.length === 0) {
-        dbQuestions = [...seedQuestions];
+        dbQuestions = [...(seedQuestions as any[])];
       }
 
-      // Re-configure distribution: recruiter selected balanced, analytical, etc.
-      // We take a mix based on category requirements or just shuffle 10 questions to make it playable
-      const shuffled = dbQuestions.sort(() => 0.5 - Math.random()).slice(0, 10);
-      setQuizQuestions(shuffled);
+      // 1. Ensure question uniqueness (questions must never come more than one time)
+      const uniqueMap = new Map<string, any>();
+      dbQuestions.forEach(q => {
+        const key = q.id || q.question || String(Math.random());
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, q);
+        }
+      });
+      const uniquePool = Array.from(uniqueMap.values());
+
+      // 2. Anti-cheating Rolling Logic: Sort primarily by timesUsed ascending (prefer unused/infrequently used questions)
+      const sortedForRolling = uniquePool.sort((a, b) => {
+        const useA = a.timesUsed || 0;
+        const useB = b.timesUsed || 0;
+        if (useA !== useB) {
+          return useA - useB;
+        }
+        return Math.random() - 0.5;
+      });
+
+      // Select up to 10 unique questions
+      const selectedCount = Math.min(10, sortedForRolling.length);
+      const chosenQuestions = sortedForRolling.slice(0, selectedCount);
+
+      // 3. Guarantee TOTAL MARKS EQUAL 100 MARKS
+      const baseMark = Math.floor(100 / selectedCount);
+      let remainder = 100 - (baseMark * selectedCount);
+
+      const questionsWith100Marks = chosenQuestions.map((q, idx) => ({
+        ...q,
+        marks: baseMark + (idx < remainder ? 1 : 0)
+      }));
+
+      // 4. Atomically increment timesUsed in Firestore for drawn questions
+      for (const q of chosenQuestions) {
+        if (q.id && !q.id.startsWith('seed_')) {
+          try {
+            await updateDoc(doc(db, 'globalQuestions', q.id), {
+              timesUsed: increment(1)
+            });
+          } catch (e) {
+            console.warn("Could not increment question timesUsed:", e);
+          }
+        }
+      }
+
+      setQuizQuestions(questionsWith100Marks);
       setShowQuizMode(true);
-      setQuizTimeLeft(600); // 10 minutes for interactive demo
+      setQuizTimeLeft(600); // 10 minutes
       
       // Try starting hardware webcam view
       await startHardwareCheck();
@@ -1259,6 +1401,25 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         </div>
       </div>
 
+      {/* Account Ban Banner if candidate has duplicate ID Card or flag */}
+      {profile?.banned && (
+        <div className="bg-rose-600 text-white p-6 rounded-2xl shadow-xl border-2 border-rose-700 flex items-start gap-4">
+          <ShieldAlert className="h-8 w-8 shrink-0 text-amber-300" />
+          <div className="space-y-1">
+            <h3 className="text-lg font-black uppercase tracking-wider text-white">
+              ⛔ ACCOUNT PERMANENTLY BANNED / SUSPENDED
+            </h3>
+            <p className="text-xs text-rose-100 leading-relaxed font-medium">
+              {profile.banReason || "Duplicate National ID Card Number detected. Your account has been automatically banned because your National ID Card Number matches another candidate account."}
+            </p>
+            <p className="text-[11px] text-amber-200 font-bold pt-1.5 flex items-center gap-1">
+              <span>🚫 Application Submission Blocked:</span>
+              <span>You cannot submit job applications or attend psychometric/technical exams.</span>
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Main Grid: Forms and Active Applications */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
@@ -1305,10 +1466,42 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 text-xs">
                     <p className="text-slate-600"><strong className="text-slate-800">Full Name:</strong> {candidateName || profile?.name}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Phone:</strong> {candidatePhone || profile?.phone}</p>
+                    <p className="text-slate-600"><strong className="text-slate-800">National ID Card No:</strong> <span className="font-mono font-bold text-slate-800">{idCardNumber || profile?.idCardNumber || 'Not set'}</span></p>
                     <p className="text-slate-600"><strong className="text-slate-800">Date of Birth:</strong> {candidateDob || 'Not set'} {candidateDob && `(Age: ${calculateAge(candidateDob)})`}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Marital Status:</strong> {maritalStatus || 'Not set'}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Hobbies:</strong> {hobbies || 'Not set'}</p>
                   </div>
+                </div>
+
+                {/* References / Character Verifiers Summary */}
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center">
+                    <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">
+                      Character References ({references.length})
+                    </p>
+                    {references.length >= 3 ? (
+                      <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">✓ 3+ Verified</span>
+                    ) : (
+                      <span className="text-[9px] bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full">⚠️ Min 3 Required</span>
+                    )}
+                  </div>
+                  {references.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {references.map((ref, idx) => (
+                        <div key={ref.id || idx} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl text-xs space-y-0.5">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-800">{ref.name}</span>
+                            <span className="text-[9px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full font-semibold">
+                              {ref.relationship}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500">📞 {ref.contactPhone}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-rose-500 font-medium italic">⚠️ No references added. At least 3 character references are required before applying.</p>
+                  )}
                 </div>
 
                 {/* Bio */}
@@ -1477,6 +1670,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   2. Personal Details
                 </p>
                 
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    National ID Card Number <span className="text-rose-600 font-bold">* (Unique - Mandatory)</span>
+                  </label>
+                  <input 
+                    type="text" 
+                    value={idCardNumber} 
+                    onChange={(e) => setIdCardNumber(e.target.value)} 
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30 font-mono font-bold"
+                    placeholder="1 1990 8 0000000 0 00"
+                    required
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    🔒 Unique identifier. The system automatically bans accounts that share duplicate ID Card Numbers.
+                  </p>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -1728,12 +1938,91 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 </div>
               </div>
 
-              {/* 5. Document Uploads */}
+              {/* 5. Character References (Min 3 required) */}
+              <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                <div className="flex justify-between items-center">
+                  <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1">
+                    <Users className="h-3.5 w-3.5" />
+                    5. Character References ({references.length}/3 minimum required)
+                  </p>
+                  {references.length >= 3 ? (
+                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-extrabold px-2 py-0.5 rounded-full">
+                      ✓ Requirement Met ({references.length})
+                    </span>
+                  ) : (
+                    <span className="text-[10px] bg-rose-100 text-rose-800 font-extrabold px-2 py-0.5 rounded-full animate-pulse">
+                      Need {3 - references.length} More
+                    </span>
+                  )}
+                </div>
+
+                {references.length > 0 && (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {references.map((ref, idx) => (
+                      <div key={ref.id || idx} className="bg-slate-50 border border-slate-100 p-2.5 rounded-xl flex items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-bold text-slate-800">{ref.name}</span>
+                            <span className="text-[9px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full font-semibold">
+                              {ref.relationship}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500">📞 {ref.contactPhone}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveReference(idx)}
+                          className="text-rose-600 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="bg-slate-50/55 p-3 rounded-xl border border-slate-100 space-y-2">
+                  <p className="text-[10px] font-bold text-slate-700">Add Professional / Character Reference</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input 
+                      type="text" 
+                      placeholder="Full Name" 
+                      value={refName} 
+                      onChange={(e) => setRefName(e.target.value)} 
+                      className="text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                    />
+                    <input 
+                      type="text" 
+                      placeholder="Relationship (e.g. Manager, Professor)" 
+                      value={refRelationship} 
+                      onChange={(e) => setRefRelationship(e.target.value)} 
+                      className="text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+                  <input 
+                    type="text" 
+                    placeholder="Contact Phone Number (+250 788 000 000)" 
+                    value={refPhone} 
+                    onChange={(e) => setRefPhone(e.target.value)} 
+                    className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddReference}
+                    className="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Character Reference
+                  </button>
+                </div>
+              </div>
+
+              {/* 6. Document Uploads */}
               <div className="space-y-4 pt-4 border-t border-slate-100">
                 <div>
                   <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider flex items-center gap-1 mb-1">
                     <Award className="h-3.5 w-3.5" />
-                    5. Academic & Professional Certificates ({candidateCertificates.length})
+                    6. Academic & Professional Certificates ({candidateCertificates.length})
                   </p>
                   <p className="text-[10px] text-slate-400 leading-tight">
                     Add one or more verified credentials. Duplicates are not allowed. Your certificates will be automatically sorted alphabetically.
