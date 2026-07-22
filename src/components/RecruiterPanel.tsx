@@ -1908,8 +1908,8 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
-                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
+                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
                     HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
                   </p>
                 </div>
@@ -2126,8 +2126,8 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
-                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
+                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
                     HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
                   </p>
                 </div>
@@ -2171,36 +2171,40 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* Visual Document On-Screen Preview */}
                   {(candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl) ? (
                     <div className="space-y-4 text-center">
-                      <div className="border-2 border-slate-800 rounded-2xl p-4 bg-slate-50 inline-block shadow-md max-w-3xl w-full">
+                      <div className="border-2 border-slate-200 rounded-2xl p-6 bg-slate-50 shadow-sm max-w-3xl w-full mx-auto space-y-4">
                         {((candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl || '')) ? (
                           <img 
                             src={candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl} 
                             alt="Candidate National ID Card Scan" 
-                            className="max-h-[500px] w-auto mx-auto object-contain rounded-xl border border-slate-200 shadow"
+                            className="max-h-[450px] w-auto mx-auto object-contain rounded-xl border border-slate-200 shadow"
                             referrerPolicy="no-referrer"
                           />
                         ) : (
-                          <div className="space-y-4">
-                            <iframe 
-                              src={candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl} 
-                              title="National ID Card PDF Preview" 
-                              className="w-full h-[450px] rounded-xl border border-slate-300 bg-white"
-                            />
-                            <div className="flex justify-center items-center gap-3">
+                          <div className="space-y-4 py-4">
+                            <div className="h-16 w-16 bg-indigo-100 text-indigo-700 rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-sm">
+                              🪪
+                            </div>
+                            <div>
+                              <h3 className="font-extrabold text-base text-slate-900">National Identity Card Document</h3>
+                              <p className="text-xs text-slate-500 font-mono mt-1">
+                                File Ref: {candidates[dossierApp.candidateId]?.idCardNumber || dossierApp.candidateIdCardNumber || 'Verified ID File Attached'}
+                              </p>
+                            </div>
+                            <div className="flex justify-center items-center gap-3 pt-2">
                               <a 
                                 href={candidates[dossierApp.candidateId]?.idCardUrl || dossierApp.idCardUrl} 
                                 target="_blank" 
                                 rel="noreferrer" 
-                                className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-5 py-2 rounded-xl transition-all shadow-sm"
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-6 py-3 rounded-xl transition-all shadow-md inline-flex items-center gap-2"
                               >
-                                ↗ Open Original ID Document in New Tab
+                                <span>🪪 Open & Download Original National ID Document ↗</span>
                               </a>
                             </div>
                           </div>
                         )}
                       </div>
                       <p className="text-xs font-bold text-slate-600">
-                        Official National Identity Card scan attached to candidate profile.
+                        Official National Identity Card file attached to candidate record.
                       </p>
                     </div>
                   ) : (
@@ -2226,8 +2230,8 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
-                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
+                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
                     HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
                   </p>
                 </div>
@@ -2316,14 +2320,16 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
                   {/* Attached CV Visual Preview Container */}
                   {(dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl) ? (
-                    <div className="bg-slate-50 border-2 border-slate-300 rounded-2xl p-6 space-y-4">
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                        <div className="flex items-center gap-2">
-                          <FileText className="h-6 w-6 text-indigo-600" />
+                    <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-6 space-y-4">
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                        <div className="flex items-center gap-3">
+                          <div className="h-12 w-12 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center font-black text-xl shrink-0">
+                            📄
+                          </div>
                           <div>
-                            <p className="text-xs font-black text-slate-900">Attached Curriculum Vitae (CV) File</p>
+                            <p className="text-xs font-black text-slate-900">Curriculum Vitae (CV) Document</p>
                             <p className="text-[10px] text-slate-500 font-mono truncate max-w-md">
-                              {dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl}
+                              Status: Official Candidate CV File Attached
                             </p>
                           </div>
                         </div>
@@ -2331,29 +2337,23 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                           href={dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl} 
                           target="_blank" 
                           rel="noreferrer" 
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-4 py-2 rounded-xl transition-all shadow-sm"
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl transition-all shadow-md shrink-0 inline-flex items-center gap-2"
                         >
-                          📄 Open Full Original CV ↗
+                          <span>📄 Open & Download Original CV Document ↗</span>
                         </a>
                       </div>
 
-                      {/* Embedded CV Document Viewer frame */}
-                      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                        {((dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl || '')) ? (
+                      {/* Image Preview if image type */}
+                      {((dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl || '')) && (
+                        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden text-center p-2">
                           <img 
                             src={dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl} 
                             alt="CV Document Image Preview" 
-                            className="max-h-[450px] w-auto mx-auto object-contain p-2"
+                            className="max-h-[400px] w-auto mx-auto object-contain p-2"
                             referrerPolicy="no-referrer"
                           />
-                        ) : (
-                          <iframe 
-                            src={dossierApp.cvUrl || candidates[dossierApp.candidateId]?.cvUrl} 
-                            title="Candidate CV Document Live Viewer" 
-                            className="w-full h-[400px] bg-slate-100"
-                          />
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center text-slate-400">
@@ -2376,8 +2376,8 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 style={{ minHeight: '950px' }}
               >
                 {/* Watermark Overlay */}
-                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
-                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.03] z-0">
+                  <p className="text-3xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
                     HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
                   </p>
                 </div>
@@ -2440,22 +2440,16 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
                           {/* Visual Certificate Document Preview */}
                           {cert.url && (
-                            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden p-2 text-center">
-                              {(cert.url.startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(cert.url)) ? (
+                            ((cert.url.startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(cert.url))) && (
+                              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden p-2 text-center">
                                 <img 
                                   src={cert.url} 
                                   alt={`Certificate Preview - ${cert.name}`} 
                                   className="max-h-[350px] w-auto mx-auto object-contain rounded-lg border border-slate-100"
                                   referrerPolicy="no-referrer"
                                 />
-                              ) : (
-                                <iframe 
-                                  src={cert.url} 
-                                  title={`Certificate Document Viewer - ${cert.name}`} 
-                                  className="w-full h-[320px] rounded-lg border border-slate-200 bg-slate-100"
-                                />
-                              )}
-                            </div>
+                              </div>
+                            )
                           )}
                         </div>
                       ))}
@@ -2474,28 +2468,22 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                           href={dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl} 
                           target="_blank" 
                           rel="noreferrer" 
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition-all shadow-sm"
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition-all shadow-md inline-flex items-center gap-2"
                         >
-                          📜 Open Certificate File ↗
+                          <span>📜 Open & Download Certificate File ↗</span>
                         </a>
                       </div>
 
-                      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden p-2 text-center">
-                        {((dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl || '')) ? (
+                      {((dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl || '').startsWith('data:image/') || /\.(jpg|jpeg|png|webp|gif)($|\?)/i.test(dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl || '')) && (
+                        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden p-2 text-center">
                           <img 
                             src={dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl} 
                             alt="Degree Qualification Certificate Preview" 
                             className="max-h-[380px] w-auto mx-auto object-contain rounded-lg border border-slate-100"
                             referrerPolicy="no-referrer"
                           />
-                        ) : (
-                          <iframe 
-                            src={dossierApp.certificateUrl || candidates[dossierApp.candidateId]?.certificateUrl} 
-                            title="Degree Certificate Live Viewer" 
-                            className="w-full h-[350px] rounded-lg border border-slate-200 bg-slate-100"
-                          />
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center text-slate-400">

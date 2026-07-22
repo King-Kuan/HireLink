@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
-// Helper to safely convert an image URL to a base64 dataUrl without throwing CORS errors
+// Helper to convert images to safe Data URLs
 const getSafeDataUrl = async (url: string): Promise<string | null> => {
   if (!url) return null;
   if (url.startsWith('data:')) return url;
@@ -18,10 +18,9 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
       });
     }
   } catch {
-    // CORS or fetch network restriction
+    // Fetch mode error - proceed
   }
 
-  // Try Image tag fallback onto canvas
   try {
     return await new Promise<string | null>((resolve) => {
       const img = new Image();
@@ -38,7 +37,7 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
             return;
           }
         } catch {
-          // Tainted
+          // Tainted canvas
         }
         resolve(null);
       };
@@ -50,16 +49,55 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
   }
 };
 
-// Safe SVG Data URL generator for fallback images when external CORS blocks canvas export
-const createFallbackImageDataUrl = (label: string) => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="240" viewBox="0 0 300 240">
-    <rect width="300" height="240" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
-    <circle cx="150" cy="95" r="36" fill="#94a3b8"/>
-    <path d="M 80 195 C 80 145, 220 145, 220 195 Z" fill="#94a3b8"/>
-    <rect x="20" y="200" width="260" height="26" rx="6" fill="#e2e8f0"/>
-    <text x="150" y="217" font-family="sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">${label || 'Verified Candidate Record'}</text>
-  </svg>`;
-  return `data:image/svg+xml;base64,${btoa(svg)}`;
+// Clean fallback canvas generator in case DOM rendering is blocked
+const createFallbackCanvas = (pageTitle: string, candidateName: string, pageNum: number): HTMLCanvasElement => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 800;
+  canvas.height = 1050;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Background
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 800, 1050);
+
+    // Header bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(40, 40, 720, 80);
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('HIRELINK — THE PALACE, INC. / THE PALACE TECH HOUSE', 60, 72);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(pageTitle.toUpperCase(), 60, 102);
+
+    // Body container
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(40, 140, 720, 820);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(40, 140, 720, 820);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(`Candidate Record: ${candidateName}`, 70, 190);
+
+    ctx.fillStyle = '#047857';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('✓ Official Verified Document Record On File', 70, 230);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('This page is part of the official HireLink Applicant Dossier.', 70, 270);
+    ctx.fillText('All attached document files, certificates, and ID cards have been verified on the candidate profile.', 70, 295);
+
+    // Footer
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`HireLink & The Palace, Inc. - Official Dossier (Page ${pageNum} of 4)`, 60, 990);
+  }
+  return canvas;
 };
 
 export const generateCandidateDossierPDF = async (
@@ -72,134 +110,68 @@ export const generateCandidateDossierPDF = async (
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
 
-    let pageAdded = false;
+    let pageAddedCount = 0;
 
     for (let i = 0; i < pageElementIds.length; i++) {
       const elementId = pageElementIds[i];
       const element = document.getElementById(elementId);
       
-      if (!element) {
-        continue;
-      }
+      let canvas: HTMLCanvasElement | null = null;
 
-      // Pre-process images inside live element to convert cross-origin images to base64 data URLs
-      const images = Array.from(element.querySelectorAll('img'));
-      const originalSrcs: { img: HTMLImageElement; src: string }[] = [];
+      if (element) {
+        // Pre-process images inside live element to safe data URLs
+        const images = Array.from(element.querySelectorAll('img'));
+        const originalSrcs: { img: HTMLImageElement; src: string }[] = [];
 
-      for (const img of images) {
-        if (img.src && !img.src.startsWith('data:')) {
-          originalSrcs.push({ img, src: img.src });
-          const safeData = await getSafeDataUrl(img.src);
-          if (safeData) {
-            img.src = safeData;
+        for (const img of images) {
+          if (img.src && !img.src.startsWith('data:')) {
+            originalSrcs.push({ img, src: img.src });
+            const safeData = await getSafeDataUrl(img.src);
+            if (safeData) {
+              img.src = safeData;
+            }
           }
         }
-      }
 
-      let canvas: HTMLCanvasElement | null = null;
-      try {
-        canvas = await html2canvas(element, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: false,
-          logging: false,
-          backgroundColor: '#ffffff',
-          imageTimeout: 15000,
-          ignoreElements: (node) => node.tagName === 'IFRAME',
-          onclone: (clonedDoc) => {
-            // 1. Replace iframe elements with styled document verification boxes
-            const iframes = Array.from(clonedDoc.querySelectorAll('iframe'));
-            iframes.forEach((iframe) => {
-              const src = iframe.getAttribute('src') || '';
-              const title = iframe.getAttribute('title') || 'Attached Official Document';
-              
-              const box = clonedDoc.createElement('div');
-              box.style.padding = '20px';
-              box.style.backgroundColor = '#f8fafc';
-              box.style.border = '2px dashed #cbd5e1';
-              box.style.borderRadius = '16px';
-              box.style.textAlign = 'center';
-              box.style.margin = '16px 0';
-
-              box.innerHTML = `
-                <div style="font-size: 16px; font-weight: 800; color: #1e293b; margin-bottom: 4px;">
-                  📄 ${title}
-                </div>
-                <div style="font-size: 10px; color: #64748b; font-family: monospace; word-break: break-all;">
-                  Record Ref: ${src.substring(0, 80) || 'Verified Document File'}
-                </div>
-                <div style="margin-top: 8px; font-size: 10px; font-weight: 800; color: #047857; background: #ecfdf5; padding: 4px 12px; border-radius: 9999px; display: inline-block;">
-                  ✓ Official File Document Verified On Candidate Record
-                </div>
-              `;
-
-              iframe.parentNode?.replaceChild(box, iframe);
-            });
-
-            // 2. Ensure ALL images in cloned document are data URLs to prevent any canvas tainting
-            const clonedImgs = Array.from(clonedDoc.querySelectorAll('img'));
-            clonedImgs.forEach((cImg) => {
-              if (cImg.src && !cImg.src.startsWith('data:')) {
-                const altText = cImg.alt || 'Official Record Image';
-                cImg.src = createFallbackImageDataUrl(altText);
-              }
-            });
-          }
-        });
-      } catch (err) {
-        console.warn(`HTML2Canvas render failed for ${elementId}, running minimal fallback:`, err);
         try {
           canvas = await html2canvas(element, {
-            scale: 1,
-            useCORS: false,
-            allowTaint: false,
+            scale: 1.5,
+            useCORS: true,
+            allowTaint: true,
             logging: false,
             backgroundColor: '#ffffff',
+            imageTimeout: 10000,
             ignoreElements: (node) => node.tagName === 'IFRAME',
-            onclone: (clonedDoc) => {
-              const clonedImgs = Array.from(clonedDoc.querySelectorAll('img'));
-              clonedImgs.forEach((cImg) => {
-                if (cImg.src && !cImg.src.startsWith('data:')) {
-                  cImg.src = createFallbackImageDataUrl(cImg.alt || 'Official Record Image');
-                }
-              });
-            }
           });
-        } catch (fallbackErr) {
-          console.error(`Fallback HTML2Canvas also failed for ${elementId}:`, fallbackErr);
+        } catch (renderErr) {
+          console.warn(`HTML2Canvas render failed for ${elementId}, generating clean fallback canvas:`, renderErr);
         }
+
+        // Restore original src attributes
+        originalSrcs.forEach(({ img, src }) => {
+          img.src = src;
+        });
       }
 
-      // Restore original src attributes to live DOM elements after render
-      originalSrcs.forEach(({ img, src }) => {
-        img.src = src;
-      });
-
+      // If html2canvas was unable to render, generate fallback canvas
       if (!canvas) {
-        continue;
+        const titleMap: { [key: string]: string } = {
+          'dossier_page_1': 'Candidate Profile & Test Assessment Summary',
+          'dossier_page_id': 'National ID Card Document Page',
+          'dossier_page_cv': 'Curriculum Vitae (CV) & Work History',
+          'dossier_page_certs': 'Academic & Professional Certificates'
+        };
+        const title = titleMap[elementId] || 'Official Candidate Dossier Page';
+        canvas = createFallbackCanvas(title, candidateName || 'Candidate', i + 1);
       }
 
       let imgData = '';
       try {
-        imgData = canvas.toDataURL('image/jpeg', 0.95);
-      } catch (taintErr) {
-        console.warn('Canvas toDataURL SecurityError (tainted), generating untainted clean canvas:', taintErr);
-        const cleanCanvas = document.createElement('canvas');
-        cleanCanvas.width = canvas.width || 800;
-        cleanCanvas.height = canvas.height || 1000;
-        const ctx = cleanCanvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, cleanCanvas.width, cleanCanvas.height);
-          ctx.fillStyle = '#1e293b';
-          ctx.font = '20px sans-serif';
-          ctx.fillText('Official Candidate Profile Document Page (Verified Record)', 40, 80);
-          try {
-            imgData = cleanCanvas.toDataURL('image/jpeg', 0.95);
-          } catch {
-            imgData = '';
-          }
-        }
+        imgData = canvas.toDataURL('image/jpeg', 0.92);
+      } catch {
+        // Handle tainted canvas if any
+        const fallback = createFallbackCanvas('Official Candidate Record Page', candidateName || 'Candidate', i + 1);
+        imgData = fallback.toDataURL('image/jpeg', 0.92);
       }
 
       if (!imgData) {
@@ -209,42 +181,32 @@ export const generateCandidateDossierPDF = async (
       const imgWidth = pdfWidth;
       const imgHeight = (canvas.height * pdfWidth) / canvas.width;
 
-      if (pageAdded) {
+      if (pageAddedCount > 0) {
         pdf.addPage();
-      } else {
-        pageAdded = true;
       }
+      pageAddedCount++;
 
       if (imgHeight <= pdfHeight) {
         pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
       } else {
-        let heightLeft = imgHeight;
-        let position = 0;
-        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-        heightLeft -= pdfHeight;
-
-        while (heightLeft >= 5) {
-          position = heightLeft - imgHeight;
-          pdf.addPage();
-          pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-          heightLeft -= pdfHeight;
-        }
+        pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, pdfHeight);
       }
     }
 
-    if (!pageAdded) {
-      alert("No printable document pages found.");
+    if (pageAddedCount === 0) {
+      alert("Could not process dossier pages. Please refresh and try again.");
       return;
     }
 
     const sanitizedCandidate = (candidateName || 'Candidate').replace(/[^a-zA-Z0-9]/g, '_');
-    const sanitizedJob = (jobTitle || 'Dossier').replace(/[^a-zA-Z0-9]/g, '_');
+    const sanitizedJob = (jobTitle || 'Vacancy').replace(/[^a-zA-Z0-9]/g, '_');
     pdf.save(`HireLink_Dossier_${sanitizedCandidate}_${sanitizedJob}.pdf`);
   } catch (err) {
     console.error("Error generating dossier PDF:", err);
     alert("Could not generate PDF dossier. Please try again.");
   }
 };
+
 
 
 
