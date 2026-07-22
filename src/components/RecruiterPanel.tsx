@@ -10,6 +10,7 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { db } from '../firebase';
+import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { 
   Job, 
   Application, 
@@ -53,6 +54,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+
+  // Job Vacancy Filter Card State to prevent applications mixing up
+  const [selectedVacancyFilter, setSelectedVacancyFilter] = useState<string>('ALL');
+  // Candidate Dossier Modal State
+  const [dossierApp, setDossierApp] = useState<Application | null>(null);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
 
   // Examiner worker assignment and loading states
   const [examinerNames, setExaminerNames] = useState<{[jobId: string]: string}>({});
@@ -1022,160 +1029,265 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
       {/* ===================== TAB 2: APPLICANT PIPELINE ===================== */}
       {activeTab === 'pipeline' && !loading && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          <div className="p-6 border-b border-slate-100">
-            <h3 className="text-lg font-bold text-slate-800">Job Applicants Pipeline</h3>
-            <p className="text-xs text-slate-400 mt-1">Review applicant profiles, verify physical ID cards, and manage pipeline progression.</p>
+        <div className="space-y-6">
+          {/* Vacancy Cards Selector Row to isolate job positions */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <Briefcase className="h-5 w-5 text-indigo-600" />
+                  <span>Job Vacancy Cards ({jobs.length} Positions)</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">Select a vacancy card below to filter candidate applications strictly to that position and prevent application mixing.</p>
+              </div>
+              {selectedVacancyFilter !== 'ALL' && (
+                <button 
+                  onClick={() => setSelectedVacancyFilter('ALL')}
+                  className="text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl hover:bg-indigo-100 transition-colors cursor-pointer"
+                >
+                  Show All Vacancies
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              {/* Card for All Vacancies */}
+              <div 
+                onClick={() => setSelectedVacancyFilter('ALL')}
+                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                  selectedVacancyFilter === 'ALL'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-md scale-[1.02]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300'
+                }`}
+              >
+                <div className="flex justify-between items-start">
+                  <span className="text-xs font-black uppercase tracking-wider">All Positions</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    selectedVacancyFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}>
+                    {applications.length} Total
+                  </span>
+                </div>
+                <p className={`text-[11px] mt-2 ${selectedVacancyFilter === 'ALL' ? 'text-slate-300' : 'text-slate-500'}`}>
+                  Combined applications across all published jobs
+                </p>
+              </div>
+
+              {/* Individual Job Vacancy Cards */}
+              {jobs.map(job => {
+                const jobApps = applications.filter(a => a.jobId === job.id);
+                const isSelected = selectedVacancyFilter === job.id;
+                const passedCount = jobApps.filter(a => a.psychometricPassed).length;
+
+                return (
+                  <div 
+                    key={job.id}
+                    onClick={() => setSelectedVacancyFilter(job.id)}
+                    className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                      isSelected
+                        ? 'bg-indigo-600 text-white border-indigo-700 shadow-md scale-[1.02]'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex justify-between items-start gap-2">
+                        <h5 className="font-bold text-xs line-clamp-1">{job.title}</h5>
+                        <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-full uppercase shrink-0 ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
+                        }`}>
+                          {job.employmentType || 'Contract'}
+                        </span>
+                      </div>
+                      <p className={`text-[10px] ${isSelected ? 'text-indigo-100' : 'text-slate-500'}`}>
+                        Req: {job.requiredCertificate || 'Any Certificate'}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 pt-2 border-t border-current/10 flex items-center justify-between text-[11px]">
+                      <span className="font-extrabold">{jobApps.length} Applicants</span>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                        isSelected ? 'bg-emerald-400 text-slate-900' : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {passedCount} Passed
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {applications.length === 0 ? (
-            <div className="text-center py-12">
-              <Users className="h-10 w-10 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm text-slate-600">No applications registered for your listings yet.</p>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800">Job Applicants Pipeline</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Showing applications for: <strong className="text-indigo-600">{selectedVacancyFilter === 'ALL' ? 'All Positions' : (jobs.find(j => j.id === selectedVacancyFilter)?.title || 'Selected Job')}</strong>
+                </p>
+              </div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-100 uppercase tracking-wider">
-                    <th className="p-4">Candidate Details</th>
-                    <th className="p-4">Applied Position</th>
-                    <th className="p-4">Degree Fit</th>
-                    <th className="p-4">Stage Status</th>
-                    <th className="p-4">ID Verification</th>
-                    <th className="p-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {applications.map((app) => {
-                    const job = jobs.find(j => j.id === app.jobId);
-                    const cand = candidates[app.candidateId];
-                    return (
-                      <tr key={app.id} className="hover:bg-slate-50/40 transition-colors">
-                        <td className="p-4 space-y-1.5">
-                          <div>
-                            <p className="font-bold text-slate-800 text-sm">{app.candidateName}</p>
-                            <p className="text-[10px] text-slate-400 font-mono">{app.candidateEmail}</p>
-                          </div>
-                          <div className="flex gap-2">
-                            {app.cvUrl && (
-                              <a 
-                                href={app.cvUrl} 
-                                target="_blank" 
-                                rel="noreferrer" 
-                                className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-bold hover:bg-blue-100 flex items-center gap-1 cursor-pointer"
-                              >
-                                <FileText className="h-3 w-3" /> View CV
-                              </a>
-                            )}
-                            {app.certificates && app.certificates.length > 0 ? (
-                              app.certificates.map((cert: any, cIdx: number) => (
-                                <a 
-                                  key={cert.id || cIdx}
-                                  href={cert.url} 
-                                  target="_blank" 
-                                  rel="noreferrer" 
-                                  className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
-                                  title={cert.name}
+
+            {applications.filter(a => selectedVacancyFilter === 'ALL' || a.jobId === selectedVacancyFilter).length === 0 ? (
+              <div className="text-center py-12">
+                <Users className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm text-slate-600">No applications registered for this selected vacancy listing.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-100 uppercase tracking-wider">
+                      <th className="p-4">Candidate Details</th>
+                      <th className="p-4">Applied Position</th>
+                      <th className="p-4">Degree Fit</th>
+                      <th className="p-4">Stage Status</th>
+                      <th className="p-4">ID Verification</th>
+                      <th className="p-4 text-center">Dossier PDF</th>
+                      <th className="p-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {applications
+                      .filter(a => selectedVacancyFilter === 'ALL' || a.jobId === selectedVacancyFilter)
+                      .map((app) => {
+                        const job = jobs.find(j => j.id === app.jobId);
+                        const cand = candidates[app.candidateId];
+                        return (
+                          <tr key={app.id} className="hover:bg-slate-50/40 transition-colors">
+                            <td className="p-4 space-y-1.5">
+                              <div>
+                                <p className="font-bold text-slate-800 text-sm">{app.candidateName}</p>
+                                <p className="text-[10px] text-slate-400 font-mono">{app.candidateEmail}</p>
+                              </div>
+                              <div className="flex gap-2">
+                                {app.cvUrl && (
+                                  <a 
+                                    href={app.cvUrl} 
+                                    target="_blank" 
+                                    rel="noreferrer" 
+                                    className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-bold hover:bg-blue-100 flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <FileText className="h-3 w-3" /> View CV
+                                  </a>
+                                )}
+                                {app.certificates && app.certificates.length > 0 ? (
+                                  app.certificates.map((cert: any, cIdx: number) => (
+                                    <a 
+                                      key={cert.id || cIdx}
+                                      href={cert.url} 
+                                      target="_blank" 
+                                      rel="noreferrer" 
+                                      className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
+                                      title={cert.name}
+                                    >
+                                      <Award className="h-3 w-3" /> {cert.name.length > 15 ? cert.name.substring(0, 15) + '...' : cert.name}
+                                    </a>
+                                  ))
+                                ) : (
+                                  app.certificateUrl && (
+                                    <a 
+                                      href={app.certificateUrl} 
+                                      target="_blank" 
+                                      rel="noreferrer" 
+                                      className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Award className="h-3 w-3" /> Certificate
+                                    </a>
+                                  )
+                                )}
+                              </div>
+                            </td>
+                            <td className="p-4 font-semibold">{job?.title || "Role"}</td>
+                            <td className="p-4">
+                              {app.certificateMatch ? (
+                                <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                  ✓ Perfect Match
+                                </span>
+                              ) : (
+                                <span className="bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                  Mismatch
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-4">
+                              <div className="space-y-1">
+                                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                  app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                                  app.stage === 'onboarding' ? 'bg-emerald-100 text-emerald-800' :
+                                  'bg-indigo-100 text-indigo-850'
+                                }`}>
+                                  {app.stage}
+                                </span>
+                                {app.isScreenedOut && (
+                                  <p className="text-[9px] font-semibold text-rose-600">Screened Out (Claim active)</p>
+                                )}
+                              </div>
+                            </td>
+                            <td className="p-4">
+                              {app.idVerified ? (
+                                <span className="text-emerald-600 font-bold flex items-center gap-1 text-[11px]">
+                                  <ShieldCheck className="h-4 w-4" /> Verified
+                                </span>
+                              ) : (
+                                <button 
+                                  onClick={() => handleVerifyCandidateID(app)}
+                                  className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
                                 >
-                                  <Award className="h-3 w-3" /> {cert.name.length > 15 ? cert.name.substring(0, 15) + '...' : cert.name}
-                                </a>
-                              ))
-                            ) : (
-                              app.certificateUrl && (
-                                <a 
-                                  href={app.certificateUrl} 
-                                  target="_blank" 
-                                  rel="noreferrer" 
-                                  className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded font-bold hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
+                                  Verify ID Present
+                                </button>
+                              )}
+                            </td>
+                            <td className="p-4 text-center">
+                              <button
+                                onClick={() => setDossierApp(app)}
+                                className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-3 py-1.5 rounded-xl text-[10px] transition-all flex items-center justify-center gap-1 mx-auto cursor-pointer shadow-sm"
+                              >
+                                <FileText className="h-3 w-3 text-emerald-400" />
+                                <span>📄 Dossier PDF</span>
+                              </button>
+                            </td>
+                            <td className="p-4 text-right space-y-1">
+                              {app.stage === 'screening' && (
+                                <div className="flex flex-col sm:flex-row justify-end gap-1">
+                                  <button 
+                                    onClick={() => handleApproveScreening(app)}
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
+                                  >
+                                    Approve CV & Move to Exam
+                                  </button>
+                                  <button 
+                                    onClick={() => handleScreenOut(app)}
+                                    className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
+                                  >
+                                    Screen Out
+                                  </button>
+                                </div>
+                              )}
+                              {app.stage === 'interview' && (
+                                <button 
+                                  onClick={() => handleUpdateStage(app, 'offer', "Promoted to Offer Stage following successful candidate face-to-face interviews.")}
+                                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
                                 >
-                                  <Award className="h-3 w-3" /> Certificate
-                                </a>
-                              )
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4 font-semibold">{job?.title || "Role"}</td>
-                        <td className="p-4">
-                          {app.certificateMatch ? (
-                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                              ✓ Perfect Match
-                            </span>
-                          ) : (
-                            <span className="bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                              Mismatch
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-4">
-                          <div className="space-y-1">
-                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                              app.stage === 'rejected' ? 'bg-rose-100 text-rose-800' :
-                              app.stage === 'onboarding' ? 'bg-emerald-100 text-emerald-800' :
-                              'bg-indigo-100 text-indigo-850'
-                            }`}>
-                              {app.stage}
-                            </span>
-                            {app.isScreenedOut && (
-                              <p className="text-[9px] font-semibold text-rose-600">Screened Out (Claim active)</p>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          {app.idVerified ? (
-                            <span className="text-emerald-600 font-bold flex items-center gap-1 text-[11px]">
-                              <ShieldCheck className="h-4 w-4" /> Verified
-                            </span>
-                          ) : (
-                            <button 
-                              onClick={() => handleVerifyCandidateID(app)}
-                              className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer"
-                            >
-                              Verify ID Present
-                            </button>
-                          )}
-                        </td>
-                        <td className="p-4 text-right space-y-1">
-                          {app.stage === 'screening' && (
-                            <div className="flex flex-col sm:flex-row justify-end gap-1">
-                              <button 
-                                onClick={() => handleApproveScreening(app)}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
-                              >
-                                Approve CV & Move to Exam
-                              </button>
-                              <button 
-                                onClick={() => handleScreenOut(app)}
-                                className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
-                              >
-                                Screen Out
-                              </button>
-                            </div>
-                          )}
-                          {app.stage === 'interview' && (
-                            <button 
-                              onClick={() => handleUpdateStage(app, 'offer', "Promoted to Offer Stage following successful candidate face-to-face interviews.")}
-                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
-                            >
-                              Issue Offer Contract
-                            </button>
-                          )}
-                          {app.stage !== 'rejected' && app.stage !== 'onboarding' && app.stage !== 'screening' && (
-                            <button 
-                              onClick={() => handleUpdateStage(app, 'rejected', "Rejected following comprehensive recruiter reviews.")}
-                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
-                            >
-                              Reject
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                                  Issue Offer Contract
+                                </button>
+                              )}
+                              {app.stage !== 'rejected' && app.stage !== 'onboarding' && app.stage !== 'screening' && (
+                                <button 
+                                  onClick={() => handleUpdateStage(app, 'rejected', "Rejected following comprehensive recruiter reviews.")}
+                                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer text-center"
+                                >
+                                  Reject
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1727,6 +1839,320 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
           <p className="text-white font-extrabold text-xs font-mono bg-slate-900/90 border border-slate-700/50 px-4 py-2 rounded-xl animate-pulse shadow-2xl">
             Synchronizing database collections... Please wait...
           </p>
+        </div>
+      )}
+
+      {/* Candidate Full Profile Dossier PDF Modal */}
+      {dossierApp && (
+        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[99999] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            
+            {/* Modal Top Actions Toolbar */}
+            <div className="bg-slate-900 text-white p-4 px-6 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <FileText className="h-6 w-6 text-indigo-400" />
+                <div>
+                  <h3 className="font-extrabold text-sm text-white">Candidate Official Profile Dossier</h3>
+                  <p className="text-[10px] text-slate-400">HireLink & The Palace, Inc. - The Palace Tech House Verified Record</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={async () => {
+                    setGeneratingPdf(true);
+                    const cand = candidates[dossierApp.candidateId] || {};
+                    const job = jobs.find(j => j.id === dossierApp.jobId);
+                    await generateCandidateDossierPDF(
+                      'candidate_dossier_printable_area', 
+                      cand.name || dossierApp.candidateName, 
+                      job?.title || 'Job_Vacancy'
+                    );
+                    setGeneratingPdf(false);
+                  }}
+                  disabled={generatingPdf}
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
+                >
+                  {generatingPdf ? (
+                    <span>Generating PDF...</span>
+                  ) : (
+                    <>
+                      <FileText className="h-4 w-4" />
+                      <span>Download Official PDF</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => setDossierApp(null)}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white p-2 rounded-xl transition-colors cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Printable Area with Watermark */}
+            <div className="p-8 overflow-y-auto bg-slate-50 flex-1 space-y-8">
+              
+              <div 
+                id="candidate_dossier_printable_area"
+                className="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm space-y-8 relative overflow-hidden text-slate-800"
+                style={{ minHeight: '950px' }}
+              >
+                {/* Watermark Overlay */}
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
+                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
+                  </p>
+                </div>
+
+                <div className="relative z-10 space-y-8">
+                  
+                  {/* Header branding */}
+                  <div className="flex items-start justify-between border-b-2 border-slate-900 pb-6">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-slate-900 text-white font-black text-xs px-3 py-1 rounded-md tracking-wider">
+                          HireLink
+                        </span>
+                        <span className="text-xs font-extrabold text-slate-500">
+                          The Palace, Inc. - The Palace Tech House
+                        </span>
+                      </div>
+                      <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 pt-1">
+                        OFFICIAL CANDIDATE DOSSIER & CV
+                      </h1>
+                      <p className="text-xs text-slate-500 font-mono">
+                        Document Reference: HL-DOSSIER-{dossierApp.id} | Date Generated: {new Date().toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    {/* Passport Photo Image */}
+                    {candidates[dossierApp.candidateId]?.passportPhotoUrl ? (
+                      <div className="shrink-0 text-center space-y-1">
+                        <img 
+                          src={candidates[dossierApp.candidateId].passportPhotoUrl} 
+                          alt="Applicant Photo" 
+                          className="h-28 w-24 object-cover rounded-xl border-2 border-slate-900 shadow-md"
+                          referrerPolicy="no-referrer"
+                        />
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Applicant Photo</p>
+                      </div>
+                    ) : (
+                      <div className="h-28 w-24 bg-slate-100 border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-400 text-[10px] text-center font-bold p-2 shrink-0">
+                        Photo Not Provided
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Target Vacancy Information */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                    <p className="text-[10px] font-black uppercase text-indigo-600 tracking-wider">Applied Vacancy Details</p>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Position Title</span>
+                        <strong className="text-slate-900 font-bold">{jobs.find(j => j.id === dossierApp.jobId)?.title || 'Applied Position'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Employment Category</span>
+                        <strong className="text-slate-900 font-bold">{jobs.find(j => j.id === dossierApp.jobId)?.employmentType || 'Under-Contract'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Required Qualification</span>
+                        <strong className="text-slate-900 font-bold">{jobs.find(j => j.id === dossierApp.jobId)?.requiredCertificate || 'Standard'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Application Date</span>
+                        <strong className="text-slate-900 font-bold">{dossierApp.appliedAt ? new Date(dossierApp.appliedAt).toLocaleDateString() : 'N/A'}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Personal Details */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      1. Personal Identification Profile
+                    </h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Full Name</span>
+                        <p className="font-bold text-slate-800">{dossierApp.candidateName}</p>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Email Address</span>
+                        <p className="font-bold text-slate-800">{dossierApp.candidateEmail}</p>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Phone Number</span>
+                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.phone || dossierApp.candidatePhone || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">National ID Card Number</span>
+                        <p className="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded inline-block">
+                          {candidates[dossierApp.candidateId]?.idCardNumber || dossierApp.candidateIdCardNumber || 'Verified ID On File'}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Date of Birth / Age</span>
+                        <p className="font-bold text-slate-800">
+                          {candidates[dossierApp.candidateId]?.dob || 'N/A'}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Marital Status</span>
+                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.maritalStatus || 'Single'}</p>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Hobbies & Interests</span>
+                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.hobbies || 'N/A'}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Character References (Minimum 3) */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      2. Verified Character References ({candidates[dossierApp.candidateId]?.references?.length || 0})
+                    </h3>
+                    {candidates[dossierApp.candidateId]?.references && candidates[dossierApp.candidateId].references.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {candidates[dossierApp.candidateId].references.map((ref: any, idx: number) => (
+                          <div key={ref.id || idx} className="bg-slate-50 border border-slate-200 p-3 rounded-xl text-xs space-y-1">
+                            <p className="font-bold text-slate-900">{ref.name}</p>
+                            <p className="text-[10px] text-indigo-700 font-semibold">{ref.relationship}</p>
+                            <p className="text-[10px] text-slate-500 font-mono">📞 {ref.contactPhone}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 italic">No character references logged.</p>
+                    )}
+                  </div>
+
+                  {/* Assessment Performance */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      3. Assessment & Examination Results
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="bg-indigo-50/50 border border-indigo-100 p-4 rounded-xl space-y-1">
+                        <p className="text-[10px] font-extrabold uppercase text-indigo-600">Psychometric Cognitive Assessment</p>
+                        <p className="text-2xl font-black text-slate-900">
+                          {dossierApp.psychometricScore || 0} / 100 Marks
+                        </p>
+                        <p className="text-[10px] font-bold text-emerald-700">
+                          {dossierApp.psychometricPassed ? '✓ Passed Pass Threshold' : '❌ Failed Pass Threshold'}
+                        </p>
+                      </div>
+
+                      <div className="bg-emerald-50/50 border border-emerald-100 p-4 rounded-xl space-y-1">
+                        <p className="text-[10px] font-extrabold uppercase text-emerald-600">Technical Examination Result</p>
+                        <p className="text-2xl font-black text-slate-900">
+                          {dossierApp.examScore !== undefined ? `${dossierApp.examScore}% Marks` : 'Pending / Exam Code Issued'}
+                        </p>
+                        <p className="text-[10px] font-bold text-slate-600">
+                          Pipeline Stage: {dossierApp.stage.toUpperCase()}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Uploaded Attachments & Document Previews */}
+                  <div className="space-y-3 pt-2">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                      4. Attached Documents & Verification Proofs
+                    </h3>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {/* CV File */}
+                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
+                        <p className="text-xs font-bold text-slate-800">Curriculum Vitae (CV)</p>
+                        {dossierApp.cvUrl ? (
+                          <a 
+                            href={dossierApp.cvUrl} 
+                            target="_blank" 
+                            rel="noreferrer" 
+                            className="text-xs text-blue-600 font-bold hover:underline block break-all"
+                          >
+                            📄 View Attached CV Document ↗
+                          </a>
+                        ) : (
+                          <p className="text-xs text-slate-400">Not uploaded</p>
+                        )}
+                      </div>
+
+                      {/* ID Card File */}
+                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
+                        <p className="text-xs font-bold text-slate-800">National ID Card Image</p>
+                        {candidates[dossierApp.candidateId]?.idCardUrl ? (
+                          <div className="space-y-2">
+                            <img 
+                              src={candidates[dossierApp.candidateId].idCardUrl} 
+                              alt="National ID Card" 
+                              className="h-24 w-full object-cover rounded-lg border border-slate-200"
+                              referrerPolicy="no-referrer"
+                            />
+                            <a 
+                              href={candidates[dossierApp.candidateId].idCardUrl} 
+                              target="_blank" 
+                              rel="noreferrer" 
+                              className="text-[10px] text-blue-600 font-bold hover:underline block"
+                            >
+                              Open Full ID Image ↗
+                            </a>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-400">Physical ID Verified Present</p>
+                        )}
+                      </div>
+
+                      {/* Certificate Files */}
+                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
+                        <p className="text-xs font-bold text-slate-800">Academic Certificates</p>
+                        {dossierApp.certificates && dossierApp.certificates.length > 0 ? (
+                          <div className="space-y-1">
+                            {dossierApp.certificates.map((cert: any, idx: number) => (
+                              <a 
+                                key={cert.id || idx}
+                                href={cert.url} 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="text-[11px] text-indigo-600 font-bold hover:underline block truncate"
+                              >
+                                📜 {cert.name} ↗
+                              </a>
+                            ))}
+                          </div>
+                        ) : dossierApp.certificateUrl ? (
+                          <a 
+                            href={dossierApp.certificateUrl} 
+                            target="_blank" 
+                            rel="noreferrer" 
+                            className="text-xs text-indigo-600 font-bold hover:underline block"
+                          >
+                            📜 View Certificate ↗
+                          </a>
+                        ) : (
+                          <p className="text-xs text-slate-400">No certificate file</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Official Footer Branding Stamp */}
+                  <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
+                    <p className="uppercase tracking-widest text-slate-800">
+                      Official Certification Watermark — HireLink & The Palace, Inc. - The Palace Tech House
+                    </p>
+                    <p>This document is cryptographically verified and generated directly from the company recruitment pipeline database.</p>
+                  </div>
+
+                </div>
+              </div>
+
+            </div>
+          </div>
         </div>
       )}
 

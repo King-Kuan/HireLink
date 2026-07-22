@@ -1039,6 +1039,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     strikeLogsRef.current = [];
   };
 
+  const [completedQuizResult, setCompletedQuizResult] = useState<{
+    scoredMarks: number;
+    totalMarks: number;
+    passScore: number;
+    passed: boolean;
+    jobTitle: string;
+  } | null>(null);
+
   // Start actual proctored test
   const startQuiz = async (job: Job, app: Application) => {
     // Load psychometric questions from globalQuestions (fallback to seedQuestions)
@@ -1048,6 +1056,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       
       if (dbQuestions.length === 0) {
         dbQuestions = [...(seedQuestions as any[])];
+      }
+
+      // Filter by category if job has specific categories configured
+      if (job.psychometricConfig?.categories && job.psychometricConfig.categories.length > 0) {
+        const filtered = dbQuestions.filter(q => job.psychometricConfig?.categories?.includes(q.category));
+        if (filtered.length >= 50) {
+          dbQuestions = filtered;
+        }
       }
 
       // 1. Ensure question uniqueness (questions must never come more than one time)
@@ -1060,6 +1076,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       });
       const uniquePool = Array.from(uniqueMap.values());
 
+      // MANDATORY RULE: System must NEVER allow candidate to start test if questions are below 50
+      if (uniquePool.length < 50) {
+        alert(`⚠️ CANNOT START PSYCHOMETRIC TEST:\n\nThe system requires EXACTLY 50 preset questions (50 questions = 100 total marks) to generate an official assessment, but only ${uniquePool.length} questions exist in the database for this category.\n\nPlease notify the test coordinator to upload at least 50 questions before taking this test.`);
+        return;
+      }
+
       // 2. Anti-cheating Rolling Logic: Sort primarily by timesUsed ascending (prefer unused/infrequently used questions)
       const sortedForRolling = uniquePool.sort((a, b) => {
         const useA = a.timesUsed || 0;
@@ -1070,17 +1092,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         return Math.random() - 0.5;
       });
 
-      // Select up to 10 unique questions
-      const selectedCount = Math.min(10, sortedForRolling.length);
-      const chosenQuestions = sortedForRolling.slice(0, selectedCount);
+      // Select EXACTLY 50 preset questions
+      const chosenQuestions = sortedForRolling.slice(0, 50);
 
-      // 3. Guarantee TOTAL MARKS EQUAL 100 MARKS
-      const baseMark = Math.floor(100 / selectedCount);
-      let remainder = 100 - (baseMark * selectedCount);
-
-      const questionsWith100Marks = chosenQuestions.map((q, idx) => ({
+      // 3. Preset questions in advance and count total marks = 100 MARKS (2 marks per question)
+      const questionsWith100Marks = chosenQuestions.map(q => ({
         ...q,
-        marks: baseMark + (idx < remainder ? 1 : 0)
+        marks: 2
       }));
 
       // 4. Atomically increment timesUsed in Firestore for drawn questions
@@ -1098,12 +1116,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       setQuizQuestions(questionsWith100Marks);
       setShowQuizMode(true);
-      setQuizTimeLeft(600); // 10 minutes
+      setQuizTimeLeft(1800); // 30 minutes for 50 questions
       
       // Try starting hardware webcam view
       await startHardwareCheck();
     } catch (e) {
       console.error(e);
+      alert("Error starting test session. Please try again.");
     }
   };
 
@@ -1115,24 +1134,25 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setShowQuizMode(false);
 
     try {
-      // Calculate marks and score
+      // Calculate marks and score out of 100
       let scoredMarks = 0;
       let totalMarks = 0;
       const attemptAnswers = quizQuestions.map(q => {
         const selected = selectedAnswers[q.id] !== undefined ? selectedAnswers[q.id] : -1;
         const correct = selected === q.correctAnswer;
-        scoredMarks += correct ? q.marks : 0;
-        totalMarks += q.marks;
+        scoredMarks += correct ? (q.marks || 2) : 0;
+        totalMarks += (q.marks || 2);
         return {
           questionId: q.id,
           selectedOption: selected,
           isCorrect: correct,
-          marks: q.marks
+          marks: q.marks || 2
         };
       });
 
       const percentageScore = totalMarks > 0 ? Math.round((scoredMarks / totalMarks) * 100) : 0;
-      const passed = percentageScore >= (job.psychometricConfig?.passScore || 60);
+      const passScoreRequired = job.psychometricConfig?.passScore || 60;
+      const passed = percentageScore >= passScoreRequired;
 
       // Create Attempt Record
       const attemptId = `att_${Date.now()}`;
@@ -1160,16 +1180,27 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             stage: passed ? 'screening' : 'rejected',
             timestamp: new Date().toISOString(),
             note: passed 
-              ? `Passed psychometric test with ${percentageScore}%. Submitted for Recruiter Review (CV, Certificate & Experience evaluation).` 
-              : `Failed psychometric test with ${percentageScore}%. Pipeline closed.`
+              ? `Passed psychometric test with ${percentageScore} / 100 Marks (${percentageScore}%). Submitted for Recruiter Review.` 
+              : `Failed psychometric test with ${percentageScore} / 100 Marks (${percentageScore}%). Pipeline closed.`
           }
         ]
       };
 
       await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+
+      // Show Marks Score Result Modal to Candidate
+      setCompletedQuizResult({
+        scoredMarks,
+        totalMarks: 100,
+        passScore: passScoreRequired,
+        passed,
+        jobTitle: job.title
+      });
+
       setActiveQuiz(null);
     } catch (e) {
       console.error(e);
+      alert("Error submitting test results. Please try refreshing.");
     }
   };
 
@@ -1370,8 +1401,59 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     );
   }
 
+  const [activeCandidateTab, setActiveCandidateTab] = useState<'vacancies' | 'applications' | 'profile'>('vacancies');
+
   return (
     <div className="space-y-8" id="candidate_panel_root">
+
+      {/* Psychometric Exam Score Results Modal */}
+      {completedQuizResult && (
+        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-8 max-w-lg w-full text-center space-y-6 shadow-2xl border-4 border-indigo-500 animate-in fade-in zoom-in duration-200">
+            <div className={`h-20 w-20 mx-auto rounded-full flex items-center justify-center text-3xl shadow-lg ${
+              completedQuizResult.passed ? 'bg-emerald-100 text-emerald-600 ring-8 ring-emerald-50' : 'bg-rose-100 text-rose-600 ring-8 ring-rose-50'
+            }`}>
+              {completedQuizResult.passed ? '🎉' : '❌'}
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-2xl font-black text-slate-800">
+                Psychometric Assessment Score
+              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Official Marks Earned for <span className="font-bold text-slate-700">{completedQuizResult.jobTitle}</span>
+              </p>
+            </div>
+
+            <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-6 space-y-2">
+              <p className="text-xs uppercase tracking-widest font-extrabold text-slate-400">YOUR TOTAL SCORE</p>
+              <p className="text-4xl font-black text-indigo-600">
+                {completedQuizResult.scoredMarks} <span className="text-lg text-slate-400 font-bold">/ 100 Marks</span>
+              </p>
+              <p className="text-sm font-bold text-slate-600">
+                ({completedQuizResult.scoredMarks}% Score Achieved)
+              </p>
+            </div>
+
+            <div className={`p-4 rounded-xl text-xs font-bold ${
+              completedQuizResult.passed ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'
+            }`}>
+              {completedQuizResult.passed ? (
+                <p>✓ CONGRATULATIONS! You passed the required threshold ({completedQuizResult.passScore}%). Your application has been moved to Recruiter Screening for CV & Certificate verification.</p>
+              ) : (
+                <p>⚠️ Did not meet pass mark ({completedQuizResult.passScore}%). Thank you for participating. Your pipeline stage has been updated.</p>
+              )}
+            </div>
+
+            <button
+              onClick={() => setCompletedQuizResult(null)}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-3 rounded-2xl text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer"
+            >
+              Close & Continue to Dashboard
+            </button>
+          </div>
+        </div>
+      )}
       
       {/* 1. Header Information */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
@@ -1399,6 +1481,50 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Candidate Dashboard Responsive Navigation Menu */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-2 shadow-sm flex flex-wrap sm:flex-nowrap items-center gap-2">
+        <button
+          onClick={() => setActiveCandidateTab('vacancies')}
+          className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeCandidateTab === 'vacancies'
+              ? 'bg-blue-600 text-white shadow-md'
+              : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Briefcase className="h-4 w-4" />
+          <span>Available Vacancies</span>
+          <span className="bg-white/20 text-xs px-2 py-0.5 rounded-full font-bold ml-1">{jobs.length}</span>
+        </button>
+
+        <button
+          onClick={() => setActiveCandidateTab('applications')}
+          className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeCandidateTab === 'applications'
+              ? 'bg-indigo-600 text-white shadow-md'
+              : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Clock className="h-4 w-4" />
+          <span>My Applications</span>
+          <span className="bg-white/20 text-xs px-2 py-0.5 rounded-full font-bold ml-1">{applications.length}</span>
+        </button>
+
+        <button
+          onClick={() => setActiveCandidateTab('profile')}
+          className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeCandidateTab === 'profile'
+              ? 'bg-slate-900 text-white shadow-md'
+              : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <User className="h-4 w-4" />
+          <span>My Profile</span>
+          {isProfileCompleteForApplication() && (
+            <span className="bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">✓</span>
+          )}
+        </button>
       </div>
 
       {/* Account Ban Banner if candidate has duplicate ID Card or flag */}
