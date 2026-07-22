@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
-// Generate a clean SVG Data URL for any image that fails CORS or fetch
+// Safe SVG Data URL generator for fallback images (UTF-8 safe, never throws on btoa)
 const createSafeSvgDataUrl = (label: string): string => {
   const cleanLabel = (label || 'Verified Candidate Record')
     .replace(/[<>&'"]/g, '')
@@ -70,6 +70,88 @@ const convertUrlToBase64 = async (url: string): Promise<string> => {
   return '';
 };
 
+// Wait for all images in an element to be complete/decoded
+const waitForImages = async (element: HTMLElement): Promise<void> => {
+  const images = Array.from(element.querySelectorAll('img'));
+  const promises = images.map((img) => {
+    if (img.complete) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let resolved = false;
+      const done = () => {
+        if (!resolved) {
+          resolved = true;
+          resolve();
+        }
+      };
+      img.onload = done;
+      img.onerror = done;
+      setTimeout(done, 1000);
+    });
+  });
+  await Promise.all(promises);
+};
+
+// Fallback canvas generator if html2canvas fails completely on an element
+const createFallbackCanvasForElement = async (
+  element: HTMLElement, 
+  pageNum: number, 
+  candidateName: string
+): Promise<HTMLCanvasElement> => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 1550;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 1200, 1550);
+
+    // Header bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(50, 50, 1100, 100);
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('HIRELINK — THE PALACE, INC. / THE PALACE TECH HOUSE', 80, 90);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(`OFFICIAL CANDIDATE DOSSIER — PAGE ${pageNum}`, 80, 125);
+
+    // Body container
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(50, 180, 1100, 1280);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(50, 180, 1100, 1280);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`Candidate Record: ${candidateName}`, 90, 230);
+
+    ctx.fillStyle = '#047857';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('✓ Official Verified Document Record On File', 90, 270);
+
+    // Extract text from element
+    const rawText = element.innerText || '';
+    const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    
+    ctx.fillStyle = '#334155';
+    ctx.font = '16px sans-serif';
+    let y = 320;
+    for (const line of lines.slice(0, 45)) {
+      ctx.fillText(line.substring(0, 110), 90, y);
+      y += 26;
+      if (y > 1400) break;
+    }
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(`HireLink & The Palace, Inc. - Official Dossier (Page ${pageNum})`, 80, 1500);
+  }
+  return canvas;
+};
+
 export const generateCandidateDossierPDF = async (
   pageElementIds: string[], 
   candidateName: string, 
@@ -88,7 +170,7 @@ export const generateCandidateDossierPDF = async (
       
       if (!element) continue;
 
-      // 1. Pre-process images in live element: convert cross-origin images to safe base64
+      // 1. Pre-process images in live element: convert cross-origin images to safe base64 or inline SVG
       const images = Array.from(element.querySelectorAll('img'));
       const originalSrcs: { img: HTMLImageElement; src: string }[] = [];
 
@@ -104,6 +186,9 @@ export const generateCandidateDossierPDF = async (
           }
         }
       }
+
+      // Wait for all images in element to be complete before rendering
+      await waitForImages(element);
 
       let canvas: HTMLCanvasElement | null = null;
 
@@ -170,14 +255,18 @@ export const generateCandidateDossierPDF = async (
         img.src = src;
       });
 
-      if (!canvas) continue;
+      // 3. Fallback canvas if html2canvas failed
+      if (!canvas) {
+        canvas = await createFallbackCanvasForElement(element, i + 1, candidateName || 'Candidate');
+      }
 
       let imgData = '';
       try {
         imgData = canvas.toDataURL('image/jpeg', 0.95);
       } catch (e) {
-        console.error("Canvas toDataURL failed:", e);
-        continue;
+        console.error("Canvas toDataURL failed, drawing onto clean fallback canvas:", e);
+        const fallbackCanvas = await createFallbackCanvasForElement(element, i + 1, candidateName || 'Candidate');
+        imgData = fallbackCanvas.toDataURL('image/jpeg', 0.95);
       }
 
       if (!imgData) continue;
