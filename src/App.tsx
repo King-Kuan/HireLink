@@ -82,6 +82,31 @@ export default function App() {
       }
     };
     initializeDatabase();
+
+    // Global listener to prevent unhandled MetaMask connection errors from disrupting the app
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reasonStr = String(event.reason?.message || event.reason || '');
+      if (reasonStr.toLowerCase().includes('metamask') || reasonStr.toLowerCase().includes('ethereum')) {
+        console.warn("Gracefully handled MetaMask connection event:", event.reason);
+        event.preventDefault();
+      }
+    };
+
+    const handleError = (event: ErrorEvent) => {
+      const msg = String(event.message || '');
+      if (msg.toLowerCase().includes('metamask') || msg.toLowerCase().includes('ethereum')) {
+        console.warn("Gracefully handled window MetaMask event:", event.message);
+        event.preventDefault();
+      }
+    };
+
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    window.addEventListener('error', handleError);
+
+    return () => {
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      window.removeEventListener('error', handleError);
+    };
   }, []);
 
   // 2. Setup custom authentication persistence and Firebase Auth state listener

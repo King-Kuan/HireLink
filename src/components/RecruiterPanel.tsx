@@ -1872,7 +1872,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     await generateCandidateDossierPDF(
                       pageIds, 
                       cand.name || dossierApp.candidateName, 
-                      job?.title || 'Job_Vacancy'
+                      job?.title || 'Job_Vacancy',
+                      {
+                        application: dossierApp,
+                        candidate: cand,
+                        job: job
+                      }
                     );
                     setGeneratingPdf(false);
                   }}
