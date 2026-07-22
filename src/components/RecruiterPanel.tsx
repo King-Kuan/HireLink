@@ -1863,8 +1863,14 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     setGeneratingPdf(true);
                     const cand = candidates[dossierApp.candidateId] || {};
                     const job = jobs.find(j => j.id === dossierApp.jobId);
+                    
+                    const pageIds = ['dossier_page_1'];
+                    if (document.getElementById('dossier_page_id')) pageIds.push('dossier_page_id');
+                    if (document.getElementById('dossier_page_cv')) pageIds.push('dossier_page_cv');
+                    if (document.getElementById('dossier_page_certs')) pageIds.push('dossier_page_certs');
+
                     await generateCandidateDossierPDF(
-                      'candidate_dossier_printable_area', 
+                      pageIds, 
                       cand.name || dossierApp.candidateName, 
                       job?.title || 'Job_Vacancy'
                     );
@@ -1874,11 +1880,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
                 >
                   {generatingPdf ? (
-                    <span>Generating PDF...</span>
+                    <span>Generating PDF Document...</span>
                   ) : (
                     <>
                       <FileText className="h-4 w-4" />
-                      <span>Download Official PDF</span>
+                      <span>Download Multi-Page PDF</span>
                     </>
                   )}
                 </button>
@@ -1892,11 +1898,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
               </div>
             </div>
 
-            {/* Printable Area with Watermark */}
-            <div className="p-8 overflow-y-auto bg-slate-50 flex-1 space-y-8">
+            {/* Printable Container with Multi-Page Blocks */}
+            <div className="p-8 overflow-y-auto bg-slate-100 flex-1 space-y-8">
               
+              {/* PAGE 1: OFFICIAL CANDIDATE PROFILE & TEST MARKS */}
               <div 
-                id="candidate_dossier_printable_area"
+                id="dossier_page_1"
                 className="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm space-y-8 relative overflow-hidden text-slate-800"
                 style={{ minHeight: '950px' }}
               >
@@ -1908,7 +1915,6 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </div>
 
                 <div className="relative z-10 space-y-8">
-                  
                   {/* Header branding */}
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-6">
                     <div className="space-y-1">
@@ -1921,10 +1927,10 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                         </span>
                       </div>
                       <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 pt-1">
-                        OFFICIAL CANDIDATE DOSSIER & CV
+                        OFFICIAL CANDIDATE DOSSIER — PAGE 1
                       </h1>
                       <p className="text-xs text-slate-500 font-mono">
-                        Document Reference: HL-DOSSIER-{dossierApp.id} | Date Generated: {new Date().toLocaleDateString()}
+                        Ref: HL-DOSSIER-{dossierApp.id} | Date: {new Date().toLocaleDateString()}
                       </p>
                     </div>
 
@@ -2003,10 +2009,6 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                         <span className="text-slate-400 block text-[10px]">Marital Status</span>
                         <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.maritalStatus || 'Single'}</p>
                       </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Hobbies & Interests</span>
-                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.hobbies || 'N/A'}</p>
-                      </div>
                     </div>
                   </div>
 
@@ -2058,96 +2060,216 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     </div>
                   </div>
 
-                  {/* Uploaded Attachments & Document Previews */}
-                  <div className="space-y-3 pt-2">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
-                      4. Attached Documents & Verification Proofs
-                    </h3>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {/* CV File */}
-                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
-                        <p className="text-xs font-bold text-slate-800">Curriculum Vitae (CV)</p>
-                        {dossierApp.cvUrl ? (
-                          <a 
-                            href={dossierApp.cvUrl} 
-                            target="_blank" 
-                            rel="noreferrer" 
-                            className="text-xs text-blue-600 font-bold hover:underline block break-all"
-                          >
-                            📄 View Attached CV Document ↗
-                          </a>
-                        ) : (
-                          <p className="text-xs text-slate-400">Not uploaded</p>
-                        )}
-                      </div>
-
-                      {/* ID Card File */}
-                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
-                        <p className="text-xs font-bold text-slate-800">National ID Card Image</p>
-                        {candidates[dossierApp.candidateId]?.idCardUrl ? (
-                          <div className="space-y-2">
-                            <img 
-                              src={candidates[dossierApp.candidateId].idCardUrl} 
-                              alt="National ID Card" 
-                              className="h-24 w-full object-cover rounded-lg border border-slate-200"
-                              referrerPolicy="no-referrer"
-                            />
-                            <a 
-                              href={candidates[dossierApp.candidateId].idCardUrl} 
-                              target="_blank" 
-                              rel="noreferrer" 
-                              className="text-[10px] text-blue-600 font-bold hover:underline block"
-                            >
-                              Open Full ID Image ↗
-                            </a>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-400">Physical ID Verified Present</p>
-                        )}
-                      </div>
-
-                      {/* Certificate Files */}
-                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
-                        <p className="text-xs font-bold text-slate-800">Academic Certificates</p>
-                        {dossierApp.certificates && dossierApp.certificates.length > 0 ? (
-                          <div className="space-y-1">
-                            {dossierApp.certificates.map((cert: any, idx: number) => (
-                              <a 
-                                key={cert.id || idx}
-                                href={cert.url} 
-                                target="_blank" 
-                                rel="noreferrer" 
-                                className="text-[11px] text-indigo-600 font-bold hover:underline block truncate"
-                              >
-                                📜 {cert.name} ↗
-                              </a>
-                            ))}
-                          </div>
-                        ) : dossierApp.certificateUrl ? (
-                          <a 
-                            href={dossierApp.certificateUrl} 
-                            target="_blank" 
-                            rel="noreferrer" 
-                            className="text-xs text-indigo-600 font-bold hover:underline block"
-                          >
-                            📜 View Certificate ↗
-                          </a>
-                        ) : (
-                          <p className="text-xs text-slate-400">No certificate file</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Official Footer Branding Stamp */}
+                  {/* Footer Stamp */}
                   <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
                     <p className="uppercase tracking-widest text-slate-800">
-                      Official Certification Watermark — HireLink & The Palace, Inc. - The Palace Tech House
+                      Official Watermark — HireLink & The Palace, Inc. - The Palace Tech House (Page 1/4)
                     </p>
-                    <p>This document is cryptographically verified and generated directly from the company recruitment pipeline database.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* PAGE 2: NATIONAL ID CARD DOCUMENT PAGE */}
+              <div 
+                id="dossier_page_id"
+                className="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm space-y-8 relative overflow-hidden text-slate-800"
+                style={{ minHeight: '950px' }}
+              >
+                {/* Watermark Overlay */}
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
+                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
+                  </p>
+                </div>
+
+                <div className="relative z-10 space-y-8">
+                  <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">
+                        NATIONAL ID CARD DOCUMENT — PAGE 2
+                      </h2>
+                      <p className="text-xs text-slate-500">Candidate: {dossierApp.candidateName} | ID No: {candidates[dossierApp.candidateId]?.idCardNumber || dossierApp.candidateIdCardNumber || 'Verified'}</p>
+                    </div>
+                    <span className="bg-emerald-100 text-emerald-800 text-xs font-black px-3 py-1 rounded-full uppercase border border-emerald-200">
+                      ✓ Physical ID Verified
+                    </span>
                   </div>
 
+                  {candidates[dossierApp.candidateId]?.idCardUrl ? (
+                    <div className="space-y-4 text-center">
+                      <div className="border-2 border-slate-800 rounded-2xl p-4 bg-slate-50 inline-block shadow-md max-w-2xl w-full">
+                        <img 
+                          src={candidates[dossierApp.candidateId].idCardUrl} 
+                          alt="Candidate National ID Card" 
+                          className="max-h-[500px] w-auto mx-auto object-contain rounded-xl border border-slate-200"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+                      <p className="text-xs font-bold text-slate-600">
+                        Official National Identity Card Scan attached to candidate file.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center space-y-2">
+                      <ShieldCheck className="h-12 w-12 text-emerald-600 mx-auto" />
+                      <p className="text-sm font-bold text-slate-800">Physical ID Document Verified Present</p>
+                      <p className="text-xs text-slate-500">Recruiter verified physical National ID card during stage check-in.</p>
+                    </div>
+                  )}
+
+                  <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
+                    <p className="uppercase tracking-widest text-slate-800">
+                      Official Watermark — HireLink & The Palace, Inc. - The Palace Tech House (Page 2/4)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* PAGE 3: CURRICULUM VITAE (CV) DOCUMENT PAGE */}
+              <div 
+                id="dossier_page_cv"
+                className="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm space-y-8 relative overflow-hidden text-slate-800"
+                style={{ minHeight: '950px' }}
+              >
+                {/* Watermark Overlay */}
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
+                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
+                  </p>
+                </div>
+
+                <div className="relative z-10 space-y-8">
+                  <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">
+                        CURRICULUM VITAE (CV) — PAGE 3
+                      </h2>
+                      <p className="text-xs text-slate-500">Candidate: {dossierApp.candidateName} ({dossierApp.candidateEmail})</p>
+                    </div>
+                    <span className="bg-blue-100 text-blue-800 text-xs font-black px-3 py-1 rounded-full uppercase border border-blue-200">
+                      CV File Attached
+                    </span>
+                  </div>
+
+                  {/* Bio & Experience Summary */}
+                  {candidates[dossierApp.candidateId]?.bio && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
+                      <p className="text-[10px] font-black uppercase text-indigo-600 tracking-wider">Professional Bio Statement</p>
+                      <p className="text-xs text-slate-700 italic leading-relaxed">
+                        "{candidates[dossierApp.candidateId].bio}"
+                      </p>
+                    </div>
+                  )}
+
+                  {dossierApp.cvUrl ? (
+                    <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-8 space-y-4 text-center">
+                      <FileText className="h-16 w-16 text-indigo-600 mx-auto" />
+                      <div className="space-y-1">
+                        <p className="text-base font-black text-slate-900">Attached Curriculum Vitae (CV) Document</p>
+                        <p className="text-xs text-slate-500 font-mono break-all max-w-xl mx-auto">{dossierApp.cvUrl}</p>
+                      </div>
+                      <a 
+                        href={dossierApp.cvUrl} 
+                        target="_blank" 
+                        rel="noreferrer" 
+                        className="inline-block bg-indigo-600 text-white font-extrabold text-xs px-6 py-2.5 rounded-xl hover:bg-indigo-700 transition-colors shadow-sm"
+                      >
+                        📄 Open Full Original CV Document ↗
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center text-slate-400">
+                      <p className="text-xs font-bold">No CV file link registered on file.</p>
+                    </div>
+                  )}
+
+                  <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
+                    <p className="uppercase tracking-widest text-slate-800">
+                      Official Watermark — HireLink & The Palace, Inc. - The Palace Tech House (Page 3/4)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* PAGE 4: ACADEMIC & PROFESSIONAL CERTIFICATES PAGE */}
+              <div 
+                id="dossier_page_certs"
+                className="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm space-y-8 relative overflow-hidden text-slate-800"
+                style={{ minHeight: '950px' }}
+              >
+                {/* Watermark Overlay */}
+                <div className="absolute inset-0 pointer-events-none select-none flex items-center justify-center opacity-[0.06] rotate-[-35deg] z-0">
+                  <p className="text-4xl font-black uppercase text-center tracking-widest leading-relaxed whitespace-pre-wrap">
+                    HireLink & The Palace, Inc.{"\n"}The Palace Tech House{"\n"}Official Verification Watermark
+                  </p>
+                </div>
+
+                <div className="relative z-10 space-y-8">
+                  <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-xl font-black uppercase tracking-tight text-slate-900">
+                        ACADEMIC & PROFESSIONAL CERTIFICATES — PAGE 4
+                      </h2>
+                      <p className="text-xs text-slate-500">Verified Credentials for: {dossierApp.candidateName}</p>
+                    </div>
+                    <span className="bg-indigo-100 text-indigo-800 text-xs font-black px-3 py-1 rounded-full uppercase border border-indigo-200">
+                      Verified Qualifications
+                    </span>
+                  </div>
+
+                  {dossierApp.certificates && dossierApp.certificates.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {dossierApp.certificates.map((cert: any, idx: number) => (
+                        <div key={cert.id || idx} className="bg-slate-50 border border-slate-200 p-5 rounded-2xl space-y-3">
+                          <div className="flex items-center gap-2">
+                            <Award className="h-6 w-6 text-indigo-600 shrink-0" />
+                            <div>
+                              <p className="font-bold text-xs text-slate-900">{cert.name}</p>
+                              <p className="text-[10px] text-slate-400">Verified Certificate Record #{idx + 1}</p>
+                            </div>
+                          </div>
+                          {cert.url && (
+                            <a 
+                              href={cert.url} 
+                              target="_blank" 
+                              rel="noreferrer" 
+                              className="text-xs text-indigo-600 font-extrabold hover:underline block"
+                            >
+                              📜 View / Download Certificate File ↗
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : dossierApp.certificateUrl ? (
+                    <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl space-y-3">
+                      <div className="flex items-center gap-2">
+                        <Award className="h-6 w-6 text-indigo-600 shrink-0" />
+                        <div>
+                          <p className="font-bold text-xs text-slate-900">Degree Qualification Certificate</p>
+                          <p className="text-[10px] text-slate-400">Official Certificate File</p>
+                        </div>
+                      </div>
+                      <a 
+                        href={dossierApp.certificateUrl} 
+                        target="_blank" 
+                        rel="noreferrer" 
+                        className="text-xs text-indigo-600 font-extrabold hover:underline block"
+                      >
+                        📜 View Certificate File ↗
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center text-slate-400">
+                      <p className="text-xs font-bold">No academic certificate files uploaded.</p>
+                    </div>
+                  )}
+
+                  <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
+                    <p className="uppercase tracking-widest text-slate-800">
+                      Official Watermark — HireLink & The Palace, Inc. - The Palace Tech House (Page 4/4)
+                    </p>
+                  </div>
                 </div>
               </div>
 

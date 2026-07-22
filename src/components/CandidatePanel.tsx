@@ -1058,51 +1058,67 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         dbQuestions = [...(seedQuestions as any[])];
       }
 
-      // Filter by category if job has specific categories configured
-      if (job.psychometricConfig?.categories && job.psychometricConfig.categories.length > 0) {
-        const filtered = dbQuestions.filter(q => job.psychometricConfig?.categories?.includes(q.category));
-        if (filtered.length >= 50) {
-          dbQuestions = filtered;
+      // 1. Filter by categories if job has specific category mix configured
+      const targetCategories = (job.psychometricConfig?.categories && job.psychometricConfig.categories.length > 0)
+        ? job.psychometricConfig.categories
+        : [];
+
+      let chosenQuestions: any[] = [];
+
+      if (targetCategories.length > 0) {
+        // Respect recruiter's choice of mix across selected categories
+        const perCategoryQuota = Math.floor(50 / targetCategories.length);
+        const remainder = 50 - (perCategoryQuota * targetCategories.length);
+
+        targetCategories.forEach((cat, cIdx) => {
+          const catPool = dbQuestions
+            .filter(q => q.category === cat)
+            .sort((a, b) => (a.timesUsed || 0) - (b.timesUsed || 0) || Math.random() - 0.5);
+          
+          const countNeeded = perCategoryQuota + (cIdx < remainder ? 1 : 0);
+          chosenQuestions.push(...catPool.slice(0, countNeeded));
+        });
+
+        // If some selected categories had fewer questions, backfill up to 50 from remaining pool
+        if (chosenQuestions.length < 50) {
+          const selectedIds = new Set(chosenQuestions.map(q => q.id || q.question));
+          const remainingPool = dbQuestions
+            .filter(q => targetCategories.includes(q.category) && !selectedIds.has(q.id || q.question))
+            .sort((a, b) => (a.timesUsed || 0) - (b.timesUsed || 0) || Math.random() - 0.5);
+          
+          chosenQuestions.push(...remainingPool.slice(0, 50 - chosenQuestions.length));
         }
       }
 
-      // 1. Ensure question uniqueness (questions must never come more than one time)
-      const uniqueMap = new Map<string, any>();
-      dbQuestions.forEach(q => {
-        const key = q.id || q.question || String(Math.random());
-        if (!uniqueMap.has(key)) {
-          uniqueMap.set(key, q);
-        }
-      });
-      const uniquePool = Array.from(uniqueMap.values());
+      // Fallback if not using category mix or pool from mix was less than 50
+      if (chosenQuestions.length < 50) {
+        const selectedIds = new Set(chosenQuestions.map(q => q.id || q.question));
+        const fallbackPool = dbQuestions
+          .filter(q => !selectedIds.has(q.id || q.question))
+          .sort((a, b) => (a.timesUsed || 0) - (b.timesUsed || 0) || Math.random() - 0.5);
+        
+        chosenQuestions.push(...fallbackPool.slice(0, 50 - chosenQuestions.length));
+      }
+
+      // Ensure uniqueness and check EXACTLY 50 questions
+      const unique50Map = new Map<string, any>();
+      chosenQuestions.forEach(q => unique50Map.set(q.id || q.question, q));
+      const final50 = Array.from(unique50Map.values()).slice(0, 50);
 
       // MANDATORY RULE: System must NEVER allow candidate to start test if questions are below 50
-      if (uniquePool.length < 50) {
-        alert(`⚠️ CANNOT START PSYCHOMETRIC TEST:\n\nThe system requires EXACTLY 50 preset questions (50 questions = 100 total marks) to generate an official assessment, but only ${uniquePool.length} questions exist in the database for this category.\n\nPlease notify the test coordinator to upload at least 50 questions before taking this test.`);
+      if (final50.length < 50) {
+        alert(`⚠️ CANNOT START PSYCHOMETRIC TEST:\n\nThe system requires EXACTLY 50 preset questions for this assessment, but only ${final50.length} questions exist in the database matching the recruiter's mix.\n\nPlease notify the test coordinator to upload at least 50 questions before taking this test.`);
         return;
       }
 
-      // 2. Anti-cheating Rolling Logic: Sort primarily by timesUsed ascending (prefer unused/infrequently used questions)
-      const sortedForRolling = uniquePool.sort((a, b) => {
-        const useA = a.timesUsed || 0;
-        const useB = b.timesUsed || 0;
-        if (useA !== useB) {
-          return useA - useB;
-        }
-        return Math.random() - 0.5;
-      });
-
-      // Select EXACTLY 50 preset questions
-      const chosenQuestions = sortedForRolling.slice(0, 50);
-
-      // 3. Preset questions in advance and count total marks = 100 MARKS (2 marks per question)
-      const questionsWith100Marks = chosenQuestions.map(q => ({
+      // Preserve questions set by COORDINATOR with their original marks (1 mark, 2 marks, or 3 marks)
+      const questionsWithCoordinatorMarks = final50.map(q => ({
         ...q,
-        marks: 2
+        marks: Number(q.marks) || (q.difficulty === 'hard' ? 3 : q.difficulty === 'medium' ? 2 : 1)
       }));
 
       // 4. Atomically increment timesUsed in Firestore for drawn questions
-      for (const q of chosenQuestions) {
+      for (const q of final50) {
         if (q.id && !q.id.startsWith('seed_')) {
           try {
             await updateDoc(doc(db, 'globalQuestions', q.id), {
@@ -1114,7 +1130,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         }
       }
 
-      setQuizQuestions(questionsWith100Marks);
+      setQuizQuestions(questionsWithCoordinatorMarks);
       setShowQuizMode(true);
       setQuizTimeLeft(1800); // 30 minutes for 50 questions
       
@@ -1134,19 +1150,20 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setShowQuizMode(false);
 
     try {
-      // Calculate marks and score out of 100
+      // Calculate marks and score
       let scoredMarks = 0;
       let totalMarks = 0;
       const attemptAnswers = quizQuestions.map(q => {
         const selected = selectedAnswers[q.id] !== undefined ? selectedAnswers[q.id] : -1;
         const correct = selected === q.correctAnswer;
-        scoredMarks += correct ? (q.marks || 2) : 0;
-        totalMarks += (q.marks || 2);
+        const qMarks = Number(q.marks) || 2;
+        scoredMarks += correct ? qMarks : 0;
+        totalMarks += qMarks;
         return {
           questionId: q.id,
           selectedOption: selected,
           isCorrect: correct,
-          marks: q.marks || 2
+          marks: qMarks
         };
       });
 
@@ -1180,8 +1197,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             stage: passed ? 'screening' : 'rejected',
             timestamp: new Date().toISOString(),
             note: passed 
-              ? `Passed psychometric test with ${percentageScore} / 100 Marks (${percentageScore}%). Submitted for Recruiter Review.` 
-              : `Failed psychometric test with ${percentageScore} / 100 Marks (${percentageScore}%). Pipeline closed.`
+              ? `Passed psychometric test with ${scoredMarks} / ${totalMarks} Marks (${percentageScore}%). Submitted for Recruiter Review.` 
+              : `Failed psychometric test with ${scoredMarks} / ${totalMarks} Marks (${percentageScore}%). Pipeline closed.`
           }
         ]
       };
@@ -1191,7 +1208,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       // Show Marks Score Result Modal to Candidate
       setCompletedQuizResult({
         scoredMarks,
-        totalMarks: 100,
+        totalMarks,
         passScore: passScoreRequired,
         passed,
         jobTitle: job.title
@@ -1546,11 +1563,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         </div>
       )}
 
-      {/* Main Grid: Forms and Active Applications */}
+      {/* Main Grid: Forms, Applications, and Vacancies sorted by activeCandidateTab */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
-        {/* Left Side: Profile & Files */}
-        <div className="lg:col-span-1 space-y-6">
+        {/* Left Side: Profile & Files (expands when Profile tab is active) */}
+        <div className={`space-y-6 transition-all ${activeCandidateTab === 'profile' ? 'lg:col-span-3' : 'lg:col-span-1'}`}>
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-6">
             <div>
               <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
@@ -2505,8 +2522,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           </div>
         </div>
 
-        {/* Right Side: Active Applications & Job Listings */}
-        <div className="lg:col-span-2 space-y-6">
+        {/* Right Side: Active Applications & Job Listings (Sorted by activeCandidateTab) */}
+        <div className={`space-y-6 ${activeCandidateTab === 'profile' ? 'hidden' : 'lg:col-span-2'}`}>
           
           {/* Applications Pipeline Tracking */}
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
