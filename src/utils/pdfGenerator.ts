@@ -1,31 +1,32 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
-// Safe SVG Data URL generator for fallback images (UTF-8 safe, never throws on btoa)
-const createFallbackImageSvg = (label: string): string => {
-  const cleanLabel = (label || 'Verified File')
+// Generate a clean SVG Data URL for any image that fails CORS or fetch
+const createSafeSvgDataUrl = (label: string): string => {
+  const cleanLabel = (label || 'Verified Candidate Record')
     .replace(/[<>&'"]/g, '')
-    .substring(0, 40);
+    .substring(0, 35);
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
-    <rect width="200" height="200" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
-    <circle cx="100" cy="80" r="32" fill="#94a3b8"/>
-    <path d="M 40 170 C 40 125, 160 125, 160 170 Z" fill="#94a3b8"/>
-    <text x="100" y="185" font-family="sans-serif" font-size="10" font-weight="bold" fill="#334155" text-anchor="middle">${cleanLabel}</text>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+    <rect width="300" height="300" rx="20" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="150" cy="120" r="48" fill="#94a3b8"/>
+    <path d="M 60 250 C 60 180, 240 180, 240 250 Z" fill="#94a3b8"/>
+    <rect x="30" y="260" width="240" height="26" rx="6" fill="#e2e8f0"/>
+    <text x="150" y="277" font-family="sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">${cleanLabel}</text>
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
-// Convert image URL to Data URL via fetch or Image canvas safely
-const getSafeDataUrl = async (url: string): Promise<string | null> => {
-  if (!url) return null;
+// Convert image URL to Base64 Data URL safely
+const convertUrlToBase64 = async (url: string): Promise<string> => {
+  if (!url) return '';
   if (url.startsWith('data:')) return url;
 
-  // Attempt 1: Fetch CORS blob
+  // Method 1: Fetch CORS blob
   try {
-    const response = await fetch(url, { mode: 'cors' });
-    if (response.ok) {
-      const blob = await response.blob();
+    const res = await fetch(url, { mode: 'cors' });
+    if (res.ok) {
+      const blob = await res.blob();
       return await new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onloadend = () => resolve((reader.result as string) || '');
@@ -34,19 +35,19 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
       });
     }
   } catch {
-    // Fetch mode error - proceed
+    // CORS fetch failed
   }
 
-  // Attempt 2: Image tag with anonymous crossOrigin
+  // Method 2: Image tag with anonymous crossOrigin
   try {
-    return await new Promise<string | null>((resolve) => {
+    const dataUrl = await new Promise<string>((resolve) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         try {
           const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth || 200;
-          canvas.height = img.naturalHeight || 200;
+          canvas.width = img.naturalWidth || 300;
+          canvas.height = img.naturalHeight || 300;
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(img, 0, 0);
@@ -56,70 +57,17 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
         } catch {
           // Tainted
         }
-        resolve(null);
+        resolve('');
       };
-      img.onerror = () => resolve(null);
+      img.onerror = () => resolve('');
       img.src = url;
     });
+    if (dataUrl) return dataUrl;
   } catch {
-    return null;
+    // Ignore
   }
-};
 
-// Fallback Canvas Generator if html2canvas fails on an element
-const createFallbackCanvasForElement = (element: HTMLElement, pageNum: number, candidateName: string): HTMLCanvasElement => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 800;
-  canvas.height = 1050;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 800, 1050);
-
-    // Header bar
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(40, 40, 720, 80);
-
-    ctx.fillStyle = '#f59e0b';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('HIRELINK — THE PALACE, INC. / THE PALACE TECH HOUSE', 60, 70);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(`OFFICIAL CANDIDATE DOSSIER — PAGE ${pageNum}`, 60, 100);
-
-    // Body area
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(40, 140, 720, 850);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(40, 140, 720, 850);
-
-    ctx.fillStyle = '#1e293b';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText(`Candidate Record: ${candidateName}`, 70, 180);
-
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.fillText('✓ Official Verified Document Record On File', 70, 210);
-
-    // Extract text from element
-    const rawText = element.innerText || '';
-    const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-    
-    ctx.fillStyle = '#334155';
-    ctx.font = '12px sans-serif';
-    let y = 250;
-    for (const line of lines.slice(0, 36)) {
-      ctx.fillText(line.substring(0, 95), 70, y);
-      y += 20;
-    }
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText(`HireLink & The Palace, Inc. - Official Dossier (Page ${pageNum})`, 60, 1010);
-  }
-  return canvas;
+  return '';
 };
 
 export const generateCandidateDossierPDF = async (
@@ -140,43 +88,50 @@ export const generateCandidateDossierPDF = async (
       
       if (!element) continue;
 
-      // Pre-process images inside live element to convert cross-origin images to safe data URLs
+      // 1. Pre-process images in live element: convert cross-origin images to safe base64
       const images = Array.from(element.querySelectorAll('img'));
       const originalSrcs: { img: HTMLImageElement; src: string }[] = [];
 
       for (const img of images) {
         if (img.src && !img.src.startsWith('data:')) {
           originalSrcs.push({ img, src: img.src });
-          const safeData = await getSafeDataUrl(img.src);
-          if (safeData) {
-            img.src = safeData;
+          const base64 = await convertUrlToBase64(img.src);
+          if (base64) {
+            img.src = base64;
+          } else {
+            // Replace with safe inline SVG Data URL to prevent html2canvas CORS errors
+            img.src = createSafeSvgDataUrl(img.alt || 'Candidate Photo');
           }
         }
       }
 
       let canvas: HTMLCanvasElement | null = null;
 
-      // Primary Attempt: High Quality HTML2Canvas render
+      // 2. Render element using html2canvas with STRICT allowTaint: false
       try {
         canvas = await html2canvas(element, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
+          scale: 2,             // Retina quality render
+          useCORS: true,        // Allow CORS loading
+          allowTaint: false,    // CRITICAL: NEVER allow tainted canvas so toDataURL NEVER throws SecurityError!
           logging: false,
           backgroundColor: '#ffffff',
           imageTimeout: 10000,
           ignoreElements: (node) => node.tagName === 'IFRAME',
-          onclone: (clonedDoc) => {
-            // Replace non-data URL images in cloned DOM with clean inline SVG data URLs
+          onclone: (clonedDoc, clonedElement) => {
+            // Force strict pixel width and styling on cloned page element for exact A4 rendering
+            clonedElement.style.width = '800px';
+            clonedElement.style.boxSizing = 'border-box';
+            clonedElement.style.margin = '0 auto';
+
+            // Convert any remaining non-data URL images in cloned DOM to inline SVG
             const clonedImgs = Array.from(clonedDoc.querySelectorAll('img'));
             clonedImgs.forEach((cImg) => {
               if (cImg.src && !cImg.src.startsWith('data:')) {
-                const alt = cImg.alt || 'Candidate File Record';
-                cImg.src = createFallbackImageSvg(alt);
+                cImg.src = createSafeSvgDataUrl(cImg.alt || 'Candidate Record');
               }
             });
 
-            // Replace any iframe elements in cloned DOM with visual document verification cards
+            // Replace any iframes in cloned DOM with visual document cards
             const iframes = Array.from(clonedDoc.querySelectorAll('iframe'));
             iframes.forEach((iframe) => {
               const src = iframe.getAttribute('src') || '';
@@ -207,19 +162,7 @@ export const generateCandidateDossierPDF = async (
           }
         });
       } catch (renderErr) {
-        console.warn(`HTML2Canvas primary render failed for ${elementId}, trying scale 1 fallback:`, renderErr);
-        try {
-          canvas = await html2canvas(element, {
-            scale: 1,
-            useCORS: false,
-            allowTaint: true,
-            logging: false,
-            backgroundColor: '#ffffff',
-            ignoreElements: (node) => node.tagName === 'IFRAME',
-          });
-        } catch (secondaryErr) {
-          console.error(`HTML2Canvas secondary render also failed for ${elementId}:`, secondaryErr);
-        }
+        console.error(`HTML2Canvas render error for ${elementId}:`, renderErr);
       }
 
       // Restore original src attributes to live DOM elements
@@ -227,18 +170,14 @@ export const generateCandidateDossierPDF = async (
         img.src = src;
       });
 
-      // If html2canvas failed completely, construct a fallback canvas from element content
-      if (!canvas) {
-        canvas = createFallbackCanvasForElement(element, i + 1, candidateName || 'Candidate');
-      }
+      if (!canvas) continue;
 
       let imgData = '';
       try {
         imgData = canvas.toDataURL('image/jpeg', 0.95);
-      } catch (taintErr) {
-        console.warn('Canvas toDataURL SecurityError (tainted), using fallback canvas:', taintErr);
-        const fallbackCanvas = createFallbackCanvasForElement(element, i + 1, candidateName || 'Candidate');
-        imgData = fallbackCanvas.toDataURL('image/jpeg', 0.95);
+      } catch (e) {
+        console.error("Canvas toDataURL failed:", e);
+        continue;
       }
 
       if (!imgData) continue;
@@ -251,6 +190,7 @@ export const generateCandidateDossierPDF = async (
       }
       pageAddedCount++;
 
+      // Fit image neatly onto A4 page
       if (imgHeight <= pdfHeight) {
         pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
       } else {
@@ -259,7 +199,7 @@ export const generateCandidateDossierPDF = async (
     }
 
     if (pageAddedCount === 0) {
-      alert("Could not process dossier pages. Please refresh and try again.");
+      alert("Could not process dossier pages. Please try again.");
       return;
     }
 
