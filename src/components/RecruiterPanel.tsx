@@ -1918,9 +1918,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* System Header Branding */}
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-6">
                     <div className="flex items-center gap-3">
-                      <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2.5 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
-                        <svg className="w-9 h-9 fill-current" viewBox="0 0 24 24">
-                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                      <div className="h-12 w-12 flex items-center justify-center shrink-0">
+                        <svg className="h-12 w-12 shadow-md rounded-2xl" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <rect width="100" height="100" rx="25" fill="url(#logo-gradient-dossier-1)" />
+                          <path d="M30 50 C 30 35, 45 35, 50 50 C 55 65, 70 65, 70 50" stroke="white" strokeWidth="8" strokeLinecap="round" fill="none" />
+                          <circle cx="30" cy="50" r="7" fill="#10B981" />
+                          <circle cx="50" cy="50" r="7" fill="white" />
+                          <circle cx="70" cy="50" r="7" fill="#F59E0B" />
+                          <defs>
+                            <linearGradient id="logo-gradient-dossier-1" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                              <stop stopColor="#4F46E5" />
+                              <stop offset="1" stopColor="#06B6D4" />
+                            </linearGradient>
+                          </defs>
                         </svg>
                       </div>
                       <div className="space-y-0.5">
@@ -2133,9 +2143,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* System Header Branding */}
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
                     <div className="flex items-center gap-3">
-                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
-                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
-                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                      <div className="h-12 w-12 flex items-center justify-center shrink-0">
+                        <svg className="h-12 w-12 shadow-md rounded-2xl" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <rect width="100" height="100" rx="25" fill="url(#logo-gradient-dossier-2)" />
+                          <path d="M30 50 C 30 35, 45 35, 50 50 C 55 65, 70 65, 70 50" stroke="white" strokeWidth="8" strokeLinecap="round" fill="none" />
+                          <circle cx="30" cy="50" r="7" fill="#10B981" />
+                          <circle cx="50" cy="50" r="7" fill="white" />
+                          <circle cx="70" cy="50" r="7" fill="#F59E0B" />
+                          <defs>
+                            <linearGradient id="logo-gradient-dossier-2" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                              <stop stopColor="#4F46E5" />
+                              <stop offset="1" stopColor="#06B6D4" />
+                            </linearGradient>
+                          </defs>
                         </svg>
                       </div>
                       <div>
@@ -2230,9 +2250,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* System Header Branding */}
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
                     <div className="flex items-center gap-3">
-                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
-                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
-                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                      <div className="h-12 w-12 flex items-center justify-center shrink-0">
+                        <svg className="h-12 w-12 shadow-md rounded-2xl" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <rect width="100" height="100" rx="25" fill="url(#logo-gradient-dossier-3)" />
+                          <path d="M30 50 C 30 35, 45 35, 50 50 C 55 65, 70 65, 70 50" stroke="white" strokeWidth="8" strokeLinecap="round" fill="none" />
+                          <circle cx="30" cy="50" r="7" fill="#10B981" />
+                          <circle cx="50" cy="50" r="7" fill="white" />
+                          <circle cx="70" cy="50" r="7" fill="#F59E0B" />
+                          <defs>
+                            <linearGradient id="logo-gradient-dossier-3" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                              <stop stopColor="#4F46E5" />
+                              <stop offset="1" stopColor="#06B6D4" />
+                            </linearGradient>
+                          </defs>
                         </svg>
                       </div>
                       <div>
@@ -2377,9 +2407,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* System Header Branding */}
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
                     <div className="flex items-center gap-3">
-                      <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 p-2 text-amber-400 shadow-md flex items-center justify-center shrink-0 border border-amber-400/30">
-                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
-                          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 2.18l7 3.11v4.71c0 4.54-3.09 8.78-7 9.87-3.91-1.09-7-5.33-7-9.87V6.29l7-3.11zM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4 7c0-1.8 3-2.7 4-2.7s4 .9 4 2.7V16H8v-2z"/>
+                      <div className="h-12 w-12 flex items-center justify-center shrink-0">
+                        <svg className="h-12 w-12 shadow-md rounded-2xl" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <rect width="100" height="100" rx="25" fill="url(#logo-gradient-dossier-4)" />
+                          <path d="M30 50 C 30 35, 45 35, 50 50 C 55 65, 70 65, 70 50" stroke="white" strokeWidth="8" strokeLinecap="round" fill="none" />
+                          <circle cx="30" cy="50" r="7" fill="#10B981" />
+                          <circle cx="50" cy="50" r="7" fill="white" />
+                          <circle cx="70" cy="50" r="7" fill="#F59E0B" />
+                          <defs>
+                            <linearGradient id="logo-gradient-dossier-4" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                              <stop stopColor="#4F46E5" />
+                              <stop offset="1" stopColor="#06B6D4" />
+                            </linearGradient>
+                          </defs>
                         </svg>
                       </div>
                       <div>
