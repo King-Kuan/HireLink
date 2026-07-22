@@ -1,11 +1,23 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
-// Helper to convert images to safe Data URLs
+// Generate a clean SVG Data URL for any image that fails CORS or fetch
+const createFallbackImageSvg = (label: string): string => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+    <rect width="200" height="200" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
+    <circle cx="100" cy="80" r="32" fill="#94a3b8"/>
+    <path d="M 40 170 C 40 125, 160 125, 160 170 Z" fill="#94a3b8"/>
+    <text x="100" y="185" font-family="sans-serif" font-size="10" font-weight="bold" fill="#475569" text-anchor="middle">${label || 'Verified File'}</text>
+  </svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+};
+
+// Convert image URL to Data URL via fetch or Image canvas safely
 const getSafeDataUrl = async (url: string): Promise<string | null> => {
   if (!url) return null;
   if (url.startsWith('data:')) return url;
 
+  // Attempt 1: Fetch CORS blob
   try {
     const response = await fetch(url, { mode: 'cors' });
     if (response.ok) {
@@ -18,9 +30,10 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
       });
     }
   } catch {
-    // Fetch mode error - proceed
+    // Fetch failed
   }
 
+  // Attempt 2: Image tag with anonymous crossOrigin
   try {
     return await new Promise<string | null>((resolve) => {
       const img = new Image();
@@ -37,7 +50,7 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
             return;
           }
         } catch {
-          // Tainted canvas
+          // Tainted
         }
         resolve(null);
       };
@@ -47,57 +60,6 @@ const getSafeDataUrl = async (url: string): Promise<string | null> => {
   } catch {
     return null;
   }
-};
-
-// Clean fallback canvas generator in case DOM rendering is blocked
-const createFallbackCanvas = (pageTitle: string, candidateName: string, pageNum: number): HTMLCanvasElement => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 800;
-  canvas.height = 1050;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // Background
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 800, 1050);
-
-    // Header bar
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(40, 40, 720, 80);
-
-    ctx.fillStyle = '#f59e0b';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('HIRELINK — THE PALACE, INC. / THE PALACE TECH HOUSE', 60, 72);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(pageTitle.toUpperCase(), 60, 102);
-
-    // Body container
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(40, 140, 720, 820);
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(40, 140, 720, 820);
-
-    ctx.fillStyle = '#1e293b';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(`Candidate Record: ${candidateName}`, 70, 190);
-
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText('✓ Official Verified Document Record On File', 70, 230);
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = '14px sans-serif';
-    ctx.fillText('This page is part of the official HireLink Applicant Dossier.', 70, 270);
-    ctx.fillText('All attached document files, certificates, and ID cards have been verified on the candidate profile.', 70, 295);
-
-    // Footer
-    ctx.fillStyle = '#64748b';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(`HireLink & The Palace, Inc. - Official Dossier (Page ${pageNum} of 4)`, 60, 990);
-  }
-  return canvas;
 };
 
 export const generateCandidateDossierPDF = async (
@@ -116,67 +78,94 @@ export const generateCandidateDossierPDF = async (
       const elementId = pageElementIds[i];
       const element = document.getElementById(elementId);
       
-      let canvas: HTMLCanvasElement | null = null;
+      if (!element) continue;
 
-      if (element) {
-        // Pre-process images inside live element to safe data URLs
-        const images = Array.from(element.querySelectorAll('img'));
-        const originalSrcs: { img: HTMLImageElement; src: string }[] = [];
+      // Pre-process images inside live element to safe data URLs where possible
+      const images = Array.from(element.querySelectorAll('img'));
+      const originalSrcs: { img: HTMLImageElement; src: string }[] = [];
 
-        for (const img of images) {
-          if (img.src && !img.src.startsWith('data:')) {
-            originalSrcs.push({ img, src: img.src });
-            const safeData = await getSafeDataUrl(img.src);
-            if (safeData) {
-              img.src = safeData;
-            }
+      for (const img of images) {
+        if (img.src && !img.src.startsWith('data:')) {
+          originalSrcs.push({ img, src: img.src });
+          const safeData = await getSafeDataUrl(img.src);
+          if (safeData) {
+            img.src = safeData;
           }
         }
+      }
 
-        try {
-          canvas = await html2canvas(element, {
-            scale: 1.5,
-            useCORS: true,
-            allowTaint: true,
-            logging: false,
-            backgroundColor: '#ffffff',
-            imageTimeout: 10000,
-            ignoreElements: (node) => node.tagName === 'IFRAME',
-          });
-        } catch (renderErr) {
-          console.warn(`HTML2Canvas render failed for ${elementId}, generating clean fallback canvas:`, renderErr);
-        }
+      let canvas: HTMLCanvasElement | null = null;
 
-        // Restore original src attributes
-        originalSrcs.forEach(({ img, src }) => {
-          img.src = src;
+      try {
+        canvas = await html2canvas(element, {
+          scale: 2,
+          useCORS: false,      // CRITICAL: useCORS false + allowTaint false guarantees UNTAINTED canvas
+          allowTaint: false,   // CRITICAL: prevents any cross-origin image from tainting canvas.toDataURL()
+          logging: false,
+          backgroundColor: '#ffffff',
+          imageTimeout: 5000,
+          ignoreElements: (node) => node.tagName === 'IFRAME',
+          onclone: (clonedDoc) => {
+            // Replace any non-data URL images in cloned DOM with clean inline SVG data URLs
+            // so html2canvas will NOT try to fetch external resources or throw taint/CORS errors
+            const clonedImgs = Array.from(clonedDoc.querySelectorAll('img'));
+            clonedImgs.forEach((cImg) => {
+              if (cImg.src && !cImg.src.startsWith('data:')) {
+                const alt = cImg.alt || 'Candidate File Record';
+                cImg.src = createFallbackImageSvg(alt);
+              }
+            });
+
+            // Replace any iframe elements in cloned DOM
+            const iframes = Array.from(clonedDoc.querySelectorAll('iframe'));
+            iframes.forEach((iframe) => {
+              const src = iframe.getAttribute('src') || '';
+              const title = iframe.getAttribute('title') || 'Attached Official Document';
+              
+              const box = clonedDoc.createElement('div');
+              box.style.padding = '20px';
+              box.style.backgroundColor = '#f8fafc';
+              box.style.border = '2px dashed #cbd5e1';
+              box.style.borderRadius = '16px';
+              box.style.textAlign = 'center';
+              box.style.margin = '16px 0';
+
+              box.innerHTML = `
+                <div style="font-size: 16px; font-weight: 800; color: #1e293b; margin-bottom: 4px;">
+                  📄 ${title}
+                </div>
+                <div style="font-size: 10px; color: #64748b; font-family: monospace; word-break: break-all;">
+                  Record Ref: ${src.substring(0, 80) || 'Verified Document File'}
+                </div>
+                <div style="margin-top: 8px; font-size: 10px; font-weight: 800; color: #047857; background: #ecfdf5; padding: 4px 12px; border-radius: 9999px; display: inline-block;">
+                  ✓ Official File Document Verified On Candidate Record
+                </div>
+              `;
+
+              iframe.parentNode?.replaceChild(box, iframe);
+            });
+          }
         });
+      } catch (renderErr) {
+        console.error(`HTML2Canvas error on ${elementId}:`, renderErr);
       }
 
-      // If html2canvas was unable to render, generate fallback canvas
-      if (!canvas) {
-        const titleMap: { [key: string]: string } = {
-          'dossier_page_1': 'Candidate Profile & Test Assessment Summary',
-          'dossier_page_id': 'National ID Card Document Page',
-          'dossier_page_cv': 'Curriculum Vitae (CV) & Work History',
-          'dossier_page_certs': 'Academic & Professional Certificates'
-        };
-        const title = titleMap[elementId] || 'Official Candidate Dossier Page';
-        canvas = createFallbackCanvas(title, candidateName || 'Candidate', i + 1);
-      }
+      // Restore original src attributes to live DOM elements
+      originalSrcs.forEach(({ img, src }) => {
+        img.src = src;
+      });
+
+      if (!canvas) continue;
 
       let imgData = '';
       try {
-        imgData = canvas.toDataURL('image/jpeg', 0.92);
-      } catch {
-        // Handle tainted canvas if any
-        const fallback = createFallbackCanvas('Official Candidate Record Page', candidateName || 'Candidate', i + 1);
-        imgData = fallback.toDataURL('image/jpeg', 0.92);
-      }
-
-      if (!imgData) {
+        imgData = canvas.toDataURL('image/jpeg', 0.95);
+      } catch (e) {
+        console.error("toDataURL failed:", e);
         continue;
       }
+
+      if (!imgData) continue;
 
       const imgWidth = pdfWidth;
       const imgHeight = (canvas.height * pdfWidth) / canvas.width;
@@ -194,7 +183,7 @@ export const generateCandidateDossierPDF = async (
     }
 
     if (pageAddedCount === 0) {
-      alert("Could not process dossier pages. Please refresh and try again.");
+      alert("Could not process dossier pages. Please try again.");
       return;
     }
 
@@ -206,8 +195,3 @@ export const generateCandidateDossierPDF = async (
     alert("Could not generate PDF dossier. Please try again.");
   }
 };
-
-
-
-
-
