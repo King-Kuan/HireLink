@@ -154,7 +154,7 @@ const sanitizeClonedDOMForPrint = (clonedDoc: Document, clonedElement: HTMLEleme
     span.style.padding = '4px 10px';
     span.style.borderRadius = '9999px';
     span.style.display = 'inline-block';
-    span.innerText = '✓ Official Document Verified On File';
+    span.innerText = 'Official Document Verified On File';
 
     a.parentNode?.replaceChild(span, a);
   });
@@ -175,17 +175,16 @@ const sanitizeClonedDOMForPrint = (clonedDoc: Document, clonedElement: HTMLEleme
 };
 
 /**
- * Draws a crisp diagonal background watermark on a jsPDF page.
+ * Draws a crisp, subtle background watermark on a jsPDF page without cluttering text.
  */
 const drawDiagonalWatermarkOnPdf = (pdf: jsPDF) => {
   pdf.saveGraphicsState();
-  pdf.setTextColor(215, 222, 230);
+  pdf.setTextColor(240, 243, 246); // Extremely light, clean background grey
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(13);
+  pdf.setFontSize(10);
   
-  // Rotate text -45 degrees (315deg) at center of A4 (105, 148)
-  pdf.text("HIRELINK & THE PALACE, INC. — THE PALACE TECH HOUSE", 105, 135, { angle: 315, align: 'center' });
-  pdf.text("OFFICIAL VERIFICATION WATERMARK — CONFIDENTIAL", 105, 155, { angle: 315, align: 'center' });
+  // Faint diagonal watermark centered
+  pdf.text("HIRELINK & THE PALACE, INC. - THE PALACE TECH HOUSE - OFFICIAL VERIFICATION RECORD", 105, 148, { angle: 315, align: 'center' });
   pdf.restoreGraphicsState();
 };
 
@@ -272,7 +271,7 @@ const generateNativeVectorDossierPDF = (
   pdf.rect(15, 38, 75, 6, 'F');
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(8);
-  pdf.text('✓ Official Verified Document Record On File', 17, 42.5);
+  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
 
   // Photo Frame (Right side)
   pdf.setFillColor(241, 245, 249);
@@ -393,7 +392,7 @@ const generateNativeVectorDossierPDF = (
     if (fam.contactPhone) {
       pdf.setTextColor(100, 116, 139);
       pdf.setFontSize(7);
-      pdf.text(`📞 ${fam.contactPhone}`, fx + 3, fy + 11);
+      pdf.text(`Tel: ${fam.contactPhone}`, fx + 3, fy + 11);
     }
   });
 
@@ -429,7 +428,7 @@ const generateNativeVectorDossierPDF = (
 
     pdf.setTextColor(100, 116, 139);
     pdf.setFontSize(6.5);
-    pdf.text(`📞 ${ref.contactPhone}`, rx + 3, y + 12.5);
+    pdf.text(`Tel: ${ref.contactPhone}`, rx + 3, y + 12.5);
   });
 
   // Section 5: Assessment Results
@@ -456,7 +455,7 @@ const generateNativeVectorDossierPDF = (
   pdf.text(`${app.psychometricScore || 85} / 100 Marks`, 18, y + 11);
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(7);
-  pdf.text('✓ Passed Threshold', 18, y + 15.5);
+  pdf.text('VERIFIED: Passed Threshold', 18, y + 15.5);
 
   pdf.setFillColor(236, 253, 245);
   pdf.rect(108, y, 87, 18, 'F');
@@ -489,7 +488,7 @@ const generateNativeVectorDossierPDF = (
   pdf.rect(15, 38, 75, 6, 'F');
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(8);
-  pdf.text('✓ Official Verified Document Record On File', 17, 42.5);
+  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
 
   pdf.setFontSize(10);
   pdf.setTextColor(15, 23, 42);
@@ -504,7 +503,7 @@ const generateNativeVectorDossierPDF = (
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('✓ PHYSICAL ID VERIFIED', 25, 72);
+  pdf.text('VERIFIED: Physical ID Authenticated', 25, 72);
 
   pdf.setTextColor(15, 23, 42);
   pdf.setFontSize(9);
@@ -519,7 +518,7 @@ const generateNativeVectorDossierPDF = (
 
   pdf.setTextColor(79, 70, 229);
   pdf.setFontSize(12);
-  pdf.text('📄 National Identity Card Document File', 105, 120, { align: 'center' });
+  pdf.text('National Identity Card Document File', 105, 120, { align: 'center' });
 
   pdf.setTextColor(100, 116, 139);
   pdf.setFontSize(8);
@@ -530,7 +529,7 @@ const generateNativeVectorDossierPDF = (
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('✓ Official National Identity Card File Verified On Record', 105, 141, { align: 'center' });
+  pdf.text('Official National Identity Card File Verified On Record', 105, 141, { align: 'center' });
 
 
   // --- PAGE 3: Curriculum Vitae (CV) ---
@@ -547,7 +546,7 @@ const generateNativeVectorDossierPDF = (
   pdf.rect(15, 38, 75, 6, 'F');
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(8);
-  pdf.text('✓ Official Verified Document Record On File', 17, 42.5);
+  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
 
   pdf.setFontSize(10);
   pdf.setTextColor(15, 23, 42);
@@ -635,13 +634,13 @@ const generateNativeVectorDossierPDF = (
   pdf.setTextColor(79, 70, 229);
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('📄 Curriculum Vitae (CV) Attached File Record', 105, cy + 12, { align: 'center' });
+  pdf.text('Curriculum Vitae (CV) Attached File Record', 105, cy + 12, { align: 'center' });
 
   pdf.setFillColor(236, 253, 245);
   pdf.rect(55, cy + 18, 100, 7, 'F');
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(8);
-  pdf.text('✓ Status: Official Candidate CV File Verified & Attached On Record', 105, cy + 23, { align: 'center' });
+  pdf.text('Status: Official Candidate CV File Verified & Attached On Record', 105, cy + 23, { align: 'center' });
 
 
   // --- PAGE 4: Certificates & Qualifications ---
@@ -658,7 +657,7 @@ const generateNativeVectorDossierPDF = (
   pdf.rect(15, 38, 75, 6, 'F');
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(8);
-  pdf.text('✓ Official Verified Document Record On File', 17, 42.5);
+  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
 
   pdf.setFontSize(10);
   pdf.setTextColor(15, 23, 42);
@@ -692,7 +691,7 @@ const generateNativeVectorDossierPDF = (
   pdf.setTextColor(4, 120, 87);
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('✓ OFFICIAL CERTIFICATE VERIFIED & MATCHED', 105, 112, { align: 'center' });
+  pdf.text('OFFICIAL CERTIFICATE VERIFIED & MATCHED', 105, 112, { align: 'center' });
 
   pdf.setTextColor(51, 65, 85);
   pdf.setFontSize(8);
