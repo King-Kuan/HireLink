@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import FormattedQuestionText from './FormattedQuestionText';
 import { 
   collection, 
   getDocs, 
@@ -22,6 +23,7 @@ import {
   Job, 
   Application, 
   Candidate, 
+  Exam,
   PsychometricAttempt, 
   AttendingCode, 
   ExamSession, 
@@ -57,6 +59,7 @@ import {
   Calendar,
   MapPin,
   GraduationCap,
+  Key,
   Plus,
   Trash2,
   Users,
@@ -3168,9 +3171,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                               </span>
                             </div>
 
-                            <p className="text-sm font-bold text-slate-100">
-                              {quizQuestions[currentQuestionIndex].question}
-                            </p>
+                            <div className="text-sm font-bold text-slate-100">
+                              <FormattedQuestionText text={quizQuestions[currentQuestionIndex].question} />
+                            </div>
 
                             <div className="space-y-2 pt-2">
                               {quizQuestions[currentQuestionIndex].options.map((opt: string, optIdx: number) => {
@@ -3180,13 +3183,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                                   <button
                                     key={optIdx}
                                     onClick={() => setSelectedAnswers({ ...selectedAnswers, [qId]: optIdx })}
-                                    className={`w-full text-left text-xs p-3 rounded-xl border transition-all ${
+                                    className={`w-full text-left text-xs p-3 rounded-xl border transition-all flex items-center gap-2 ${
                                       isSelected 
                                         ? "bg-indigo-950 border-indigo-500 text-indigo-200 font-semibold" 
                                         : "bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-850"
                                     }`}
                                   >
-                                    {String.fromCharCode(65 + optIdx)}. {opt}
+                                    <span className="font-mono font-bold">{String.fromCharCode(65 + optIdx)}.</span>
+                                    <FormattedQuestionText text={opt} className="inline-block" />
                                   </button>
                                 );
                               })}

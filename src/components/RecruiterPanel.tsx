@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import FormattedQuestionText from './FormattedQuestionText';
 import { 
   collection, 
   getDocs, 
@@ -1726,15 +1727,22 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                                 </span>
                                 <span className="text-emerald-400 font-bold">{q.marks} Marks</span>
                               </div>
-                              <p className="font-bold text-slate-100">Q{idx + 1}. {q.question}</p>
+                              <div className="flex items-start gap-1.5 font-bold text-slate-100">
+                                <span className="shrink-0">Q{idx + 1}.</span>
+                                <FormattedQuestionText text={q.question} className="flex-1 text-xs" />
+                              </div>
                               <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 pt-1">
                                 {q.options.map((opt, oIdx) => (
-                                  <div key={oIdx} className={`p-1.5 rounded border ${
+                                  <div key={oIdx} className={`p-1.5 rounded border flex items-center justify-between ${
                                     q.correctAnswer === oIdx 
                                       ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200 font-bold' 
                                       : 'bg-slate-900/50 border-slate-700'
                                   }`}>
-                                    {String.fromCharCode(65 + oIdx)}. {opt} {q.correctAnswer === oIdx && '✓'}
+                                    <div className="flex items-center gap-1">
+                                      <span>{String.fromCharCode(65 + oIdx)}.</span>
+                                      <FormattedQuestionText text={opt} className="inline-block" />
+                                    </div>
+                                    {q.correctAnswer === oIdx && <span>✓</span>}
                                   </div>
                                 ))}
                               </div>

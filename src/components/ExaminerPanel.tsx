@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import FormattedQuestionText from './FormattedQuestionText';
 import { 
   collection, 
   getDocs, 
@@ -50,8 +51,16 @@ export default function ExaminerPanel() {
   const [subjectCategory, setSubjectCategory] = useState<'Physics' | 'Mathematics' | 'Chemistry' | 'Biology' | 'Language' | 'General'>('General');
 
   // Toolbar & Symbol Palette States
-  const [activeSymbolTab, setActiveSymbolTab] = useState<'math' | 'physics' | 'chemistry' | 'biology' | 'language'>('math');
+  const [activeSymbolTab, setActiveSymbolTab] = useState<'math' | 'physics' | 'chemistry' | 'biology' | 'language'>('language');
   const [targetField, setTargetField] = useState<'question' | 'opt1' | 'opt2' | 'opt3' | 'opt4'>('question');
+  const [showToolbarGuide, setShowToolbarGuide] = useState<boolean>(true);
+
+  // Field Refs for Cursor & Selection Management
+  const questionRef = useRef<HTMLTextAreaElement | null>(null);
+  const opt1Ref = useRef<HTMLInputElement | null>(null);
+  const opt2Ref = useRef<HTMLInputElement | null>(null);
+  const opt3Ref = useRef<HTMLInputElement | null>(null);
+  const opt4Ref = useRef<HTMLInputElement | null>(null);
 
   // Exam Schedule Closing States
   const [examEndDate, setExamEndDate] = useState('');
@@ -158,18 +167,68 @@ export default function ExaminerPanel() {
     }
   };
 
-  // Helper to insert symbol into active target field
+  // Helper to insert symbol or format tag into active target field with cursor selection wrapping
   const handleInsertSymbol = (symbol: string) => {
+    let targetRef: HTMLTextAreaElement | HTMLInputElement | null = null;
+    let text = '';
+    let setText: (val: string) => void = () => {};
+
     if (targetField === 'question') {
-      setQuestionText(prev => prev + symbol);
+      targetRef = questionRef.current;
+      text = questionText;
+      setText = setQuestionText;
     } else if (targetField === 'opt1') {
-      setOption1(prev => prev + symbol);
+      targetRef = opt1Ref.current;
+      text = option1;
+      setText = setOption1;
     } else if (targetField === 'opt2') {
-      setOption2(prev => prev + symbol);
+      targetRef = opt2Ref.current;
+      text = option2;
+      setText = setOption2;
     } else if (targetField === 'opt3') {
-      setOption3(prev => prev + symbol);
+      targetRef = opt3Ref.current;
+      text = option3;
+      setText = setOption3;
     } else if (targetField === 'opt4') {
-      setOption4(prev => prev + symbol);
+      targetRef = opt4Ref.current;
+      text = option4;
+      setText = setOption4;
+    }
+
+    if (targetRef) {
+      const start = targetRef.selectionStart ?? text.length;
+      const end = targetRef.selectionEnd ?? text.length;
+      const selectedText = text.substring(start, end);
+
+      let newInserted = symbol;
+      if (symbol === '**Bold**') {
+        newInserted = selectedText ? `**${selectedText}**` : '**bold text**';
+      } else if (symbol === '*Italic*') {
+        newInserted = selectedText ? `*${selectedText}*` : '*italic text*';
+      } else if (symbol === '<u>Underline</u>') {
+        newInserted = selectedText ? `<u>${selectedText}</u>` : '<u>underlined text</u>';
+      } else if (symbol === '<mark>Highlight</mark>') {
+        newInserted = selectedText ? `<mark>${selectedText}</mark>` : '<mark>highlighted text</mark>';
+      } else if (symbol === '[Passage]') {
+        newInserted = selectedText ? `\n[Passage]: ${selectedText}\n` : '\n[Passage]: Type reading passage text here...\n';
+      } else if (symbol === '“Quote”') {
+        newInserted = selectedText ? `“${selectedText}”` : '“quoted text”';
+      } else if (symbol === '— Dash') {
+        newInserted = '—';
+      }
+
+      const newText = text.substring(0, start) + newInserted + text.substring(end);
+      setText(newText);
+
+      setTimeout(() => {
+        if (targetRef) {
+          targetRef.focus();
+          const newCursorPos = start + newInserted.length;
+          targetRef.setSelectionRange(newCursorPos, newCursorPos);
+        }
+      }, 10);
+    } else {
+      setText(text + symbol);
     }
   };
 
@@ -321,7 +380,10 @@ export default function ExaminerPanel() {
     physics: ['ΔE = mc²', 'v = v₀ + at', 'F = ma', 'λ', 'Ω', 'µ', 'ρ', 'τ', 'ε', 'm/s²', 'N', 'J', 'W', 'Pa', 'Hz', 'v⃗', 'a⃗', 'p⃗', 'γ', 'E = hf', 'P = IV'],
     chemistry: ['H₂O', 'CO₂', 'Fe³⁺', 'SO₄²⁻', 'CH₄', '→', '⇌', '↑', '↓', 'ΔH', 'pH', 'mol/L', '(aq)', '(g)', '(s)', '(l)', 'O₂', 'N₂', 'NaCl', 'C₆H₁₂O₆'],
     biology: ['DNA', 'RNA', 'ATP', 'NADPH', '♂', '♀', 'A-T', 'G-C', 'F₁', 'F₂', 'p² + 2pq + q²', 'Homo sapiens', 'E. coli', 'Mitosis', 'Meiosis', 'Chloroplast'],
-    language: ['**Bold**', '*Italic*', '[Reading Passage: Insert text block here]', '“Quote”', '— Em dash', '¿Question?', '« French quote »', 'Option (A)']
+    language: [
+      '**Bold**', '*Italic*', '<u>Underline</u>', '<mark>Highlight</mark>', '[Passage]', '“Quote”', '— Dash',
+      'é', 'è', 'ê', 'ë', 'à', 'â', 'ç', 'ñ', 'Ñ', 'ä', 'ö', 'ü', 'ß', '¿', '¡', '«', '»', 'ô', 'î', 'ù', 'œ', 'æ'
+    ]
   };
 
   if (!loggedInUser) {
@@ -647,6 +709,55 @@ export default function ExaminerPanel() {
                 </div>
               </div>
 
+              {/* EXPLAINER GUIDE BANNER FOR TOOLBAR & CHARACTERS */}
+              <div className="bg-indigo-950/90 text-indigo-100 rounded-2xl border border-indigo-800/80 p-4 space-y-2.5 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-bold text-xs text-indigo-300">
+                    <HelpCircle className="h-4.5 w-4.5 text-indigo-400 shrink-0" />
+                    <span className="text-sm font-extrabold text-white">How to Use Language & Formula Characters</span>
+                  </div>
+                  <button 
+                    type="button"
+                    onClick={() => setShowToolbarGuide(!showToolbarGuide)}
+                    className="text-[11px] font-bold text-indigo-300 hover:text-white underline cursor-pointer"
+                  >
+                    {showToolbarGuide ? 'Hide Guide ▲' : 'Show Guide ▼'}
+                  </button>
+                </div>
+
+                {showToolbarGuide && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 text-[11px] text-indigo-200/90 border-t border-indigo-800/60 font-sans">
+                    <div className="bg-indigo-900/60 p-3 rounded-xl border border-indigo-800 space-y-1">
+                      <div className="flex items-center gap-1.5 font-bold text-white uppercase text-[10px] tracking-wider text-indigo-300">
+                        <span className="h-4 w-4 bg-indigo-600 text-white rounded-full flex items-center justify-center text-[9px]">1</span>
+                        <span>Set Target Input</span>
+                      </div>
+                      <p className="text-slate-300 leading-relaxed">
+                        Select <strong>Insert Into</strong> (Question Statement or Options A-D) or click directly inside any text field to set your active cursor.
+                      </p>
+                    </div>
+                    <div className="bg-indigo-900/60 p-3 rounded-xl border border-indigo-800 space-y-1">
+                      <div className="flex items-center gap-1.5 font-bold text-white uppercase text-[10px] tracking-wider text-indigo-300">
+                        <span className="h-4 w-4 bg-indigo-600 text-white rounded-full flex items-center justify-center text-[9px]">2</span>
+                        <span>Highlight & Format</span>
+                      </div>
+                      <p className="text-slate-300 leading-relaxed">
+                        Highlight text and click <strong>Bold</strong>, <em>Italic</em>, <u>Underline</u>, or <mark>Highlight</mark> to format, or click language accents (<code>é</code>, <code>ñ</code>, <code>ç</code>, <code>¿</code>) to insert at cursor.
+                      </p>
+                    </div>
+                    <div className="bg-indigo-900/60 p-3 rounded-xl border border-indigo-800 space-y-1">
+                      <div className="flex items-center gap-1.5 font-bold text-white uppercase text-[10px] tracking-wider text-indigo-300">
+                        <span className="h-4 w-4 bg-indigo-600 text-white rounded-full flex items-center justify-center text-[9px]">3</span>
+                        <span>Live Formatted Effects</span>
+                      </div>
+                      <p className="text-slate-300 leading-relaxed">
+                        Formatting tags, passages, and special characters render with real visual effects in the <strong>Live Question Preview</strong> below and on candidate exam screens.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* UNIVERSAL MULTI-DISCIPLINARY QUESTION SETTING TOOLBAR */}
               <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-5 space-y-4 shadow-xl">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-3">
@@ -654,7 +765,7 @@ export default function ExaminerPanel() {
                     <Sparkles className="h-5 w-5 text-indigo-400" />
                     <div>
                       <h3 className="text-sm font-extrabold text-white">Universal Scientific & Language Exam Toolbar</h3>
-                      <p className="text-[10px] text-slate-400">Insert special signs, formulas, and formatting for Physics, Math, Chemistry, Biology, and Languages.</p>
+                      <p className="text-[10px] text-slate-400">Insert special signs, formulas, accents, and formatting for Physics, Math, Chemistry, Biology, and Languages.</p>
                     </div>
                   </div>
 
@@ -678,11 +789,11 @@ export default function ExaminerPanel() {
                 {/* Discipline Category Tabs */}
                 <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">
                   {[
+                    { id: 'language', label: 'Languages & Formatting', icon: <Languages className="h-3.5 w-3.5" /> },
                     { id: 'math', label: 'Mathematics', icon: <Binary className="h-3.5 w-3.5" /> },
                     { id: 'physics', label: 'Physics', icon: <Atom className="h-3.5 w-3.5" /> },
                     { id: 'chemistry', label: 'Chemistry', icon: <FlaskConical className="h-3.5 w-3.5" /> },
-                    { id: 'biology', label: 'Biology', icon: <Dna className="h-3.5 w-3.5" /> },
-                    { id: 'language', label: 'Languages & Text', icon: <Languages className="h-3.5 w-3.5" /> }
+                    { id: 'biology', label: 'Biology', icon: <Dna className="h-3.5 w-3.5" /> }
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -707,7 +818,7 @@ export default function ExaminerPanel() {
                       key={idx}
                       type="button"
                       onClick={() => handleInsertSymbol(sym)}
-                      className="bg-slate-800 hover:bg-indigo-600/80 text-slate-100 hover:text-white border border-slate-700 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer shadow-sm active:scale-95"
+                      className="bg-slate-800 hover:bg-indigo-600 text-slate-100 hover:text-white border border-slate-700 hover:border-indigo-500 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer shadow-sm active:scale-95"
                       title={`Click to insert "${sym}" into ${targetField}`}
                     >
                       {sym}
@@ -724,7 +835,7 @@ export default function ExaminerPanel() {
                     Create Question Sheet
                   </span>
                   <span className="text-[11px] text-slate-400 font-normal">
-                    Insert symbols using the toolbar above
+                    Insert symbols and formatting using the toolbar above
                   </span>
                 </h3>
 
@@ -739,11 +850,11 @@ export default function ExaminerPanel() {
                       className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold"
                     >
                       <option value="General">General / Cognitive Logic</option>
+                      <option value="Language">Language & Comprehension (Grammar, Passages, Vocabulary)</option>
                       <option value="Physics">Physics (Mechanics, Electricity, Thermodynamics)</option>
                       <option value="Mathematics">Mathematics (Calculus, Algebra, Geometry, Statistics)</option>
                       <option value="Chemistry">Chemistry (Organic, Inorganic, Stoichiometry)</option>
                       <option value="Biology">Biology (Genetics, Microbiology, Anatomy)</option>
-                      <option value="Language">Language & Comprehension (Grammar, Passages, Vocabulary)</option>
                     </select>
                   </div>
 
@@ -754,6 +865,7 @@ export default function ExaminerPanel() {
                       <span className="text-[10px] text-indigo-600 font-mono">Target: Question</span>
                     </div>
                     <textarea
+                      ref={questionRef}
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
                       onFocus={() => setTargetField('question')}
@@ -764,11 +876,28 @@ export default function ExaminerPanel() {
                     />
                   </div>
 
+                  {/* Live Formatted Question Preview */}
+                  {questionText.trim() && (
+                    <div className="p-3.5 bg-indigo-50/50 dark:bg-slate-950 rounded-xl border border-indigo-200 dark:border-indigo-950 space-y-1.5">
+                      <div className="flex justify-between items-center text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider">
+                        <span className="flex items-center gap-1">
+                          <Sparkles className="h-3 w-3" />
+                          Live Formatted Question Preview
+                        </span>
+                        <span className="font-mono text-slate-400 font-normal">Candidate view</span>
+                      </div>
+                      <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200">
+                        <FormattedQuestionText text={questionText} />
+                      </div>
+                    </div>
+                  )}
+
                   {/* Options Stack */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1">
                       <label className="block font-bold text-slate-600 dark:text-slate-400">Option A (Index 0)</label>
                       <input
+                        ref={opt1Ref}
                         type="text"
                         value={option1}
                         onChange={(e) => setOption1(e.target.value)}
@@ -781,6 +910,7 @@ export default function ExaminerPanel() {
                     <div className="space-y-1">
                       <label className="block font-bold text-slate-600 dark:text-slate-400">Option B (Index 1)</label>
                       <input
+                        ref={opt2Ref}
                         type="text"
                         value={option2}
                         onChange={(e) => setOption2(e.target.value)}
@@ -793,6 +923,7 @@ export default function ExaminerPanel() {
                     <div className="space-y-1">
                       <label className="block font-bold text-slate-600 dark:text-slate-400">Option C (Index 2 - Optional)</label>
                       <input
+                        ref={opt3Ref}
                         type="text"
                         value={option3}
                         onChange={(e) => setOption3(e.target.value)}
@@ -804,6 +935,7 @@ export default function ExaminerPanel() {
                     <div className="space-y-1">
                       <label className="block font-bold text-slate-600 dark:text-slate-400">Option D (Index 3 - Optional)</label>
                       <input
+                        ref={opt4Ref}
                         type="text"
                         value={option4}
                         onChange={(e) => setOption4(e.target.value)}
@@ -874,9 +1006,10 @@ export default function ExaminerPanel() {
                             <span className="text-[9px] uppercase font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 rounded">
                               {q.subjectCategory || 'General'}
                             </span>
-                            <h4 className="font-extrabold text-slate-800 dark:text-slate-100 whitespace-pre-wrap font-mono mt-1">
-                              Q{idx + 1}. {q.question}
-                            </h4>
+                            <div className="flex items-start gap-2 text-slate-800 dark:text-slate-100 mt-1">
+                              <span className="font-extrabold font-mono text-xs shrink-0">Q{idx + 1}.</span>
+                              <FormattedQuestionText text={q.question} className="flex-1 text-xs" />
+                            </div>
                           </div>
                           <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-100 dark:border-indigo-900 px-2.5 py-0.5 rounded-full shrink-0">
                             {q.marks} Marks
@@ -884,7 +1017,7 @@ export default function ExaminerPanel() {
                         </div>
 
                         {/* Options */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-2 font-mono">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-2">
                           {q.options.map((opt, oIdx) => {
                             const isCorrect = q.correctAnswer === oIdx;
                             return (
@@ -896,7 +1029,10 @@ export default function ExaminerPanel() {
                                     : 'bg-slate-50 dark:bg-slate-950 border-slate-150 dark:border-slate-850 text-slate-600 dark:text-slate-400'
                                 }`}
                               >
-                                <span>{String.fromCharCode(65 + oIdx)}. {opt}</span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold">{String.fromCharCode(65 + oIdx)}.</span>
+                                  <FormattedQuestionText text={opt} className="inline-block" />
+                                </div>
                                 {isCorrect && <Check className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400 shrink-0" />}
                               </div>
                             );
