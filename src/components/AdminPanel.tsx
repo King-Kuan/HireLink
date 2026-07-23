@@ -4,6 +4,7 @@ import {
   getDocs, 
   doc, 
   setDoc, 
+  updateDoc,
   addDoc, 
   deleteDoc,
   query, 
@@ -48,6 +49,8 @@ export default function AdminPanel() {
   // High level system statistics
   const [applications, setApplications] = useState<any[]>([]);
   const [proctorEvents, setProctorEvents] = useState<any[]>([]);
+  const [examSessions, setExamSessions] = useState<any[]>([]);
+  const [appeals, setAppeals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // New Worker Form state
@@ -133,6 +136,18 @@ export default function AdminPanel() {
       setProctorEvents(list);
     });
 
+    // 8. Listen to active exam sessions for God's Eye live surveillance
+    const unsubSessions = onSnapshot(collection(db, 'examSessions'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setExamSessions(list);
+    });
+
+    // 9. Listen to appeals
+    const unsubAppeals = onSnapshot(collection(db, 'appeals'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setAppeals(list);
+    });
+
     setLoading(false);
 
     return () => {
@@ -143,8 +158,40 @@ export default function AdminPanel() {
       unsubCerts();
       unsubApps();
       unsubProctors();
+      unsubSessions();
+      unsubAppeals();
     };
   }, []);
+
+  const handleForceTerminateSession = async (sessionId: string) => {
+    const reason = prompt('Enter official reason for force-terminating candidate exam session:', 'Cheat detection or protocol violation flagged by Admin');
+    if (!reason) return;
+    try {
+      await updateDoc(doc(db, 'examSessions', sessionId), {
+        terminated: true,
+        terminationReason: reason,
+        terminatedAt: new Date().toISOString()
+      });
+      alert("✓ Candidate exam session force-terminated via God's Eye Override.");
+    } catch (e) {
+      console.error("Error terminating session:", e);
+      alert("Failed to terminate session.");
+    }
+  };
+
+  const handleResetSessionFlags = async (sessionId: string) => {
+    if (!confirm("Are you sure you want to clear proctor flags for this candidate session?")) return;
+    try {
+      await updateDoc(doc(db, 'examSessions', sessionId), {
+        warningCount: 0,
+        terminated: false,
+        terminationReason: null
+      });
+      alert("✓ Proctor warning flags cleared.");
+    } catch (e) {
+      console.error("Error clearing session flags:", e);
+    }
+  };
 
   const handleApproveDirector = async (director: any) => {
     try {
@@ -441,45 +488,161 @@ export default function AdminPanel() {
         </button>
       </div>
 
-      {/* RENDER TAB: MONITOR */}
+      {/* RENDER TAB: MONITOR (GOD'S EYE LIVE SURVEILLANCE) */}
       {activeTab === 'monitor' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
+          {/* Top KPI Metrics Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
               <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Organizations</p>
-                <p className="text-xl font-black text-indigo-400 mt-1">{companies.length}</p>
+                <div className="flex items-center gap-1.5">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                  </span>
+                  <p className="text-[10px] text-emerald-400 font-extrabold uppercase tracking-wider">Live Examinees</p>
+                </div>
+                <p className="text-2xl font-black text-white mt-1">
+                  {examSessions.filter(s => !s.submittedAt && !s.terminated).length} active
+                </p>
               </div>
-              <Building2 className="h-7 w-7 text-indigo-400" />
+              <Activity className="h-8 w-8 text-emerald-400" />
             </div>
-            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
+
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
+              <div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Proctor Warning Flags</p>
+                <p className="text-2xl font-black text-rose-400 mt-1">{proctorEvents.length}</p>
+              </div>
+              <Fingerprint className="h-8 w-8 text-rose-400" />
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
+              <div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Candidate Appeals</p>
+                <p className="text-2xl font-black text-amber-400 mt-1">
+                  {appeals.filter(a => a.status === 'pending').length} pending
+                </p>
+              </div>
+              <ShieldAlert className="h-8 w-8 text-amber-400" />
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
               <div>
                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Applications</p>
-                <p className="text-xl font-black text-emerald-400 mt-1">{applications.length}</p>
+                <p className="text-2xl font-black text-indigo-400 mt-1">{applications.length}</p>
               </div>
-              <FileText className="h-7 w-7 text-emerald-400" />
-            </div>
-            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Proctor Events Flags</p>
-                <p className="text-xl font-black text-rose-400 mt-1">{proctorEvents.length}</p>
-              </div>
-              <Fingerprint className="h-7 w-7 text-rose-400" />
-            </div>
-            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">System Staff</p>
-                <p className="text-xl font-black text-amber-400 mt-1">{workers.length + 1} users</p>
-              </div>
-              <Shield className="h-7 w-7 text-amber-400" />
+              <FileText className="h-8 w-8 text-indigo-400" />
             </div>
           </div>
 
+          {/* LIVE CANDIDATE EXAM SURVEILLANCE MONITOR */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-slate-100 space-y-4 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Eye className="h-5 w-5 text-indigo-400 animate-pulse" />
+                  <h3 className="text-base font-extrabold text-white uppercase tracking-wider">
+                    God's Eye Live Exam Surveillance Engine
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Real-time active candidate exam feeds, anti-cheat focus telemetry, and direct admin session override controls.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-[11px] font-mono text-emerald-400 font-bold self-start sm:self-auto">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping"></span>
+                <span>REAL-TIME STREAM CONNECTED</span>
+              </div>
+            </div>
+
+            {/* Active Sessions Grid */}
+            {examSessions.filter(s => !s.submittedAt && !s.terminated).length === 0 ? (
+              <div className="bg-slate-950/60 rounded-xl p-8 border border-slate-800/80 text-center space-y-2">
+                <Eye className="h-10 w-10 text-slate-600 mx-auto" />
+                <p className="text-xs font-bold text-slate-300">No active candidate exam sessions currently in progress.</p>
+                <p className="text-[11px] text-slate-500">
+                  When candidates enter their attending code and start an exam, God's Eye live surveillance feed will appear here instantly.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {examSessions.filter(s => !s.submittedAt && !s.terminated).map((sess) => {
+                  const relatedApp = applications.find(a => a.id === sess.applicationId);
+                  const sessEvents = proctorEvents.filter(e => e.sessionId === sess.id);
+                  const isHighRisk = (sess.warningCount || sessEvents.length) >= 2;
+
+                  return (
+                    <div 
+                      key={sess.id} 
+                      className={`p-4 rounded-xl border space-y-3 transition-all ${
+                        isHighRisk 
+                          ? 'bg-rose-950/30 border-rose-600/50 shadow-rose-900/20' 
+                          : 'bg-slate-950 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <p className="font-bold text-sm text-white">
+                            {sess.candidateName || relatedApp?.candidateName || `Candidate (${sess.candidateId?.slice(-6)})`}
+                          </p>
+                          <p className="text-[11px] text-slate-400">{sess.candidateEmail || relatedApp?.candidateEmail || 'Candidate Email'}</p>
+                        </div>
+                        <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
+                          isHighRisk ? 'bg-rose-500 text-white animate-pulse' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        }`}>
+                          {isHighRisk ? 'HIGH RISK' : 'STABLE STREAM'}
+                        </span>
+                      </div>
+
+                      <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800/80 space-y-1 text-[11px] text-slate-300">
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Session ID:</span>
+                          <span className="font-mono text-slate-300">{sess.id}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Started At:</span>
+                          <span className="font-mono text-slate-300">
+                            {sess.startedAt ? new Date(sess.startedAt).toLocaleTimeString() : 'Recently'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Proctor Warnings:</span>
+                          <span className={`font-bold ${sessEvents.length > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                            {sessEvents.length} flags
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Admin God's Eye Intervention Actions */}
+                      <div className="pt-1 flex gap-2">
+                        <button
+                          onClick={() => handleResetSessionFlags(sess.id)}
+                          className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold py-1.5 px-2 rounded-lg transition-colors cursor-pointer"
+                        >
+                          Clear Warnings
+                        </button>
+                        <button
+                          onClick={() => handleForceTerminateSession(sess.id)}
+                          className="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold py-1.5 px-2 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1 shadow-sm"
+                        >
+                          <ShieldAlert className="h-3 w-3" />
+                          Force Terminate
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Stage Breakdown & Cheating Analytics */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-6">
               <div>
                 <h3 className="text-base font-bold text-slate-800 dark:text-white">Active System Activity & Analytics Reports</h3>
-                <p className="text-xs text-slate-400">Aggregated proctoring warning levels and status distributions.</p>
+                <p className="text-xs text-slate-400">Aggregated application stages breakdown and proctoring metrics.</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -500,35 +663,74 @@ export default function AdminPanel() {
                 </div>
 
                 <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-850 space-y-2 text-xs">
-                  <h4 className="font-bold text-slate-700 dark:text-slate-300">Cheating Detection Analytics</h4>
+                  <h4 className="font-bold text-slate-700 dark:text-slate-300">System Anti-Cheat Incident Summary</h4>
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-[11px]">
-                      <span className="text-slate-500">Major Proctor Failures:</span>
+                      <span className="text-slate-500">Major Anti-Cheat Violations:</span>
                       <span className="font-bold text-rose-500">{proctorEvents.filter(e => e.type === 'major').length} cases</span>
                     </div>
                     <div className="flex justify-between items-center text-[11px]">
-                      <span className="text-slate-500">Minor Focus Deviations:</span>
+                      <span className="text-slate-500">Focus Deviations & Tab Switches:</span>
                       <span className="font-bold text-amber-500">{proctorEvents.filter(e => e.type === 'minor').length} counts</span>
                     </div>
                     <div className="flex justify-between items-center text-[11px]">
-                      <span className="text-slate-500 font-bold">Total Anti-Cheat incidents:</span>
+                      <span className="text-slate-500 font-bold">Total Recorded Flags:</span>
                       <span className="font-black text-slate-700 dark:text-slate-300">{proctorEvents.length} flags</span>
                     </div>
                   </div>
                   <div className="pt-2 border-t border-slate-200/40 text-[10px] text-slate-400">
-                    Proctoring metrics indicate high-fidelity browser confinement on active assessments.
+                    Proctoring telemetry provides end-to-end browser focus and camera lock on active testing tabs.
                   </div>
                 </div>
               </div>
+
+              {/* CANDIDATE APPEALS OVERSIGHT IN GOD'S EYE */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <div className="flex justify-between items-center">
+                  <h4 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 text-amber-500" />
+                    System Candidate Appeals Overview
+                  </h4>
+                  <span className="text-[10px] bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-bold">
+                    {appeals.length} total submitted
+                  </span>
+                </div>
+
+                {appeals.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-2">No candidate appeals filed across the platform.</p>
+                ) : (
+                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                    {appeals.map((appl) => (
+                      <div key={appl.id} className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-800 flex justify-between items-center gap-3 text-xs">
+                        <div>
+                          <p className="font-bold text-slate-800 dark:text-slate-200">{appl.candidateName || 'Candidate'}</p>
+                          <p className="text-[11px] text-slate-500">{appl.jobTitle || 'Job'} • Grounds: <span className="italic">{appl.claimCategory || appl.reason}</span></p>
+                        </div>
+                        <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
+                          appl.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                          appl.status === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                          'bg-amber-100 text-amber-800'
+                        }`}>
+                          {appl.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
+            {/* Proctor Alert Feed */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4 text-xs">
-              <h3 className="font-bold text-slate-800 dark:text-white">Recent System Proctoring Alert Log</h3>
-              <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+              <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                <Fingerprint className="h-4 w-4 text-rose-500" />
+                Live Anti-Cheat Alert Stream
+              </h3>
+              <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
                 {proctorEvents.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">No proctoring violations recorded.</p>
                 ) : (
-                  proctorEvents.slice(0, 8).map((evt, idx) => (
+                  proctorEvents.slice(0, 15).map((evt, idx) => (
                     <div key={evt.id || idx} className="p-2.5 bg-rose-500/5 rounded-xl border border-rose-500/10 space-y-1 text-[11px]">
                       <div className="flex justify-between text-[10px]">
                         <span className="font-bold text-rose-500 capitalize">{evt.type} WARNING</span>

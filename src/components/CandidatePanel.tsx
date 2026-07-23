@@ -63,6 +63,7 @@ import {
   Plus,
   Trash2,
   Users,
+  X,
   Heart,
   Info,
   Eye
@@ -232,6 +233,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Appeals and Digital Signature states
   const [appealReason, setAppealReason] = useState('');
+  const [appealCategory, setAppealCategory] = useState('Missed Exam Deadline (Power/Network/Emergency)');
+  const [appealClaimDetails, setAppealClaimDetails] = useState('');
+  const [appealIncidentDate, setAppealIncidentDate] = useState('');
+  const [appealEvidenceUrl, setAppealEvidenceUrl] = useState('');
   const [activeAppealApp, setActiveAppealApp] = useState<Application | null>(null);
   const [activeOfferApp, setActiveOfferApp] = useState<Application | null>(null);
   const [signatureText, setSignatureText] = useState('');
@@ -1353,30 +1358,44 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       const deadline = new Date();
       deadline.setDate(deadline.getDate() + 4);
 
+      const targetJob = jobs.find(j => j.id === activeAppealApp.jobId);
+      const claimText = appealClaimDetails.trim() || appealReason.trim() || 'No additional narrative provided.';
+
       const newAppeal: Appeal = {
         id: appealId,
         applicationId: activeAppealApp.id,
         candidateId: profile.id,
         candidateName: profile.name,
-        jobTitle: jobs.find(j => j.id === activeAppealApp.jobId)?.title || "Selected Role",
+        candidateEmail: profile.email || 'candidate@hirelink.rw',
+        jobId: activeAppealApp.jobId,
+        jobTitle: targetJob?.title || "Selected Position",
+        companyId: activeAppealApp.companyId,
         relatedTestType: activeAppealApp.isScreenedOut ? 'screening' : (activeAppealApp.psychometricPassed === false ? 'psychometric' : 'exam'),
+        claimCategory: appealCategory,
+        claimReason: claimText,
+        evidenceUrl: appealEvidenceUrl || undefined,
+        incidentDate: appealIncidentDate || new Date().toISOString(),
         submittedAt: new Date().toISOString(),
         appealDeadline: deadline.toISOString(),
         status: 'pending',
-        reason: appealReason
+        reason: `${appealCategory}: ${claimText}`
       };
 
       await setDoc(doc(db, 'appeals', appealId), newAppeal);
 
-      // Move application back to pending appeal tracker
-      const updatedApp = {
+      // Move application to appeal status tracker
+      const updatedApp: Application = {
         ...activeAppealApp,
+        appealSubmitted: true,
+        appealId,
+        appealStatus: 'pending',
+        appealSubmittedAt: new Date().toISOString(),
         stageHistory: [
-          ...activeAppealApp.stageHistory,
+          ...(activeAppealApp.stageHistory || []),
           {
-            stage: 'rejected',
+            stage: activeAppealApp.stage,
             timestamp: new Date().toISOString(),
-            note: `Submitted appeal for test score. Reason: "${appealReason}"`
+            note: `Submitted official claim/appeal (${appealCategory}). Ground: "${claimText}"`
           }
         ]
       };
@@ -1384,8 +1403,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       setActiveAppealApp(null);
       setAppealReason('');
+      setAppealClaimDetails('');
+      setAppealEvidenceUrl('');
+      setAppealIncidentDate('');
+      alert("✓ Your appeal claim has been submitted. It is now under review by both the Recruiter and Director.");
     } catch (err) {
-      console.error(err);
+      console.error("Error posting appeal:", err);
+      alert("Failed to submit appeal. Please try again.");
     } finally {
       setActionLoading(false);
     }
@@ -3400,56 +3424,108 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         )}
       </AnimatePresence>
 
-      {/* ===================== APPEAL MODAL ===================== */}
+      {/* ===================== APPEAL & RE-EXAM CLAIM FORM MODAL ===================== */}
       <AnimatePresence>
         {activeAppealApp && (
-          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
             <motion.div 
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="bg-white rounded-2xl max-w-md w-full shadow-2xl p-6 border border-slate-200"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl max-w-lg w-full shadow-2xl p-6 border border-slate-200 space-y-4 my-8"
             >
-              <h4 className="font-extrabold text-lg text-slate-900 mb-2 flex items-center gap-1.5">
-                <ShieldAlert className="h-5 w-5 text-rose-600" />
-                {activeAppealApp.isScreenedOut ? "Submit Screening Appeal" : "Submit Assessment Appeal"}
-              </h4>
-              <p className="text-xs text-slate-500 mb-4">
-                {activeAppealApp.isScreenedOut 
-                  ? "You have a strict 2-day window following recruiter screening to file a claim or appeal." 
-                  : "You have a strict 4-day window following test termination/grading to file an appeal."
-                }
-              </p>
-
-              <form onSubmit={handlePostAppeal} className="space-y-4">
+              <div className="flex justify-between items-start">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Reason for Appeal</label>
+                  <h4 className="font-extrabold text-lg text-slate-900 flex items-center gap-1.5">
+                    <ShieldAlert className="h-5 w-5 text-amber-500" />
+                    Submit Appeal & Re-Exam Claim
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1">
+                    This official claim form will be reviewed by both the Recruiter and Organization Director for re-examination authorization.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveAppealApp(null)}
+                  className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handlePostAppeal} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Claim Grounds / Primary Reason</label>
+                  <select
+                    value={appealCategory}
+                    onChange={(e) => setAppealCategory(e.target.value)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 bg-white"
+                    required
+                  >
+                    <option value="Missed Exam Deadline (Power/Network/Emergency)">Missed Exam Deadline — Power Outage / Network Drop / Local Emergency</option>
+                    <option value="Technical Device Crash during Exam">Technical Device Crash / Browser Failure during Active Session</option>
+                    <option value="Medical or Personal Emergency">Medical or Severe Personal Emergency</option>
+                    <option value="Proctoring Disqualification Error">Unfair Anti-Cheat Disqualification / False Proctor Flag</option>
+                    <option value="Physical Exam Center Interruption">Physical Exam Center / Invigilator Interruption</option>
+                    <option value="Other Legitimate Claim Grounds">Other Legitimate Claim Grounds</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Detailed Claim Statement & Narrative</label>
                   <textarea 
-                    value={appealReason}
-                    onChange={(e) => setAppealReason(e.target.value)}
+                    value={appealClaimDetails}
+                    onChange={(e) => setAppealClaimDetails(e.target.value)}
                     rows={4}
-                    className="w-full text-sm px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-                    placeholder={activeAppealApp.isScreenedOut 
-                      ? "Explain why your CV, certificate, or experience matches the requirements, or describe any administrative discrepancies..."
-                      : "Provide details about any device malfunctions, local network drops, or requested accommodation variables..."
-                    }
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    placeholder="Provide full narrative details regarding what happened, why you missed or were disrupted, and what remedy you are requesting from the Director..."
                     required
                   />
                 </div>
 
-                <div className="flex gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Incident Date & Approx Time</label>
+                    <input 
+                      type="text"
+                      value={appealIncidentDate}
+                      onChange={(e) => setAppealIncidentDate(e.target.value)}
+                      placeholder="e.g. 2026-07-23 at 18:30"
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Supporting Evidence Link (Optional)</label>
+                    <input 
+                      type="url"
+                      value={appealEvidenceUrl}
+                      onChange={(e) => setAppealEvidenceUrl(e.target.value)}
+                      placeholder="https://drive.google.com/..."
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-[11px]">
+                  <p className="font-bold mb-0.5">⚠️ Official Review Procedure</p>
+                  <p>
+                    If your claim is found legitimate by either the Recruiter or Director, your application stage will be restored and you will be authorized for a re-examination.
+                  </p>
+                </div>
+
+                <div className="flex gap-3 pt-2">
                   <button 
                     type="button"
                     onClick={() => setActiveAppealApp(null)}
-                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button 
                     type="submit"
-                    className="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-sm"
                   >
-                    File Appeal
+                    Submit Appeal to Director
                   </button>
                 </div>
               </form>

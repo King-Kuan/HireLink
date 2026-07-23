@@ -311,8 +311,15 @@ export interface Appeal {
   applicationId: string;
   candidateId: string;
   candidateName?: string;
+  candidateEmail?: string;
+  jobId?: string;
   jobTitle?: string;
+  companyId?: string;
   relatedTestType: 'screening' | 'psychometric' | 'exam';
+  claimCategory?: string;
+  claimReason?: string;
+  evidenceUrl?: string;
+  incidentDate?: string;
   submittedAt: any;
   appealDeadline: any;
   status: 'pending' | 'approved' | 'rejected' | 'closed';

@@ -12,7 +12,7 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { OrgUser, Job, Company, Exam } from '../types';
+import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
 import { 
   Users, 
   UserPlus, 
@@ -31,6 +31,7 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
+  ShieldAlert,
   Eye,
   BookOpen
 } from 'lucide-react';
@@ -57,6 +58,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [upgradeNotes, setUpgradeNotes] = useState('');
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
+  const [appeals, setAppeals] = useState<Appeal[]>([]);
   const [upgradeSuccessMessage, setUpgradeSuccessMessage] = useState('');
 
   // Exam Vetting & Dual Approval States
@@ -146,6 +148,12 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       });
     });
 
+    // 6. Fetch Appeals
+    const unsubAppeals = onSnapshot(collection(db, 'appeals'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Appeal));
+      setAppeals(list);
+    });
+
     setLoading(false);
 
     return () => {
@@ -155,9 +163,54 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       unsubJobs();
       unsubUpgrades();
       unsubJobsAndApps();
+      unsubAppeals();
       Object.values(activeUnsubs).forEach(fn => fn());
     };
   }, [companyId]);
+
+  // Director Appeal Decision Handler
+  const handleDirectorAppealDecision = async (appeal: Appeal, accept: boolean) => {
+    try {
+      await updateDoc(doc(db, 'appeals', appeal.id), {
+        status: accept ? 'approved' : 'rejected',
+        adminNotes: `Decision processed by Director (${loggedInUser?.email || 'Director'}) on ${new Date().toLocaleDateString()}`
+      });
+
+      if (accept) {
+        // Find candidate application and restore to 'exam' stage
+        const jobsSnap = await getDocs(collection(db, 'companies', companyId, 'jobs'));
+        for (const jDoc of jobsSnap.docs) {
+          const appsCol = collection(db, 'companies', companyId, 'jobs', jDoc.id, 'applications');
+          const matchedApp = await getDocs(query(appsCol, where('candidateId', '==', appeal.candidateId)));
+          if (!matchedApp.empty) {
+            const appDoc = matchedApp.docs[0];
+            const appData = appDoc.data() as Application;
+            
+            const restoredStage = appeal.relatedTestType === 'psychometric' ? 'psychometric' : 'exam';
+            await updateDoc(doc(db, 'companies', companyId, 'jobs', jDoc.id, 'applications', appDoc.id), {
+              stage: restoredStage,
+              isStopped: false,
+              stoppedReason: null,
+              examScore: null,
+              examPassed: null,
+              appealStatus: 'approved',
+              stageHistory: [
+                ...(appData.stageHistory || []),
+                {
+                  stage: restoredStage,
+                  timestamp: new Date().toISOString(),
+                  note: `Director Appeal Approval: Claim deemed legitimate. Authorized candidate for re-examination.`
+                }
+              ]
+            });
+            break;
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Error processing appeal decision:", e);
+    }
+  };
 
   // Director Approval of Exam Suite with mandatory comment
   const handleApproveExamDirector = async (jobId: string, commentText: string) => {
@@ -924,6 +977,70 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
           </div>
 
           {/* Billing plans selection */}
+          {/* Director Candidate Appeals & Claims Review Card */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <div>
+                <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <ShieldAlert className="h-5 w-5 text-amber-500" />
+                  Candidate Appeals & Re-Exam Claims
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Review stopped application claims and authorize legitimate candidate re-examinations.
+                </p>
+              </div>
+              <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-xl">
+                {appeals.filter(a => a.status === 'pending').length} Pending
+              </span>
+            </div>
+
+            {appeals.length === 0 ? (
+              <p className="text-xs text-slate-400 italic py-2">No candidate appeals currently submitted.</p>
+            ) : (
+              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                {appeals.map((appl) => (
+                  <div key={appl.id} className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <p className="font-bold text-sm text-slate-800">{appl.candidateName}</p>
+                        <p className="text-xs text-slate-500">{appl.jobTitle} • Type: <span className="font-bold text-indigo-600 uppercase">{appl.relatedTestType}</span></p>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                        appl.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                        appl.status === 'rejected' ? 'bg-rose-100 text-rose-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {appl.status}
+                      </span>
+                    </div>
+
+                    <div className="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 italic">
+                      <p className="font-semibold not-italic text-slate-700 text-[11px] mb-1">Claim Grounds: {appl.claimCategory || 'General Appeal'}</p>
+                      "{appl.reason || appl.claimReason}"
+                    </div>
+
+                    {appl.status === 'pending' && (
+                      <div className="flex gap-2 justify-end pt-1">
+                        <button
+                          onClick={() => handleDirectorAppealDecision(appl, false)}
+                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
+                        >
+                          Reject Claim
+                        </button>
+                        <button
+                          onClick={() => handleDirectorAppealDecision(appl, true)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
+                        >
+                          Approve & Grant Re-Exam
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
             <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
               <Coins className="h-5 w-5 text-blue-600" />
