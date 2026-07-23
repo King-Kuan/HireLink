@@ -11,7 +11,7 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { OrgUser, Job, Company } from '../types';
+import { OrgUser, Job, Company, Exam } from '../types';
 import { 
   Users, 
   UserPlus, 
@@ -25,7 +25,13 @@ import {
   Coins,
   PhoneCall,
   Clock,
-  X
+  X,
+  Send,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Eye,
+  BookOpen
 } from 'lucide-react';
 
 export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
@@ -52,7 +58,24 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [applications, setApplications] = useState<any[]>([]);
   const [upgradeSuccessMessage, setUpgradeSuccessMessage] = useState('');
 
+  // Exam Vetting & Dual Approval States
+  const [exams, setExams] = useState<{ [jobId: string]: Exam }>({});
+  const [rejectingJobId, setRejectingJobId] = useState<string | null>(null);
+  const [rejectionReason, setRejectionReason] = useState<string>('');
+  const [viewingExamJobId, setViewingExamJobId] = useState<string | null>(null);
+
   useEffect(() => {
+    // 0. Listen to exams
+    const unsubExams = onSnapshot(collection(db, 'exams'), (snapshot) => {
+      const map: { [jobId: string]: Exam } = {};
+      snapshot.docs.forEach(docSnap => {
+        const eData = { id: docSnap.id, ...docSnap.data() } as Exam;
+        if (eData.jobId) {
+          map[eData.jobId] = eData;
+        }
+      });
+      setExams(map);
+    });
     // 1. Fetch Company details
     const unsubComp = onSnapshot(doc(db, 'companies', companyId), (docSnap) => {
       if (docSnap.exists()) {
@@ -123,6 +146,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     setLoading(false);
 
     return () => {
+      unsubExams();
       unsubComp();
       unsubRecruiters();
       unsubJobs();
@@ -131,6 +155,49 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       Object.values(activeUnsubs).forEach(fn => fn());
     };
   }, [companyId]);
+
+  // Director Approval of Exam Suite
+  const handleApproveExamDirector = async (jobId: string) => {
+    const exam = exams[jobId];
+    if (!exam) return;
+
+    const isRecruiterApproved = exam.recruiterApproved === true;
+    const updatedExam: Exam = {
+      ...exam,
+      directorApproved: true,
+      directorApprovedAt: new Date().toISOString(),
+      directorApprovedBy: loggedInUser?.email || 'Director',
+      directorRejectionReason: undefined,
+      status: isRecruiterApproved ? 'approved' : 'submitted_for_review'
+    };
+
+    try {
+      await setDoc(doc(db, 'exams', exam.id), updatedExam);
+    } catch (err) {
+      console.error("Error approving exam by director:", err);
+    }
+  };
+
+  // Director Rejection of Exam Suite with Reason
+  const handleRejectExamDirector = async (jobId: string, reasonText: string) => {
+    const exam = exams[jobId];
+    if (!exam || !reasonText.trim()) return;
+
+    const updatedExam: Exam = {
+      ...exam,
+      directorApproved: false,
+      directorRejectionReason: reasonText.trim(),
+      status: 'rejected'
+    };
+
+    try {
+      await setDoc(doc(db, 'exams', exam.id), updatedExam);
+      setRejectingJobId(null);
+      setRejectionReason('');
+    } catch (err) {
+      console.error("Error rejecting exam by director:", err);
+    }
+  };
 
   // Add new recruiter account
   const handleAddRecruiter = async (e: React.FormEvent) => {
@@ -439,6 +506,207 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
               </div>
             )}
           </div>
+
+          {/* Exam Suite Vetting & Dual Approval Queue */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden" id="director_exam_vetting">
+            <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                  <Send className="h-5 w-5 text-indigo-600" />
+                  <span>Exam Suite Dual Approval Queue</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Review and confirm eligibility of multi-disciplinary exams submitted by assigned technical examiners before candidate codes can be generated.
+                </p>
+              </div>
+            </div>
+
+            {jobs.length === 0 ? (
+              <div className="p-8 text-center text-slate-400">
+                <p className="font-bold text-xs">No active vacancies posted.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {jobs.map((job) => {
+                  const exam = exams[job.id];
+                  const hasQuestions = exam && exam.questions && exam.questions.length > 0;
+                  const isDirectorApproved = exam?.directorApproved === true;
+                  const isRecruiterApproved = exam?.recruiterApproved === true;
+                  const isExpanded = viewingExamJobId === job.id;
+
+                  return (
+                    <div key={job.id} className="p-5 space-y-4 hover:bg-slate-50/40 transition-colors">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-slate-800 text-sm">{job.title}</p>
+                            <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">
+                              {hasQuestions ? `${exam.questions.length} Questions Set` : 'No Questions Yet'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            Examiner: <span className="font-bold text-slate-700">{job.examinerName || job.examinerEmail || 'Not Assigned'}</span>
+                          </p>
+                          
+                          {/* Approval Status Badges */}
+                          <div className="flex items-center gap-3 pt-1">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1 ${
+                              isRecruiterApproved 
+                                ? 'bg-emerald-100 text-emerald-800' 
+                                : exam?.recruiterRejectionReason 
+                                ? 'bg-rose-100 text-rose-800' 
+                                : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              Recruiter: {isRecruiterApproved ? 'Approved ✓' : exam?.recruiterRejectionReason ? 'Rejected ✗' : 'Pending ⏳'}
+                            </span>
+
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1 ${
+                              isDirectorApproved 
+                                ? 'bg-emerald-100 text-emerald-800' 
+                                : exam?.directorRejectionReason 
+                                ? 'bg-rose-100 text-rose-800' 
+                                : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              Director: {isDirectorApproved ? 'Approved ✓' : exam?.directorRejectionReason ? 'Rejected ✗' : 'Pending ⏳'}
+                            </span>
+                          </div>
+
+                          {exam?.directorRejectionReason && (
+                            <p className="text-[10px] text-rose-600 bg-rose-50 p-2 rounded border border-rose-100 mt-1">
+                              <strong>Your Rejection Reason:</strong> "{exam.directorRejectionReason}"
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="flex items-center gap-2">
+                          {hasQuestions && (
+                            <button
+                              onClick={() => setViewingExamJobId(isExpanded ? null : job.id)}
+                              className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-xl text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>{isExpanded ? 'Hide Questions' : 'Inspect Questions'}</span>
+                            </button>
+                          )}
+
+                          {hasQuestions && (
+                            <>
+                              <button
+                                onClick={() => handleApproveExamDirector(job.id)}
+                                disabled={isDirectorApproved}
+                                className={`font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 cursor-pointer ${
+                                  isDirectorApproved 
+                                    ? 'bg-emerald-100 text-emerald-800 cursor-default' 
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                                }`}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                <span>{isDirectorApproved ? 'Director Approved ✓' : 'Approve Exam'}</span>
+                              </button>
+
+                              <button
+                                onClick={() => {
+                                  setRejectingJobId(job.id);
+                                  setRejectionReason('');
+                                }}
+                                className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 cursor-pointer"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                <span>Reject Exam</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Question Drawer Inspector */}
+                      {isExpanded && hasQuestions && (
+                        <div className="bg-slate-900 text-white rounded-xl p-4 space-y-3 mt-2 border border-slate-800 font-mono text-[11px]">
+                          <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                            <span className="font-bold text-indigo-300">Exam Question Suite ({exam.questions.length} questions)</span>
+                            <span className="text-slate-400">Total Marks: {exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)}</span>
+                          </div>
+
+                          <div className="space-y-3 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
+                            {exam.questions.map((q, idx) => (
+                              <div key={q.id || idx} className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 space-y-1.5">
+                                <div className="flex justify-between items-start">
+                                  <span className="text-[9px] bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded uppercase font-bold">
+                                    {q.subjectCategory || 'General'}
+                                  </span>
+                                  <span className="text-emerald-400 font-bold">{q.marks} Marks</span>
+                                </div>
+                                <p className="font-bold text-slate-100">Q{idx + 1}. {q.question}</p>
+                                <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 pt-1">
+                                  {q.options.map((opt, oIdx) => (
+                                    <div key={oIdx} className={`p-1.5 rounded border ${
+                                      q.correctAnswer === oIdx 
+                                        ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200 font-bold' 
+                                        : 'bg-slate-900/50 border-slate-700'
+                                    }`}>
+                                      {String.fromCharCode(65 + oIdx)}. {opt} {q.correctAnswer === oIdx && '✓'}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Director Rejection Reason Modal */}
+          {rejectingJobId && (
+            <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+                <div className="flex justify-between items-center border-b pb-3 border-slate-100 dark:border-slate-800">
+                  <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <XCircle className="h-5 w-5 text-rose-600" />
+                    <span>Reject Exam Suite</span>
+                  </h3>
+                  <button onClick={() => setRejectingJobId(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Provide specific reasons for rejecting this exam. The examiner will see your feedback so they can re-set the questions and resubmit.
+                </p>
+
+                <textarea
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  rows={4}
+                  placeholder="E.g., Questions in physics require clearer formulas and option C in Q3 has a typo..."
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono"
+                  required
+                />
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setRejectingJobId(null)}
+                    className="px-4 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold text-xs rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleRejectExamDirector(rejectingJobId, rejectionReason)}
+                    disabled={!rejectionReason.trim()}
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-sm cursor-pointer"
+                  >
+                    Submit Rejection Reason
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Active Vacancies & Exam Staffing */}
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden" id="director_vacancies_staffing">

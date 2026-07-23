@@ -152,6 +152,7 @@ export interface ExamQuestion {
   options: string[];
   correctAnswer: number; // 0-indexed correct option
   marks: number;
+  subjectCategory?: 'Physics' | 'Mathematics' | 'Chemistry' | 'Biology' | 'Language' | 'General';
 }
 
 export interface Exam {
@@ -160,6 +161,21 @@ export interface Exam {
   questions: ExamQuestion[];
   createdAt: string;
   createdBy: string;
+  
+  // Dual Review & Approval Workflow
+  status?: 'draft' | 'submitted_for_review' | 'approved' | 'rejected';
+  submittedAt?: string;
+  submittedBy?: string;
+  
+  recruiterApproved?: boolean;
+  recruiterApprovedAt?: string;
+  recruiterApprovedBy?: string;
+  recruiterRejectionReason?: string;
+  
+  directorApproved?: boolean;
+  directorApprovedAt?: string;
+  directorApprovedBy?: string;
+  directorRejectionReason?: string;
 }
 
 export interface Candidate {

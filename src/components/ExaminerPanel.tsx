@@ -22,7 +22,16 @@ import {
   HelpCircle,
   GraduationCap,
   Save,
-  BookOpen
+  BookOpen,
+  Send,
+  Atom,
+  Binary,
+  FlaskConical,
+  Dna,
+  Languages,
+  XCircle,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 
 export default function ExaminerPanel() {
@@ -38,6 +47,11 @@ export default function ExaminerPanel() {
   const [option4, setOption4] = useState('');
   const [correctOption, setCorrectOption] = useState<number>(0);
   const [marks, setMarks] = useState<number>(5);
+  const [subjectCategory, setSubjectCategory] = useState<'Physics' | 'Mathematics' | 'Chemistry' | 'Biology' | 'Language' | 'General'>('General');
+
+  // Toolbar & Symbol Palette States
+  const [activeSymbolTab, setActiveSymbolTab] = useState<'math' | 'physics' | 'chemistry' | 'biology' | 'language'>('math');
+  const [targetField, setTargetField] = useState<'question' | 'opt1' | 'opt2' | 'opt3' | 'opt4'>('question');
 
   // Exam Schedule Closing States
   const [examEndDate, setExamEndDate] = useState('');
@@ -66,7 +80,7 @@ export default function ExaminerPanel() {
             jData.id = jDoc.id;
             jData.companyId = compDoc.id;
             
-            // Check if this examiner is assigned by email
+            // Check if this examiner is assigned by email or ID
             if (
               jData.examinerEmail?.trim().toLowerCase() === loggedInUser.email?.trim().toLowerCase() ||
               jData.examinerId === loggedInUser.uid
@@ -106,7 +120,8 @@ export default function ExaminerPanel() {
           jobId: job.id,
           questions: [],
           createdAt: new Date().toISOString(),
-          createdBy: loggedInUser?.uid || 'examiner'
+          createdBy: loggedInUser?.uid || 'examiner',
+          status: 'draft'
         };
         setExam(newExam);
       }
@@ -143,6 +158,21 @@ export default function ExaminerPanel() {
     }
   };
 
+  // Helper to insert symbol into active target field
+  const handleInsertSymbol = (symbol: string) => {
+    if (targetField === 'question') {
+      setQuestionText(prev => prev + symbol);
+    } else if (targetField === 'opt1') {
+      setOption1(prev => prev + symbol);
+    } else if (targetField === 'opt2') {
+      setOption2(prev => prev + symbol);
+    } else if (targetField === 'opt3') {
+      setOption3(prev => prev + symbol);
+    } else if (targetField === 'opt4') {
+      setOption4(prev => prev + symbol);
+    }
+  };
+
   // 3. Add a new question to active exam state
   const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,12 +200,15 @@ export default function ExaminerPanel() {
       question: questionText.trim(),
       options,
       correctAnswer: correctOption,
-      marks: Number(marks) || 5
+      marks: Number(marks) || 5,
+      subjectCategory
     };
 
     const updatedExam: Exam = {
       ...exam,
-      questions: [...exam.questions, newQuestion]
+      questions: [...exam.questions, newQuestion],
+      // If questions are modified after submission, keep draft or let them submit again
+      status: exam.status === 'approved' ? 'approved' : 'draft'
     };
 
     try {
@@ -223,6 +256,53 @@ export default function ExaminerPanel() {
     }
   };
 
+  // 5. Submit Exam Suite for Dual Review & Approval (Recruiter & Director)
+  const handleSubmitExamForReview = async () => {
+    if (!exam || !selectedJob) return;
+
+    if (exam.questions.length === 0) {
+      setMessage({ type: 'error', text: 'Cannot submit an empty exam. Please add at least 1 question first.' });
+      return;
+    }
+
+    setActionLoading(true);
+    setMessage(null);
+
+    const updatedExam: Exam = {
+      ...exam,
+      status: 'submitted_for_review',
+      submittedAt: new Date().toISOString(),
+      submittedBy: loggedInUser?.email || loggedInUser?.uid || 'examiner',
+      recruiterApproved: false,
+      directorApproved: false,
+      recruiterRejectionReason: undefined,
+      directorRejectionReason: undefined
+    };
+
+    try {
+      await setDoc(doc(db, 'exams', exam.id), updatedExam);
+      setExam(updatedExam);
+      setMessage({ 
+        type: 'success', 
+        text: 'Exam suite successfully submitted for Dual Approval! Both the Recruiter and Director will review it.' 
+      });
+    } catch (err) {
+      console.error("Error submitting exam for review:", err);
+      setMessage({ type: 'error', text: 'Failed to submit exam suite for approval.' });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Palette Symbol Sets
+  const symbolSets = {
+    math: ['π', '√x', '∫', '∑', 'α', 'β', 'θ', '∞', '±', '≤', '≥', '≠', '≈', '×', '÷', 'Δ', '∂', 'f(x)', 'x²', 'x₁', '½', '¼', '¾', '∈', '∉', '∩', '∪', '⊂', 'θ°', 'lim'],
+    physics: ['ΔE = mc²', 'v = v₀ + at', 'F = ma', 'λ', 'Ω', 'µ', 'ρ', 'τ', 'ε', 'm/s²', 'N', 'J', 'W', 'Pa', 'Hz', 'v⃗', 'a⃗', 'p⃗', 'γ', 'E = hf', 'P = IV'],
+    chemistry: ['H₂O', 'CO₂', 'Fe³⁺', 'SO₄²⁻', 'CH₄', '→', '⇌', '↑', '↓', 'ΔH', 'pH', 'mol/L', '(aq)', '(g)', '(s)', '(l)', 'O₂', 'N₂', 'NaCl', 'C₆H₁₂O₆'],
+    biology: ['DNA', 'RNA', 'ATP', 'NADPH', '♂', '♀', 'A-T', 'G-C', 'F₁', 'F₂', 'p² + 2pq + q²', 'Homo sapiens', 'E. coli', 'Mitosis', 'Meiosis', 'Chloroplast'],
+    language: ['**Bold**', '*Italic*', '[Reading Passage: Insert text block here]', '“Quote”', '— Em dash', '¿Question?', '« French quote »', 'Option (A)']
+  };
+
   if (!loggedInUser) {
     return (
       <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="examiner_panel_unauth">
@@ -243,7 +323,7 @@ export default function ExaminerPanel() {
         <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex flex-col items-center justify-center space-y-4">
           <div className="h-12 w-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-            {loading ? "Loading assigned vacancies... Please wait..." : "Saving exam criteria... Please wait..."}
+            {loading ? "Loading assigned vacancies... Please wait..." : "Saving exam criteria & status... Please wait..."}
           </p>
         </div>
       )}
@@ -331,6 +411,140 @@ export default function ExaminerPanel() {
                 </div>
               )}
 
+              {/* DUAL REVIEW & APPROVAL STATUS CARD */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                      <Send className="h-4.5 w-4.5 text-indigo-600" />
+                      Exam Eligibility & Dual Approval Workflow
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Attending codes can only be generated after the exam is confirmed as eligible by BOTH the Recruiter AND Director.
+                    </p>
+                  </div>
+
+                  {/* Submission Button */}
+                  <button
+                    onClick={handleSubmitExamForReview}
+                    disabled={actionLoading || exam.questions.length === 0}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <Send className="h-4 w-4" />
+                    <span>
+                      {exam.status === 'submitted_for_review' 
+                        ? 'Resubmit Exam Suite for Approval' 
+                        : exam.status === 'approved' 
+                        ? 'Update & Resubmit for Approval' 
+                        : 'Submit Exam Suite for Approval'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Status Badges & Details */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  
+                  {/* Recruiter Review Status */}
+                  <div className={`p-4 rounded-xl border flex flex-col justify-between space-y-2 ${
+                    exam.recruiterApproved 
+                      ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 text-emerald-900 dark:text-emerald-300' 
+                      : exam.recruiterRejectionReason 
+                      ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 text-rose-900 dark:text-rose-300' 
+                      : 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 text-amber-900 dark:text-amber-300'
+                  }`}>
+                    <div className="flex justify-between items-center">
+                      <span className="font-extrabold text-[11px] uppercase tracking-wider">1. Recruiter Approval</span>
+                      {exam.recruiterApproved ? (
+                        <span className="bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" /> Approved
+                        </span>
+                      ) : exam.recruiterRejectionReason ? (
+                        <span className="bg-rose-600 text-white font-bold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <XCircle className="h-3 w-3" /> Rejected
+                        </span>
+                      ) : (
+                        <span className="bg-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <Clock className="h-3 w-3" /> Pending
+                        </span>
+                      )}
+                    </div>
+                    {exam.recruiterRejectionReason && (
+                      <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-rose-200 text-[11px] space-y-0.5 mt-1">
+                        <strong className="text-rose-700 block font-bold">Recruiter Rejection Feedback:</strong>
+                        <p className="italic text-slate-700 dark:text-slate-300">"{exam.recruiterRejectionReason}"</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Director Review Status */}
+                  <div className={`p-4 rounded-xl border flex flex-col justify-between space-y-2 ${
+                    exam.directorApproved 
+                      ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 text-emerald-900 dark:text-emerald-300' 
+                      : exam.directorRejectionReason 
+                      ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 text-rose-900 dark:text-rose-300' 
+                      : 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 text-amber-900 dark:text-amber-300'
+                  }`}>
+                    <div className="flex justify-between items-center">
+                      <span className="font-extrabold text-[11px] uppercase tracking-wider">2. Director Approval</span>
+                      {exam.directorApproved ? (
+                        <span className="bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" /> Approved
+                        </span>
+                      ) : exam.directorRejectionReason ? (
+                        <span className="bg-rose-600 text-white font-bold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <XCircle className="h-3 w-3" /> Rejected
+                        </span>
+                      ) : (
+                        <span className="bg-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <Clock className="h-3 w-3" /> Pending
+                        </span>
+                      )}
+                    </div>
+                    {exam.directorRejectionReason && (
+                      <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-rose-200 text-[11px] space-y-0.5 mt-1">
+                        <strong className="text-rose-700 block font-bold">Director Rejection Feedback:</strong>
+                        <p className="italic text-slate-700 dark:text-slate-300">"{exam.directorRejectionReason}"</p>
+                      </div>
+                    )}
+                  </div>
+
+                </div>
+
+                {/* Global Status Banner */}
+                <div className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                  exam.recruiterApproved && exam.directorApproved
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    : (exam.recruiterRejectionReason || exam.directorRejectionReason)
+                    ? 'bg-rose-100 text-rose-800 border-rose-300'
+                    : exam.status === 'submitted_for_review'
+                    ? 'bg-blue-100 text-blue-800 border-blue-300'
+                    : 'bg-slate-100 text-slate-700 border-slate-300'
+                }`}>
+                  {exam.recruiterApproved && exam.directorApproved ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span>Exam fully approved by both Recruiter and Director. Attending code generation is unlocked.</span>
+                    </>
+                  ) : (exam.recruiterRejectionReason || exam.directorRejectionReason) ? (
+                    <>
+                      <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                      <span>Exam was rejected. Please review the reasons above, modify/re-set the questions, and resubmit for review.</span>
+                    </>
+                  ) : exam.status === 'submitted_for_review' ? (
+                    <>
+                      <Clock className="h-4 w-4 text-blue-600 shrink-0" />
+                      <span>Exam submitted for review. Waiting for both Recruiter and Director to approve.</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="h-4 w-4 text-slate-500 shrink-0" />
+                      <span>Draft status. Add all required questions and click "Submit Exam Suite for Approval".</span>
+                    </>
+                  )}
+                </div>
+
+              </div>
+
               {/* Exam Availability & Schedule Card */}
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4">
                 <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -394,24 +608,119 @@ export default function ExaminerPanel() {
                 </div>
               </div>
 
+              {/* UNIVERSAL MULTI-DISCIPLINARY QUESTION SETTING TOOLBAR */}
+              <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-5 space-y-4 shadow-xl">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-5 w-5 text-indigo-400" />
+                    <div>
+                      <h3 className="text-sm font-extrabold text-white">Universal Scientific & Language Exam Toolbar</h3>
+                      <p className="text-[10px] text-slate-400">Insert special signs, formulas, and formatting for Physics, Math, Chemistry, Biology, and Languages.</p>
+                    </div>
+                  </div>
+
+                  {/* Target Field Selector */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase">Insert Into:</span>
+                    <select
+                      value={targetField}
+                      onChange={(e) => setTargetField(e.target.value as any)}
+                      className="bg-slate-800 text-indigo-300 border border-slate-700 text-xs rounded-xl px-2.5 py-1 font-bold cursor-pointer focus:outline-none"
+                    >
+                      <option value="question">Question Statement</option>
+                      <option value="opt1">Option A</option>
+                      <option value="opt2">Option B</option>
+                      <option value="opt3">Option C</option>
+                      <option value="opt4">Option D</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Discipline Category Tabs */}
+                <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">
+                  {[
+                    { id: 'math', label: 'Mathematics', icon: <Binary className="h-3.5 w-3.5" /> },
+                    { id: 'physics', label: 'Physics', icon: <Atom className="h-3.5 w-3.5" /> },
+                    { id: 'chemistry', label: 'Chemistry', icon: <FlaskConical className="h-3.5 w-3.5" /> },
+                    { id: 'biology', label: 'Biology', icon: <Dna className="h-3.5 w-3.5" /> },
+                    { id: 'language', label: 'Languages & Text', icon: <Languages className="h-3.5 w-3.5" /> }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveSymbolTab(tab.id as any)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        activeSymbolTab === tab.id 
+                          ? 'bg-indigo-600 text-white shadow-md' 
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {tab.icon}
+                      <span>{tab.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Symbol / Formula Chips Grid */}
+                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto pr-1 scrollbar-thin">
+                  {symbolSets[activeSymbolTab].map((sym, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleInsertSymbol(sym)}
+                      className="bg-slate-800 hover:bg-indigo-600/80 text-slate-100 hover:text-white border border-slate-700 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer shadow-sm active:scale-95"
+                      title={`Click to insert "${sym}" into ${targetField}`}
+                    >
+                      {sym}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Add Question Card */}
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4">
-                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <Plus className="h-4.5 w-4.5 text-indigo-600" />
-                  Create Multiple Choice Question
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4 shadow-sm">
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                  <span className="flex items-center gap-1.5">
+                    <Plus className="h-4.5 w-4.5 text-indigo-600" />
+                    Create Question Sheet
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-normal">
+                    Insert symbols using the toolbar above
+                  </span>
                 </h3>
 
                 <form onSubmit={handleAddQuestion} className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
                   
+                  {/* Subject Category Selector */}
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-600 dark:text-slate-400">Question Discipline / Category</label>
+                    <select
+                      value={subjectCategory}
+                      onChange={(e) => setSubjectCategory(e.target.value as any)}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold"
+                    >
+                      <option value="General">General / Cognitive Logic</option>
+                      <option value="Physics">Physics (Mechanics, Electricity, Thermodynamics)</option>
+                      <option value="Mathematics">Mathematics (Calculus, Algebra, Geometry, Statistics)</option>
+                      <option value="Chemistry">Chemistry (Organic, Inorganic, Stoichiometry)</option>
+                      <option value="Biology">Biology (Genetics, Microbiology, Anatomy)</option>
+                      <option value="Language">Language & Comprehension (Grammar, Passages, Vocabulary)</option>
+                    </select>
+                  </div>
+
                   {/* Question Statement */}
                   <div className="space-y-1">
-                    <label className="block font-bold text-slate-600 dark:text-slate-400">Question Statement</label>
+                    <div className="flex justify-between items-center">
+                      <label className="block font-bold text-slate-600 dark:text-slate-400">Question Statement</label>
+                      <span className="text-[10px] text-indigo-600 font-mono">Target: Question</span>
+                    </div>
                     <textarea
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
+                      onFocus={() => setTargetField('question')}
                       rows={3}
-                      placeholder="Enter the technical or academic question here..."
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-3 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      placeholder="Enter the technical, scientific or language question here..."
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-3 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
                       required
                     />
                   </div>
@@ -424,8 +733,9 @@ export default function ExaminerPanel() {
                         type="text"
                         value={option1}
                         onChange={(e) => setOption1(e.target.value)}
+                        onFocus={() => setTargetField('opt1')}
                         placeholder="Option A statement"
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none font-mono"
                         required
                       />
                     </div>
@@ -435,8 +745,9 @@ export default function ExaminerPanel() {
                         type="text"
                         value={option2}
                         onChange={(e) => setOption2(e.target.value)}
+                        onFocus={() => setTargetField('opt2')}
                         placeholder="Option B statement"
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none font-mono"
                         required
                       />
                     </div>
@@ -446,8 +757,9 @@ export default function ExaminerPanel() {
                         type="text"
                         value={option3}
                         onChange={(e) => setOption3(e.target.value)}
+                        onFocus={() => setTargetField('opt3')}
                         placeholder="Option C statement"
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none font-mono"
                       />
                     </div>
                     <div className="space-y-1">
@@ -456,8 +768,9 @@ export default function ExaminerPanel() {
                         type="text"
                         value={option4}
                         onChange={(e) => setOption4(e.target.value)}
+                        onFocus={() => setTargetField('opt4')}
                         placeholder="Option D statement"
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none font-mono"
                       />
                     </div>
                   </div>
@@ -469,7 +782,7 @@ export default function ExaminerPanel() {
                       <select
                         value={correctOption}
                         onChange={(e) => setCorrectOption(Number(e.target.value))}
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs cursor-pointer focus:outline-none"
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs cursor-pointer focus:outline-none font-bold"
                       >
                         <option value={0}>Option A</option>
                         <option value={1}>Option B</option>
@@ -485,7 +798,7 @@ export default function ExaminerPanel() {
                         max={100}
                         value={marks}
                         onChange={(e) => setMarks(Number(e.target.value))}
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none"
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none font-bold"
                         required
                       />
                     </div>
@@ -493,7 +806,7 @@ export default function ExaminerPanel() {
 
                   <button
                     type="submit"
-                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase"
+                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider"
                   >
                     <Plus className="h-4.5 w-4.5" />
                     <span>Save Question to Pool</span>
@@ -503,9 +816,12 @@ export default function ExaminerPanel() {
               </div>
 
               {/* Existing Questions List */}
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4">
-                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  Design Audit Tracker: Current Questions ({exam.questions.length})
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4 shadow-sm">
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-3 flex justify-between items-center">
+                  <span>Current Question Pool ({exam.questions.length})</span>
+                  <span className="text-[10px] bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 font-mono px-2 py-0.5 rounded">
+                    Total Marks: {exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)}
+                  </span>
                 </h3>
 
                 {exam.questions.length === 0 ? (
@@ -515,16 +831,21 @@ export default function ExaminerPanel() {
                     {exam.questions.map((q, idx) => (
                       <div key={q.id} className="border border-slate-100 dark:border-slate-800 rounded-xl p-4 space-y-3 hover:border-slate-200 dark:hover:border-slate-700 transition-all text-xs">
                         <div className="flex justify-between items-start gap-4">
-                          <h4 className="font-extrabold text-slate-800 dark:text-slate-100 flex-1">
-                            Q{idx + 1}. {q.question}
-                          </h4>
+                          <div className="space-y-1 flex-1">
+                            <span className="text-[9px] uppercase font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 rounded">
+                              {q.subjectCategory || 'General'}
+                            </span>
+                            <h4 className="font-extrabold text-slate-800 dark:text-slate-100 whitespace-pre-wrap font-mono mt-1">
+                              Q{idx + 1}. {q.question}
+                            </h4>
+                          </div>
                           <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-100 dark:border-indigo-900 px-2.5 py-0.5 rounded-full shrink-0">
                             {q.marks} Marks
                           </span>
                         </div>
 
                         {/* Options */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-2 font-mono">
                           {q.options.map((opt, oIdx) => {
                             const isCorrect = q.correctAnswer === oIdx;
                             return (

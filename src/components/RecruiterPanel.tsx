@@ -18,7 +18,8 @@ import {
   AttendingCode, 
   ProctoringEvent, 
   Appeal,
-  AllowedCertificate
+  AllowedCertificate,
+  Exam
 } from '../types';
 import { 
   Briefcase, 
@@ -51,9 +52,15 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [proctoringEvents, setProctoringEvents] = useState<ProctoringEvent[]>([]);
   const [appeals, setAppeals] = useState<Appeal[]>([]);
   const [candidates, setCandidates] = useState<{ [id: string]: Candidate }>({});
+  const [exams, setExams] = useState<{ [jobId: string]: Exam }>({});
   
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'exams-review' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+
+  // Exam Review & Rejection States
+  const [rejectingExamJobId, setRejectingExamJobId] = useState<string | null>(null);
+  const [rejectionReasonText, setRejectionReasonText] = useState<string>('');
+  const [viewingExamJobId, setViewingExamJobId] = useState<string | null>(null);
 
   // Job Vacancy Filter Card State to prevent applications mixing up
   const [selectedVacancyFilter, setSelectedVacancyFilter] = useState<string>('ALL');
@@ -165,6 +172,18 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       setAppeals(list);
     });
 
+    // 7. Listen to exams
+    const unsubExams = onSnapshot(collection(db, 'exams'), (snapshot) => {
+      const map: { [jobId: string]: Exam } = {};
+      snapshot.docs.forEach(docSnap => {
+        const eData = { id: docSnap.id, ...docSnap.data() } as Exam;
+        if (eData.jobId) {
+          map[eData.jobId] = eData;
+        }
+      });
+      setExams(map);
+    });
+
     setLoading(false);
 
     return () => {
@@ -174,8 +193,58 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       unsubEvents();
       unsubAppeals();
       unsubCertificates();
+      unsubExams();
     };
   }, []);
+
+  // Recruiter Exam Suite Approval
+  const handleApproveExamRecruiter = async (jobId: string) => {
+    const exam = exams[jobId];
+    if (!exam) return;
+
+    const isDirectorApproved = exam.directorApproved === true;
+    const updatedExam: Exam = {
+      ...exam,
+      recruiterApproved: true,
+      recruiterApprovedAt: new Date().toISOString(),
+      recruiterApprovedBy: loggedInUser?.email || 'Recruiter',
+      recruiterRejectionReason: undefined,
+      status: isDirectorApproved ? 'approved' : 'submitted_for_review'
+    };
+
+    try {
+      setActionLoading(true);
+      await setDoc(doc(db, 'exams', exam.id), updatedExam);
+    } catch (err) {
+      console.error("Error approving exam by recruiter:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Recruiter Exam Suite Rejection with Reason
+  const handleRejectExamRecruiter = async (jobId: string, reasonText: string) => {
+    const exam = exams[jobId];
+    if (!exam || !reasonText.trim()) return;
+
+    const updatedExam: Exam = {
+      ...exam,
+      recruiterApproved: false,
+      recruiterRejectionReason: reasonText.trim(),
+      status: 'rejected'
+    };
+
+    try {
+      setActionLoading(true);
+      await setDoc(doc(db, 'exams', exam.id), updatedExam);
+      setRejectingExamJobId(null);
+      setRejectionReasonText('');
+    } catch (err) {
+      console.error("Error rejecting exam by recruiter:", err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   // Post new job listing
   const handleCreateJob = async (e: React.FormEvent) => {
@@ -446,6 +515,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
   // Generate attend code: HL-XXXX-XXXX
   const handleGenerateCode = async (app: Application) => {
+    // 1. Verify exam existence & question count
+    const exam = exams[app.jobId];
+    if (!exam || !exam.questions || exam.questions.length === 0) {
+      alert("Cannot Generate Attending Code:\nThe assigned technical examiner has not set up any questions for this job's exam yet.");
+      return;
+    }
+
+    // 2. Verify dual approval by Recruiter AND Director
+    if (!exam.recruiterApproved || !exam.directorApproved) {
+      alert(`Cannot Generate Attending Code:\nThe exam suite for "${jobs.find(j => j.id === app.jobId)?.title || 'this vacancy'}" is NOT fully approved.\n\nDual Approval Status:\n• Recruiter Approved: ${exam.recruiterApproved ? 'YES ✓' : 'NO ✗'}\n• Director Approved: ${exam.directorApproved ? 'YES ✓' : 'NO ✗'}\n\nBoth the Recruiter AND the Director must confirm the exam as eligible before attending codes can be issued.`);
+      return;
+    }
+
     const codeId = `code_${Date.now()}`;
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // No O,0,I,1
     let randomPart1 = '';
@@ -464,7 +546,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examId: `exam_${app.jobId}`,
         applicationId: app.id,
         code,
-        generatedBy: "rec_001",
+        generatedBy: loggedInUser?.email || "recruiter",
         deliveredInPerson: true,
         deliveredAt: new Date().toISOString(),
         used: false,
@@ -473,6 +555,23 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
       await setDoc(doc(db, 'attendingCodes', codeId), newCode);
       setAttendingCodes(prev => [...prev, newCode]);
+
+      // If candidate is in 'shortlisted' stage, transition to 'exam' sitting stage
+      if (app.stage === 'shortlisted') {
+        const updatedApp = {
+          ...app,
+          stage: 'exam',
+          stageHistory: [
+            ...(app.stageHistory || []),
+            {
+              stage: 'exam',
+              timestamp: new Date().toISOString(),
+              note: "Shortlisted candidate promoted to Exam sitting stage upon receiving in-person attending code."
+            }
+          ]
+        };
+        await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+      }
     } catch (e) {
       console.error(e);
     }
@@ -592,6 +691,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
           { key: 'jobs', label: 'Create & Manage Jobs', icon: <Briefcase className="h-4 w-4" /> },
           { key: 'pipeline', label: 'Applicant Pipeline', icon: <Users className="h-4 w-4" /> },
           { key: 'psychometric-passed', label: 'Psychometric Passed', icon: <Award className="h-4 w-4" /> },
+          { key: 'exams-review', label: 'Exam Dual Vetting', icon: <ShieldCheck className="h-4 w-4" /> },
           { key: 'codes', label: 'Attending Codes', icon: <Key className="h-4 w-4" /> },
           { key: 'proctoring', label: 'Live Proctor Surveillance', icon: <Radio className="h-4 w-4" /> },
           { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, icon: <AlertTriangle className="h-4 w-4" /> }
@@ -1463,47 +1563,279 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         </div>
       )}
 
+      {/* ===================== TAB: EXAM DUAL VETTING & APPROVAL ===================== */}
+      {activeTab === 'exams-review' && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-indigo-600" />
+                <span>Exam Suite Vetting & Eligibility Dual Approval</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">
+                Review questions set by technical examiners across disciplines (Physics, Math, Chemistry, Biology, Languages). Both Recruiter AND Director must approve before attending codes can be generated.
+              </p>
+            </div>
+          </div>
+
+          {jobs.length === 0 ? (
+            <p className="text-xs text-slate-500 italic p-4 text-center">No active job vacancies created.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {jobs.map((job) => {
+                const exam = exams[job.id];
+                const hasQuestions = exam && exam.questions && exam.questions.length > 0;
+                const isRecruiterApproved = exam?.recruiterApproved === true;
+                const isDirectorApproved = exam?.directorApproved === true;
+                const isExpanded = viewingExamJobId === job.id;
+
+                return (
+                  <div key={job.id} className="py-5 space-y-4 hover:bg-slate-50/40 transition-colors">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-bold text-slate-800 text-sm">{job.title}</p>
+                          <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">
+                            {hasQuestions ? `${exam.questions.length} Questions Set` : 'No Questions Set Yet'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Assigned Examiner: <strong className="text-slate-700">{job.examinerName || job.examinerEmail || 'Unassigned'}</strong>
+                        </p>
+
+                        {/* Dual Status Badges */}
+                        <div className="flex items-center gap-2 pt-1">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+                            isRecruiterApproved 
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
+                              : exam?.recruiterRejectionReason 
+                              ? 'bg-rose-100 text-rose-800 border border-rose-200' 
+                              : 'bg-amber-100 text-amber-800 border border-amber-200'
+                          }`}>
+                            Recruiter: {isRecruiterApproved ? 'Approved ✓' : exam?.recruiterRejectionReason ? 'Rejected ✗' : 'Pending ⏳'}
+                          </span>
+
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+                            isDirectorApproved 
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
+                              : exam?.directorRejectionReason 
+                              ? 'bg-rose-100 text-rose-800 border border-rose-200' 
+                              : 'bg-amber-100 text-amber-800 border border-amber-200'
+                          }`}>
+                            Director: {isDirectorApproved ? 'Approved ✓' : exam?.directorRejectionReason ? 'Rejected ✗' : 'Pending ⏳'}
+                          </span>
+                        </div>
+
+                        {exam?.recruiterRejectionReason && (
+                          <p className="text-[10px] text-rose-600 bg-rose-50 p-2 rounded border border-rose-100 mt-1">
+                            <strong>Recruiter Rejection Feedback:</strong> "{exam.recruiterRejectionReason}"
+                          </p>
+                        )}
+                        {exam?.directorRejectionReason && (
+                          <p className="text-[10px] text-rose-600 bg-rose-50 p-2 rounded border border-rose-100 mt-1">
+                            <strong>Director Rejection Feedback:</strong> "{exam.directorRejectionReason}"
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {hasQuestions && (
+                          <button
+                            onClick={() => setViewingExamJobId(isExpanded ? null : job.id)}
+                            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-xl text-[10px] flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>{isExpanded ? 'Hide Questions' : 'Inspect Questions'}</span>
+                          </button>
+                        )}
+
+                        {hasQuestions && (
+                          <>
+                            <button
+                              onClick={() => handleApproveExamRecruiter(job.id)}
+                              disabled={isRecruiterApproved || actionLoading}
+                              className={`font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 cursor-pointer ${
+                                isRecruiterApproved 
+                                  ? 'bg-emerald-100 text-emerald-800 cursor-default' 
+                                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                              }`}
+                            >
+                              <CheckCircle className="h-3.5 w-3.5" />
+                              <span>{isRecruiterApproved ? 'Recruiter Approved ✓' : 'Approve Exam'}</span>
+                            </button>
+
+                            <button
+                              onClick={() => {
+                                setRejectingExamJobId(job.id);
+                                setRejectionReasonText('');
+                              }}
+                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Reject Exam</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Question Drawer Inspector */}
+                    {isExpanded && hasQuestions && (
+                      <div className="bg-slate-900 text-white rounded-xl p-4 space-y-3 mt-2 border border-slate-800 font-mono text-[11px]">
+                        <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                          <span className="font-bold text-indigo-300">Question Suite Inspection ({exam.questions.length} questions)</span>
+                          <span className="text-slate-400">Total Score: {exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)} Marks</span>
+                        </div>
+
+                        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
+                          {exam.questions.map((q, idx) => (
+                            <div key={q.id || idx} className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 space-y-1.5">
+                              <div className="flex justify-between items-start">
+                                <span className="text-[9px] bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded uppercase font-bold">
+                                  {q.subjectCategory || 'General'}
+                                </span>
+                                <span className="text-emerald-400 font-bold">{q.marks} Marks</span>
+                              </div>
+                              <p className="font-bold text-slate-100">Q{idx + 1}. {q.question}</p>
+                              <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 pt-1">
+                                {q.options.map((opt, oIdx) => (
+                                  <div key={oIdx} className={`p-1.5 rounded border ${
+                                    q.correctAnswer === oIdx 
+                                      ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200 font-bold' 
+                                      : 'bg-slate-900/50 border-slate-700'
+                                  }`}>
+                                    {String.fromCharCode(65 + oIdx)}. {opt} {q.correctAnswer === oIdx && '✓'}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Recruiter Rejection Modal */}
+      {rejectingExamJobId && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b pb-3 border-slate-100 dark:border-slate-800">
+              <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <XCircle className="h-5 w-5 text-rose-600" />
+                <span>Reject Exam Suite (Recruiter)</span>
+              </h3>
+              <button onClick={() => setRejectingExamJobId(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Provide feedback for the examiner detailing why this exam is rejected. The examiner will use this to modify questions and resubmit.
+            </p>
+
+            <textarea
+              value={rejectionReasonText}
+              onChange={(e) => setRejectionReasonText(e.target.value)}
+              rows={4}
+              placeholder="E.g., Please add 3 more questions covering advanced biology and correct typo in question 4..."
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono"
+              required
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => setRejectingExamJobId(null)}
+                className="px-4 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold text-xs rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleRejectExamRecruiter(rejectingExamJobId, rejectionReasonText)}
+                disabled={!rejectionReasonText.trim()}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-sm cursor-pointer"
+              >
+                Submit Rejection Feedback
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ===================== TAB 3: ATTENDING CODES ===================== */}
       {activeTab === 'codes' && !loading && (
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6">
           <div>
             <h3 className="text-lg font-bold text-slate-800">In-Person Attending Codes</h3>
             <p className="text-xs text-slate-400 mt-1">
-              Codes are issued to verified candidates physically present in the examination room. HL-XXXX-XXXX.
+              Codes are issued to verified shortlisted candidates physically present in the examination hall.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Left Column: List candidates waiting for codes */}
+            {/* Left Column: List shortlisted & exam stage candidates waiting for codes */}
             <div className="space-y-4">
-              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Ready to generate codes</h4>
-              {applications.filter(app => app.stage === 'exam').length === 0 ? (
-                <p className="text-xs text-slate-500 italic">No candidates currently sitting in the "Exam" stage.</p>
+              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Ready to generate codes (Shortlisted Candidates)</h4>
+              {applications.filter(app => app.stage === 'shortlisted' || app.stage === 'exam').length === 0 ? (
+                <p className="text-xs text-slate-500 italic">No candidates currently assigned as "Shortlisted" or in "Exam" stage.</p>
               ) : (
-                applications.filter(app => app.stage === 'exam').map(app => {
+                applications.filter(app => app.stage === 'shortlisted' || app.stage === 'exam').map(app => {
                   const job = jobs.find(j => j.id === app.jobId);
                   const code = attendingCodes.find(c => c.applicationId === app.id);
+                  const exam = exams[app.jobId];
+                  const isDualApproved = exam?.recruiterApproved && exam?.directorApproved;
+
                   return (
-                    <div key={app.id} className="border border-slate-100 rounded-xl p-4 flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-slate-800 text-xs">{app.candidateName}</p>
-                        <p className="text-[10px] text-slate-500">{job?.title}</p>
+                    <div key={app.id} className="border border-slate-100 rounded-xl p-4 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-slate-800 text-xs">{app.candidateName}</p>
+                            <span className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded uppercase ${
+                              app.stage === 'shortlisted' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'
+                            }`}>
+                              {app.stage === 'shortlisted' ? 'Shortlisted' : 'Sitting Exam'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-0.5">{job?.title}</p>
+                        </div>
+
+                        {code ? (
+                          <div className="text-right">
+                            <p className="text-xs font-mono font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
+                              {code.code}
+                            </p>
+                            <p className="text-[9px] text-slate-400 mt-0.5">{code.used ? 'Used ✓' : 'Unused'}</p>
+                          </div>
+                        ) : (
+                          <button 
+                            onClick={() => handleGenerateCode(app)}
+                            className={`font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors cursor-pointer ${
+                              isDualApproved 
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' 
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200'
+                            }`}
+                            title={isDualApproved ? "Generate Exam Attending Code" : "Exam pending dual approval by Recruiter & Director"}
+                          >
+                            {isDualApproved ? 'Generate Code' : 'Exam Dual Approval Required'}
+                          </button>
+                        )}
                       </div>
 
-                      {code ? (
-                        <div className="text-right">
-                          <p className="text-xs font-mono font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-                            {code.code}
-                          </p>
-                          <p className="text-[9px] text-slate-400 mt-0.5">{code.used ? 'Used ✓' : 'Unused'}</p>
+                      {/* Approval Status Indicator under Candidate */}
+                      {!code && (
+                        <div className="text-[10px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100 flex items-center justify-between">
+                          <span>Exam Suite Eligibility:</span>
+                          <span className={`font-bold ${isDualApproved ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            {isDualApproved ? 'Dual Approved ✓' : 'Pending Approval ⏳'}
+                          </span>
                         </div>
-                      ) : (
-                        <button 
-                          onClick={() => handleGenerateCode(app)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors cursor-pointer"
-                        >
-                          Generate Code
-                        </button>
                       )}
                     </div>
                   );
