@@ -106,6 +106,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [profile, setProfile] = useState<Candidate | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [exams, setExams] = useState<{ [jobId: string]: Exam }>({});
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -389,6 +390,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             });
           }
         }
+
+        // 4. Listen to exams collection for real-time vetting updates
+        const unsubExams = onSnapshot(collection(db, 'exams'), (snap) => {
+          const exMap: { [jobId: string]: Exam } = {};
+          snap.docs.forEach(doc => {
+            const exData = doc.data() as Exam;
+            exData.id = doc.id;
+            if (exData.jobId) {
+              exMap[exData.jobId] = exData;
+            }
+          });
+          setExams(exMap);
+        });
 
         setLoading(false);
       } catch (err) {
@@ -2672,45 +2686,79 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                               </div>
                             )}
 
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-bold text-slate-800">Secure Job Exam Portal</p>
-                                <p className="text-xs text-slate-500">
-                                  Your in-person attending code is issued by monitors at the physical testing hall.
-                                </p>
-                              </div>
-                              <button 
-                                onClick={() => setShowExamInput(showExamInput === app.id ? null : app.id)}
-                                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                              >
-                                Enter Attending Code
-                              </button>
-                            </div>
+                             {/* Dual Approval Guard for Candidate Attending Code */}
+                             {(() => {
+                               const activeExam = exams[job.id];
+                               const isExamApproved = activeExam?.recruiterApproved === true && activeExam?.directorApproved === true;
 
-                            {showExamInput === app.id && (
-                              <div className="p-3 bg-white rounded-xl border border-slate-100 space-y-2 mt-2">
-                                <label className="block text-xs font-medium text-slate-600">Enter Code (Format: HL-XXXX-XXXX)</label>
-                                <div className="flex gap-2">
-                                  <input 
-                                    type="text" 
-                                    value={attendingCodeText}
-                                    onChange={(e) => setAttendingCodeText(e.target.value.toUpperCase())}
-                                    className="flex-1 text-sm font-mono tracking-wider px-3 py-1.5 border border-slate-200 rounded-xl focus:outline-none"
-                                    placeholder="HL-7X4K-29QD"
-                                  />
-                                  <button 
-                                    onClick={() => handleVerifyExamCode(app, job)}
-                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                                  >
-                                    Verify & Start
-                                  </button>
-                                </div>
-                                {examError && <p className="text-xs text-rose-600">{examError}</p>}
-                                <p className="text-[10px] text-slate-400 font-mono">
-                                  💡 Recruiter can generate this in the Recruiter Dashboard under "Attending Codes".
-                                </p>
-                              </div>
-                            )}
+                               return (
+                                 <div className="space-y-3">
+                                   {!isExamApproved && (
+                                     <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-xl text-xs text-amber-800 dark:text-amber-300 font-medium flex items-start gap-2">
+                                       <Clock className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                                       <div>
+                                         <p className="font-bold">Exam Pending Vetting Approval</p>
+                                         <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
+                                           The exam suite for this position is currently under review by the Recruiter and Director. Attending code entry is disabled until the exam is officially approved. Please wait for Recruiter approval.
+                                         </p>
+                                       </div>
+                                     </div>
+                                   )}
+
+                                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                     <div>
+                                       <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Secure Job Exam Portal</p>
+                                       <p className="text-xs text-slate-500 dark:text-slate-400">
+                                         Your in-person attending code is issued by monitors at the physical testing hall once the exam is approved.
+                                       </p>
+                                     </div>
+                                     <button 
+                                       onClick={() => {
+                                         if (!isExamApproved) {
+                                           alert("Exam suite is pending Recruiter and Director approval. Please wait for approval before entering your attending code.");
+                                           return;
+                                         }
+                                         setShowExamInput(showExamInput === app.id ? null : app.id);
+                                       }}
+                                       disabled={!isExamApproved}
+                                       className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+                                         isExamApproved 
+                                           ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-sm' 
+                                           : 'bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed'
+                                       }`}
+                                     >
+                                       <Key className="h-3.5 w-3.5" />
+                                       <span>{isExamApproved ? 'Enter Attending Code' : 'Awaiting Exam Approval'}</span>
+                                     </button>
+                                   </div>
+
+                                   {showExamInput === app.id && isExamApproved && (
+                                     <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2 mt-2">
+                                       <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">Enter Code (Format: HL-XXXX-XXXX)</label>
+                                       <div className="flex gap-2">
+                                         <input 
+                                           type="text" 
+                                           value={attendingCodeText}
+                                           onChange={(e) => setAttendingCodeText(e.target.value.toUpperCase())}
+                                           className="flex-1 text-sm font-mono tracking-wider px-3 py-1.5 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 rounded-xl focus:outline-none"
+                                           placeholder="HL-7X4K-29QD"
+                                         />
+                                         <button 
+                                           onClick={() => handleVerifyExamCode(app, job)}
+                                           className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                                         >
+                                           Verify & Start
+                                         </button>
+                                       </div>
+                                       {examError && <p className="text-xs text-rose-600">{examError}</p>}
+                                       <p className="text-[10px] text-slate-400 font-mono">
+                                         💡 Recruiter can generate this in the Recruiter Dashboard under "Attending Codes".
+                                       </p>
+                                     </div>
+                                   )}
+                                 </div>
+                               );
+                             })()}
                           </div>
                         )}
 

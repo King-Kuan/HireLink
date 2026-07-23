@@ -170,11 +170,13 @@ export interface Exam {
   recruiterApproved?: boolean;
   recruiterApprovedAt?: string;
   recruiterApprovedBy?: string;
+  recruiterApprovalComment?: string;
   recruiterRejectionReason?: string;
   
   directorApproved?: boolean;
   directorApprovedAt?: string;
   directorApprovedBy?: string;
+  directorApprovalComment?: string;
   directorRejectionReason?: string;
 }
 

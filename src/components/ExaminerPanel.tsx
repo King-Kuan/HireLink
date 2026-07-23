@@ -178,6 +178,11 @@ export default function ExaminerPanel() {
     e.preventDefault();
     if (!exam || !selectedJob) return;
 
+    if (exam.status === 'submitted_for_review' || exam.status === 'approved') {
+      setMessage({ type: 'error', text: 'Exam suite is locked for review/approved state. Modifications are disabled until reviewer feedback is given.' });
+      return;
+    }
+
     if (!questionText.trim() || !option1.trim() || !option2.trim()) {
       setMessage({ type: 'error', text: 'Questions must have a statement and at least two options.' });
       return;
@@ -207,8 +212,7 @@ export default function ExaminerPanel() {
     const updatedExam: Exam = {
       ...exam,
       questions: [...exam.questions, newQuestion],
-      // If questions are modified after submission, keep draft or let them submit again
-      status: exam.status === 'approved' ? 'approved' : 'draft'
+      status: 'draft'
     };
 
     try {
@@ -235,13 +239,20 @@ export default function ExaminerPanel() {
   // 4. Delete a question from active exam
   const handleDeleteQuestion = async (qId: string) => {
     if (!exam) return;
+
+    if (exam.status === 'submitted_for_review' || exam.status === 'approved') {
+      setMessage({ type: 'error', text: 'Exam suite is locked while under review or approved. Questions cannot be removed.' });
+      return;
+    }
+
     setActionLoading(true);
     setMessage(null);
 
     const updatedQuestions = exam.questions.filter(q => q.id !== qId);
     const updatedExam: Exam = {
       ...exam,
-      questions: updatedQuestions
+      questions: updatedQuestions,
+      status: 'draft'
     };
 
     try {
@@ -260,6 +271,16 @@ export default function ExaminerPanel() {
   const handleSubmitExamForReview = async () => {
     if (!exam || !selectedJob) return;
 
+    if (exam.status === 'submitted_for_review') {
+      setMessage({ type: 'info', text: 'Exam suite is already submitted and currently under review by Recruiter and Director.' });
+      return;
+    }
+
+    if (exam.status === 'approved') {
+      setMessage({ type: 'info', text: 'Exam suite is already fully approved by Recruiter and Director.' });
+      return;
+    }
+
     if (exam.questions.length === 0) {
       setMessage({ type: 'error', text: 'Cannot submit an empty exam. Please add at least 1 question first.' });
       return;
@@ -275,8 +296,8 @@ export default function ExaminerPanel() {
       submittedBy: loggedInUser?.email || loggedInUser?.uid || 'examiner',
       recruiterApproved: false,
       directorApproved: false,
-      recruiterRejectionReason: undefined,
-      directorRejectionReason: undefined
+      recruiterRejectionReason: '',
+      directorRejectionReason: ''
     };
 
     try {
@@ -288,7 +309,7 @@ export default function ExaminerPanel() {
       });
     } catch (err) {
       console.error("Error submitting exam for review:", err);
-      setMessage({ type: 'error', text: 'Failed to submit exam suite for approval.' });
+      setMessage({ type: 'error', text: 'Failed to submit exam suite for approval. Please try again.' });
     } finally {
       setActionLoading(false);
     }
@@ -427,15 +448,21 @@ export default function ExaminerPanel() {
                   {/* Submission Button */}
                   <button
                     onClick={handleSubmitExamForReview}
-                    disabled={actionLoading || exam.questions.length === 0}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                    disabled={actionLoading || exam.questions.length === 0 || exam.status === 'submitted_for_review' || exam.status === 'approved'}
+                    className={`font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-sm flex items-center gap-2 shrink-0 ${
+                      exam.status === 'submitted_for_review' || exam.status === 'approved'
+                        ? 'bg-slate-200 text-slate-500 cursor-not-allowed dark:bg-slate-800 dark:text-slate-400'
+                        : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shadow-md'
+                    }`}
                   >
                     <Send className="h-4 w-4" />
                     <span>
                       {exam.status === 'submitted_for_review' 
-                        ? 'Resubmit Exam Suite for Approval' 
+                        ? 'Submitted & Pending Review ⏳' 
                         : exam.status === 'approved' 
-                        ? 'Update & Resubmit for Approval' 
+                        ? 'Exam Suite Dual Approved ✓' 
+                        : exam.status === 'rejected'
+                        ? 'Resubmit Exam Suite for Review 🚀'
                         : 'Submit Exam Suite for Approval'}
                     </span>
                   </button>
@@ -468,6 +495,12 @@ export default function ExaminerPanel() {
                         </span>
                       )}
                     </div>
+                    {exam.recruiterApprovalComment && (
+                      <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-emerald-200 text-[11px] space-y-0.5 mt-1">
+                        <strong className="text-emerald-700 block font-bold">Recruiter Approval Note:</strong>
+                        <p className="italic text-slate-700 dark:text-slate-300">"{exam.recruiterApprovalComment}"</p>
+                      </div>
+                    )}
                     {exam.recruiterRejectionReason && (
                       <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-rose-200 text-[11px] space-y-0.5 mt-1">
                         <strong className="text-rose-700 block font-bold">Recruiter Rejection Feedback:</strong>
@@ -500,6 +533,12 @@ export default function ExaminerPanel() {
                         </span>
                       )}
                     </div>
+                    {exam.directorApprovalComment && (
+                      <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-emerald-200 text-[11px] space-y-0.5 mt-1">
+                        <strong className="text-emerald-700 block font-bold">Director Approval Note:</strong>
+                        <p className="italic text-slate-700 dark:text-slate-300">"{exam.directorApprovalComment}"</p>
+                      </div>
+                    )}
                     {exam.directorRejectionReason && (
                       <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-rose-200 text-[11px] space-y-0.5 mt-1">
                         <strong className="text-rose-700 block font-bold">Director Rejection Feedback:</strong>
