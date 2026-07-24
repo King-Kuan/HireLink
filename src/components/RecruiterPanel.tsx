@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 
 export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
+  const [companyInfo, setCompanyInfo] = useState<Company | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [attendingCodes, setAttendingCodes] = useState<AttendingCode[]>([]);
@@ -112,6 +113,13 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [editEmploymentType, setEditEmploymentType] = useState<'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time'>('Under-Contract');
 
   useEffect(() => {
+    // Listen to Company details
+    const unsubCompany = onSnapshot(doc(db, 'companies', companyId), (docSnap) => {
+      if (docSnap.exists()) {
+        setCompanyInfo({ id: docSnap.id, ...docSnap.data() } as Company);
+      }
+    });
+
     // 7. Listen to allowed certificates from database
     const unsubCertificates = onSnapshot(collection(db, 'allowed_certificates'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AllowedCertificate));
@@ -266,6 +274,27 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   // Post new job listing
   const handleCreateJob = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // 1. Check if institution workspace is disabled or cancelled
+    if (companyInfo?.status === 'disabled' || companyInfo?.status === 'cancelled' || companyInfo?.billingStatus === 'Cancelled') {
+      alert("⚠️ Your institution workspace is currently disabled or canceled. You cannot post new vacancies until re-enabled by the Coordinator.");
+      return;
+    }
+
+    // 2. Free Plan 2-vacancies per year limit rule
+    const currentYear = new Date().getFullYear();
+    const jobsThisYear = jobs.filter(j => {
+      const year = j.createdAt ? new Date(j.createdAt).getFullYear() : currentYear;
+      return year === currentYear;
+    });
+
+    const isFreePlan = !companyInfo?.plan || companyInfo?.plan === 'Free';
+
+    if (isFreePlan && jobsThisYear.length >= 2) {
+      alert(`⚠️ Free Plan Vacancy Limit Reached!\n\nFree accounts for whole institutions allow posting only 2 vacancies per year.\n\nYour institution has already posted ${jobsThisYear.length} vacancies in ${currentYear}.\n\nTo post unlimited vacancies, please ask your Director to apply for an upgrade to the Growth Plan (9,000 RWF/month) or Enterprise Grade Plan.`);
+      return;
+    }
+
     const jobId = `job_${Date.now()}`;
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random()*1000);
 
@@ -304,6 +333,13 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       };
 
       await setDoc(doc(db, 'companies', companyId, 'jobs', jobId), newJob);
+
+      // Track vacancy count
+      await setDoc(doc(db, 'companies', companyId), {
+        vacancyCountThisYear: (companyInfo?.vacancyCountThisYear || jobsThisYear.length) + 1,
+        lastVacancyResetYear: currentYear
+      }, { merge: true });
+
       setJobs(prev => [...prev, newJob]);
       setShowCreateForm(false);
       setTitle('');
@@ -682,6 +718,35 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       </div>
     );
   }
+
+  if (companyInfo && (companyInfo.status === 'disabled' || companyInfo.status === 'cancelled' || companyInfo.billingStatus === 'Cancelled')) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto my-12 bg-rose-500/10 border-2 border-rose-500/30 rounded-2xl text-center space-y-5 shadow-2xl">
+        <AlertTriangle className="w-16 h-16 text-rose-500 mx-auto animate-bounce" />
+        <h2 className="text-2xl font-black text-rose-600 dark:text-rose-400 uppercase tracking-tight">
+          Institutional Workspace Disabled / Canceled
+        </h2>
+        <p className="text-slate-700 dark:text-slate-300 max-w-2xl mx-auto text-sm leading-relaxed font-medium">
+          Access to <strong className="text-slate-900 dark:text-white font-bold">{companyInfo.name}</strong> workspace has been suspended or canceled by the HireLink Central Coordinator / Admin. In accordance with platform security policy, <strong>all workers and vacancy data for this institution are completely hidden from public view and candidate listings</strong> until re-enabled by the Coordinator.
+        </p>
+        <div className="pt-2 flex items-center justify-center gap-4">
+          <a 
+            href="mailto:support@ndangira.rw" 
+            className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black shadow-lg transition-all text-xs uppercase tracking-wider"
+          >
+            Contact HireLink Coordinator
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const currentYear = new Date().getFullYear();
+  const jobsThisYearCount = jobs.filter(j => {
+    const year = j.createdAt ? new Date(j.createdAt).getFullYear() : currentYear;
+    return year === currentYear;
+  }).length;
+  const currentPlan = companyInfo?.plan || 'Free';
 
   return (
     <div className="space-y-6" id="recruiter_panel_root">

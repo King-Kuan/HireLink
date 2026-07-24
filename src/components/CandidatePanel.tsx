@@ -366,6 +366,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         const jobsList: Job[] = [];
         for (const companyDoc of jSnap.docs) {
           const compData = companyDoc.data();
+          // Filter out disabled/cancelled institution jobs
+          if (compData.status === 'disabled' || compData.status === 'cancelled' || compData.billingStatus === 'Cancelled') {
+            continue;
+          }
           const jColSnap = await getDocs(collection(db, 'companies', companyDoc.id, 'jobs'));
           jColSnap.docs.forEach(doc => {
             const jData = doc.data() as Job;

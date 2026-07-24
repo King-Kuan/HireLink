@@ -1,11 +1,41 @@
 export type UserRole = 'candidate' | 'recruiter' | 'director' | 'admin' | 'coordinator' | 'registrar' | 'examiner';
 
+export interface MonthlyPaymentRecord {
+  monthIndex: number; // 1 to 12
+  monthLabel: string; // e.g. "Month 1 (Jan)", "Month 2 (Feb)"
+  paid: boolean;
+  paidAt?: string;
+  amountRWF?: number;
+}
+
 export interface Company {
   id: string;
   name: string;
   plan: 'Free' | 'Growth' | 'Enterprise';
-  billingStatus: 'Active' | 'Delinquent';
+  billingStatus: 'Active' | 'Delinquent' | 'Cancelled';
+  status?: 'active' | 'disabled' | 'pending_cancellation' | 'cancellation_approved';
   directorId: string;
+  
+  // Subscription & Monthly Payment Tracking (Growth Tier: 9,000 RWF/mo)
+  monthlyPayments?: MonthlyPaymentRecord[];
+  subscriptionStartDate?: string;
+  subscriptionEndDate?: string;
+  
+  // Cancellation Request Workflow
+  cancellationRequested?: boolean;
+  cancellationReason?: string;
+  cancellationRequestedAt?: string;
+  cancellationApprovedByAdmin?: boolean;
+  cancellationApprovedByCoordinator?: boolean;
+  cancellationEffectiveDate?: string;
+
+  // Upgrade Request Workflow
+  upgradeRequestedPlan?: 'Growth' | 'Enterprise' | null;
+  upgradeRequestStatus?: 'pending' | 'approved' | 'rejected' | null;
+
+  // Vacancy Posting Tracker
+  vacancyCountThisYear?: number;
+  lastVacancyResetYear?: number;
 }
 
 export interface OrgUser {

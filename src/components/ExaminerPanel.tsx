@@ -83,6 +83,10 @@ export default function ExaminerPanel() {
         const assigned: Job[] = [];
         
         for (const compDoc of companiesSnap.docs) {
+          const compData = compDoc.data();
+          if (compData.status === 'disabled' || compData.status === 'cancelled' || compData.billingStatus === 'Cancelled') {
+            continue;
+          }
           const jobsSnap = await getDocs(collection(db, 'companies', compDoc.id, 'jobs'));
           jobsSnap.docs.forEach(jDoc => {
             const jData = jDoc.data() as Job;

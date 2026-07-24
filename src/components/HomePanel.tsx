@@ -116,6 +116,12 @@ export default function HomePanel({
         
         for (const compDoc of companiesSnap.docs) {
           const compData = compDoc.data();
+
+          // Rule: If an institution is canceled or disabled, all of its vacancies/data are hidden from public view
+          if (compData.status === 'disabled' || compData.status === 'cancelled' || compData.billingStatus === 'Cancelled') {
+            continue;
+          }
+
           const jobsSnap = await getDocs(collection(db, 'companies', compDoc.id, 'jobs'));
           
           jobsSnap.docs.forEach(jDoc => {
@@ -126,7 +132,7 @@ export default function HomePanel({
               jData.companyId = compDoc.id;
               jData.companyName = compData.name;
               // Add custom billing tier category for filtering
-              (jData as any).companyCategory = compData.plan || 'Growth';
+              (jData as any).companyCategory = compData.plan || 'Free';
               allJobs.push(jData);
             }
           });

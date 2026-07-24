@@ -180,6 +180,74 @@ export default function CoordinatorPanel() {
     }
   };
 
+  // Toggle Month Paid status for Growth Tier (9,000 RWF/mo)
+  const handleToggleMonthPayment = async (company: Company, monthIndex: number) => {
+    try {
+      const months = company.monthlyPayments && company.monthlyPayments.length === 12 
+        ? [...company.monthlyPayments] 
+        : Array.from({ length: 12 }, (_, i) => ({ monthIndex: i, monthName: `Month ${i+1}`, paid: false }));
+
+      const currentMonth = months[monthIndex];
+      months[monthIndex] = {
+        ...currentMonth,
+        paid: !currentMonth.paid,
+        amountRwf: 9000,
+        paidAt: !currentMonth.paid ? new Date().toISOString() : undefined,
+        recordedByCoordinator: !currentMonth.paid ? (loggedInUser?.name || 'Coordinator') : undefined
+      };
+
+      await setDoc(doc(db, 'companies', company.id), {
+        monthlyPayments: months
+      }, { merge: true });
+
+      alert(`✓ Month ${monthIndex + 1} marked as ${!currentMonth.paid ? 'PAID (9,000 RWF)' : 'UNPAID'} for ${company.name}.`);
+    } catch (err) {
+      console.error("Error toggling monthly payment:", err);
+    }
+  };
+
+  // Toggle Institution Workspace Status (Disable / Enable)
+  const handleToggleInstitutionStatus = async (company: Company) => {
+    const isCurrentlyActive = company.status === 'active' || !company.status;
+    const newStatus = isCurrentlyActive ? 'disabled' : 'active';
+    const newBilling = isCurrentlyActive ? 'Suspended' : 'Active';
+
+    const confirmMsg = isCurrentlyActive
+      ? `Are you sure you want to DISABLE ${company.name}?\n\n⚠️ As per system policy, disabling an institution will immediately hide ALL of its workers, recruiters, and vacancy data from candidate and public listings until re-enabled by the Coordinator.`
+      : `Are you sure you want to RE-ENABLE ${company.name}?\n\n✓ Re-enabling will restore visibility of all workers and vacancy listings to candidates.`;
+
+    if (window.confirm(confirmMsg)) {
+      try {
+        await setDoc(doc(db, 'companies', company.id), {
+          status: newStatus,
+          billingStatus: newBilling
+        }, { merge: true });
+
+        alert(`✓ Institution ${company.name} has been ${newStatus.toUpperCase()} successfully.`);
+      } catch (err) {
+        console.error("Error toggling institution status:", err);
+      }
+    }
+  };
+
+  // Approve Cancellation by Coordinator
+  const handleApproveCancellationByCoordinator = async (company: Company) => {
+    if (window.confirm(`Approve subscription cancellation for ${company.name}?\n\nNote: Cancellation will take effect at the end of the subscription period, after which the institution will revert to Free mode (max 2 vacancies/year).`)) {
+      try {
+        await setDoc(doc(db, 'companies', company.id), {
+          cancellationApprovedByCoordinator: true,
+          cancellationRequested: false,
+          status: 'active',
+          plan: 'Free'
+        }, { merge: true });
+
+        alert(`✓ Cancellation approved for ${company.name}. The institution has reverted to Free Mode (max 2 vacancies/year).`);
+      } catch (err) {
+        console.error("Error approving cancellation:", err);
+      }
+    }
+  };
+
   // Upload Question with Duplicate check algorithm (90% Levenshtein threshold)
   const handleUploadQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -505,51 +573,172 @@ export default function CoordinatorPanel() {
             </div>
           </div>
 
-          {/* Directory of Active Directors */}
+          {/* Directory of Active Institutions & Subscription Hub */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
-            <h4 className="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">Active Organizations & Directors</h4>
-            <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
-              {directors.filter(d => d.status === 'approved').map((d) => {
-                const assocCompany = companies.find(c => c.directorId === d.id || c.id === `comp_${d.id}`);
-                return (
-                  <div key={d.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-2 text-xs">
-                    <div className="flex justify-between items-start">
-                      <div className="truncate pr-2">
-                        <p className="font-extrabold text-slate-800 dark:text-white truncate">{d.institutionName || `${d.name}'s Inst`}</p>
-                        <p className="text-[10px] text-slate-500 font-medium truncate">Dir: {d.name} ({d.email})</p>
-                      </div>
-                      <span className="text-[9px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-black px-1.5 py-0.5 rounded uppercase shrink-0">
-                        ACTIVE
-                      </span>
-                    </div>
+            <div>
+              <h4 className="font-bold text-xs text-slate-800 dark:text-white uppercase tracking-wider flex items-center justify-between">
+                <span>Institutional Subscriptions & Tiers</span>
+                <span className="text-[10px] bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 font-extrabold px-2 py-0.5 rounded-full">
+                  {companies.length} Registered
+                </span>
+              </h4>
+              <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                Manage subscription tiers, record 9,000 RWF monthly payments, review cancellation requests, or disable/enable workspaces.
+              </p>
+            </div>
 
-                    <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-slate-400 font-medium border-t border-slate-100 dark:border-slate-800 pt-2">
-                      <div>
-                        <span className="text-slate-500 font-bold block uppercase text-[8px] tracking-wider">Plan Level</span>
-                        <span className="font-extrabold text-indigo-600 dark:text-indigo-400">{assocCompany?.plan || 'Growth'} Edition</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 font-bold block uppercase text-[8px] tracking-wider">Contact Phone</span>
-                        <span className="font-mono font-bold text-slate-700 dark:text-slate-300">{d.phone || 'None'}</span>
-                      </div>
-                      <div className="col-span-2 mt-1">
-                        <span className="text-slate-500 font-bold block uppercase text-[8px] tracking-wider">Sector Category</span>
-                        <span className="text-slate-700 dark:text-slate-300">{d.institutionCategory || 'Private / Academic'}</span>
-                      </div>
-                    </div>
+            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+              {companies.length === 0 ? (
+                <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-xl text-center border border-dashed border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] text-slate-400 font-semibold">No institutions registered yet.</p>
+                </div>
+              ) : (
+                companies.map((comp) => {
+                  const assocDirector = directors.find(d => d.id === comp.directorId || `comp_${d.id}` === comp.id);
+                  const isGrowth = comp.plan === 'Growth';
+                  const isFree = comp.plan === 'Free' || !comp.plan;
+                  const isEnterprise = comp.plan === 'Enterprise';
+                  const isDisabled = comp.status === 'disabled' || comp.status === 'cancelled' || comp.billingStatus === 'Cancelled';
 
-                    <div className="pt-1.5 flex gap-2">
-                      <button
-                        onClick={() => setContactingDirector(d)}
-                        className="w-full text-center py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-[10px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 font-bold flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <Mail className="h-3 w-3" />
-                        <span>Log Support Callback</span>
-                      </button>
+                  const monthlyPayments = comp.monthlyPayments && comp.monthlyPayments.length === 12
+                    ? comp.monthlyPayments
+                    : Array.from({ length: 12 }, (_, i) => ({ monthIndex: i, monthName: `Month ${i+1}`, paid: false }));
+
+                  return (
+                    <div 
+                      key={comp.id} 
+                      className={`p-3.5 border rounded-xl space-y-3 text-xs transition-all ${
+                        isDisabled 
+                          ? 'bg-rose-50/20 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40' 
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-150 dark:border-slate-850'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start">
+                        <div className="truncate pr-2">
+                          <p className="font-extrabold text-slate-800 dark:text-white text-[13px] truncate">{comp.name}</p>
+                          {assocDirector && (
+                            <p className="text-[10px] text-slate-500 font-medium truncate">Director: {assocDirector.name} ({assocDirector.email})</p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
+                            isFree ? 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200' :
+                            isGrowth ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' :
+                            'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200'
+                          }`}>
+                            {comp.plan || 'Free'}
+                          </span>
+
+                          {isDisabled ? (
+                            <span className="text-[9px] bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200 font-black px-1.5 py-0.5 rounded uppercase">
+                              DISABLED
+                            </span>
+                          ) : (
+                            <span className="text-[9px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-black px-1.5 py-0.5 rounded uppercase">
+                              ACTIVE
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Tier Info & Vacancies */}
+                      <div className="bg-white/60 dark:bg-slate-900/60 p-2.5 rounded-lg border border-slate-200/50 dark:border-slate-800/50 space-y-1 text-[11px]">
+                        {isFree && (
+                          <p className="text-slate-600 dark:text-slate-300 font-medium">
+                            • <strong>Free Tier:</strong> Max 2 vacancies per year.
+                          </p>
+                        )}
+                        {isGrowth && (
+                          <p className="text-slate-600 dark:text-slate-300 font-medium">
+                            • <strong>Growth Level (9,000 RWF/mo):</strong> Unlimited vacancies allowed. Renewed yearly by Coordinator.
+                          </p>
+                        )}
+                        {isEnterprise && (
+                          <p className="text-slate-600 dark:text-slate-300 font-medium">
+                            • <strong>Enterprise Grade:</strong> Unlimited vacancies + HireLink deep hands-on recruitment support.
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 12-Month Payment Matrix for Growth Tier */}
+                      {isGrowth && (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex justify-between items-center text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                            <span>Monthly Payments Matrix (9,000 RWF / month):</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
+                              {monthlyPayments.filter(m => m.paid).length} / 12 Months Paid
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-4 sm:grid-cols-6 gap-1">
+                            {monthlyPayments.map((m, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => handleToggleMonthPayment(comp, idx)}
+                                title={m.paid ? `Paid on ${new Date(m.paidAt || '').toLocaleDateString()}` : `Click to mark Month ${idx+1} as Paid (9,000 RWF)`}
+                                className={`py-1 px-1 rounded text-[9px] font-black border transition-all cursor-pointer text-center ${
+                                  m.paid 
+                                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm' 
+                                    : 'bg-white dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                                }`}
+                              >
+                                M{idx + 1} {m.paid ? '✓' : '9k'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Cancellation Request Section */}
+                      {comp.cancellationRequested && (
+                        <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg space-y-2">
+                          <div className="flex justify-between items-center">
+                            <p className="text-[11px] font-black text-amber-900 dark:text-amber-300">
+                              ⚠️ Director Requested Subscription Cancellation
+                            </p>
+                            <span className="text-[9px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.5 rounded">
+                              Pending Approval
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-amber-800 dark:text-amber-400 italic">
+                            "{comp.cancellationReason || 'No reason provided.'}"
+                          </p>
+                          <button
+                            onClick={() => handleApproveCancellationByCoordinator(comp)}
+                            className="w-full bg-amber-600 hover:bg-amber-700 text-white font-black py-1.5 rounded-lg text-[10px] uppercase tracking-wider cursor-pointer shadow-sm"
+                          >
+                            Approve Cancellation (Revert to Free Mode at Expiry)
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Action Buttons */}
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                        {assocDirector && (
+                          <button
+                            onClick={() => setContactingDirector(assocDirector)}
+                            className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold py-1.5 rounded-lg text-[10px] flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Mail className="h-3 w-3 text-indigo-500" />
+                            <span>Contact Director</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleToggleInstitutionStatus(comp)}
+                          className={`font-black py-1.5 rounded-lg text-[10px] uppercase tracking-wider transition-all cursor-pointer ${
+                            isDisabled 
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' 
+                              : 'bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950 dark:text-rose-200'
+                          }`}
+                        >
+                          {isDisabled ? 'Re-Enable Institution' : 'Disable Institution'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 

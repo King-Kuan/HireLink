@@ -53,6 +53,11 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   // Billing active plan states
   const [activePlan, setActivePlan] = useState<'Free' | 'Growth' | 'Enterprise'>('Growth');
 
+  // Cancellation States
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancellationReason, setCancellationReason] = useState('');
+  const [submittingCancellation, setSubmittingCancellation] = useState(false);
+
   // Upgrade Request States
   const [applyingForPlan, setApplyingForPlan] = useState<'Free' | 'Growth' | 'Enterprise' | null>(null);
   const [preferredPhone, setPreferredPhone] = useState(loggedInUser?.phone || '');
@@ -355,6 +360,32 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       setUpgradeNotes('');
     } catch (err) {
       console.error("Error submitting upgrade request:", err);
+    }
+  };
+
+  // Submit Cancellation Request to Coordinator and Admin
+  const handleRequestCancellation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!company) return;
+
+    setSubmittingCancellation(true);
+    try {
+      await setDoc(doc(db, 'companies', company.id), {
+        cancellationRequested: true,
+        cancellationReason: cancellationReason || 'Director requested subscription cancellation.',
+        cancellationRequestedAt: new Date().toISOString(),
+        cancellationApprovedByAdmin: false,
+        cancellationApprovedByCoordinator: false,
+        status: 'pending_cancellation'
+      }, { merge: true });
+
+      alert("✓ Cancellation request submitted successfully.\n\nIt will be reviewed by the Central Admin and Coordinator. Approved cancellations take effect at the end of your current subscription period, after which your account will revert to Free mode.");
+      setShowCancelModal(false);
+      setCancellationReason('');
+    } catch (err) {
+      console.error("Error submitting cancellation request:", err);
+    } finally {
+      setSubmittingCancellation(false);
     }
   };
 
@@ -1053,17 +1084,24 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-            <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <Coins className="h-5 w-5 text-blue-600" />
-              Upgrade Plan Tier
-            </h3>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                <Coins className="h-5 w-5 text-blue-600" />
+                Institutional Plan Tiers
+              </h3>
+              {company?.cancellationRequested && (
+                <span className="text-[10px] font-black uppercase bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full border border-amber-300 animate-pulse">
+                  Cancellation Requested
+                </span>
+              )}
+            </div>
 
             <div className="space-y-3">
               {[
-                { name: 'Free', price: '$0 / mo', desc: 'Up to 2 active job listings' },
-                { name: 'Growth', price: '$99 / mo', desc: 'Unlimited job posts & live proctor logs' },
-                { name: 'Enterprise', price: '$299 / mo', desc: '90%+ Duplication checks + Dedicated support' }
+                { name: 'Free', price: '0 RWF', desc: 'Free account for whole institution. Max 2 vacancies per year.' },
+                { name: 'Growth', price: '9,000 RWF / mo', desc: 'Unlimited vacancies. Renewed yearly by Coordinator.' },
+                { name: 'Enterprise', price: 'Custom Grade', desc: 'Unlimited vacancies + HireLink deep hands-on recruitment support.' }
               ].map((p) => {
                 const isActive = activePlan === p.name;
                 const hasPending = pendingRequests.some(r => r.targetPlan === p.name);
@@ -1071,27 +1109,27 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                 return (
                   <div 
                     key={p.name}
-                    className={`border rounded-xl p-3 flex justify-between items-center transition-all ${
-                      isActive ? 'bg-indigo-50/50 border-indigo-400 ring-1 ring-indigo-300' : 'border-slate-100 bg-white'
+                    className={`border rounded-xl p-3.5 flex justify-between items-center transition-all ${
+                      isActive ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-400 ring-1 ring-indigo-300' : 'border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900'
                     }`}
                   >
                     <div>
-                      <p className="text-xs font-bold text-slate-800">{p.name} Edition</p>
-                      <p className="text-[10px] text-slate-500 mt-0.5">{p.desc}</p>
+                      <p className="text-xs font-bold text-slate-800 dark:text-white">{p.name} Tier</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{p.desc}</p>
                     </div>
 
-                    <div className="text-right">
-                      <p className="text-xs font-bold text-slate-900">{p.price}</p>
+                    <div className="text-right shrink-0 ml-3">
+                      <p className="text-xs font-black text-slate-900 dark:text-slate-100">{p.price}</p>
                       {isActive ? (
-                        <span className="text-[9px] text-indigo-700 font-bold bg-indigo-100 px-1.5 py-0.5 rounded">Active Plan</span>
+                        <span className="text-[9px] text-indigo-700 bg-indigo-100 dark:bg-indigo-900 dark:text-indigo-200 font-bold px-2 py-0.5 rounded inline-block mt-1">Active Plan</span>
                       ) : hasPending ? (
-                        <span className="text-[9px] text-amber-700 font-bold bg-amber-100 px-1.5 py-0.5 rounded animate-pulse">Pending Call</span>
+                        <span className="text-[9px] text-amber-700 bg-amber-100 dark:bg-amber-950 dark:text-amber-200 font-bold px-2 py-0.5 rounded animate-pulse inline-block mt-1">Pending Callback</span>
                       ) : (
                         <button 
                           onClick={() => handleUpgradePlan(p.name as any)}
-                          className="text-[9px] text-blue-600 hover:underline font-bold cursor-pointer"
+                          className="text-[9px] text-blue-600 dark:text-blue-400 hover:underline font-extrabold cursor-pointer mt-1 block"
                         >
-                          Apply to Switch
+                          Request Upgrade
                         </button>
                       )}
                     </div>
@@ -1099,6 +1137,30 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                 );
               })}
             </div>
+
+            {/* Cancellation Option for active paid plans */}
+            {activePlan !== 'Free' && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                {company?.cancellationRequested ? (
+                  <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl space-y-1 text-xs">
+                    <p className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <AlertTriangle className="h-4 w-4" />
+                      <span>Cancellation Request Under Dual Review</span>
+                    </p>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                      Your cancellation request has been submitted to Admin and Coordinator. Upon approval, cancellation takes effect at the end of your current subscription period, after which your account will revert to Free mode.
+                    </p>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setShowCancelModal(true)}
+                    className="w-full text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-800/50 py-2 rounded-xl transition-all cursor-pointer text-center"
+                  >
+                    Request Subscription Cancellation
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Support Helpline Card */}
@@ -1171,6 +1233,69 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
               >
                 Submit Upgrade Application
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cancellation Request Modal */}
+      {showCancelModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex justify-between items-start">
+              <div>
+                <h3 className="text-sm font-extrabold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4" />
+                  <span>Request Subscription Cancellation</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">Institution: {company?.name}</p>
+              </div>
+              <button 
+                onClick={() => setShowCancelModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRequestCancellation} className="space-y-4">
+              <div className="bg-rose-50 dark:bg-rose-950/30 p-3 rounded-xl border border-rose-200 dark:border-rose-800/50 space-y-1.5 text-slate-700 dark:text-slate-300">
+                <p className="font-bold text-rose-900 dark:text-rose-300">Cancellation Policy:</p>
+                <p className="text-[11px] leading-relaxed">
+                  • Cancellation requests require approval from the Central Admin and Coordinator.<br />
+                  • <strong>Takes effect ONLY at the end of your current subscription period.</strong><br />
+                  • Upon subscription expiry, your institution will automatically revert to Free mode (max 2 vacancies/year).
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Reason for Cancellation</label>
+                <textarea 
+                  value={cancellationReason}
+                  onChange={(e) => setCancellationReason(e.target.value)}
+                  rows={3}
+                  placeholder="Please state why you wish to cancel your subscription..."
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCancelModal(false)}
+                  className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-bold py-2.5 rounded-xl text-center cursor-pointer"
+                >
+                  Keep Subscription
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingCancellation}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold py-2.5 rounded-xl shadow-lg transition-colors text-center cursor-pointer"
+                >
+                  {submittingCancellation ? 'Submitting...' : 'Confirm Request'}
+                </button>
+              </div>
             </form>
           </div>
         </div>
