@@ -40,46 +40,33 @@ app.post('/api/send-reset-email', async (req, res) => {
 
     const resend = getResendClient();
 
-    if (resend) {
-      try {
-        const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <onboarding@resend.dev>';
-        
-        const data = await resend.emails.send({
-          from: fromEmail,
-          to: [email],
-          subject: '🔐 HireLink Security: Password Reset Requested',
-          html: emailHtml
-        });
+    if (!resend) {
+      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
+      return res.status(500).json({
+        error: 'Email service is not configured. Please add RESEND_API_KEY to environment variables.'
+      });
+    }
 
-        console.log("✓ Password reset email sent via Resend API:", data);
+    try {
+      const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <noreply@ndangira.rw>';
+      
+      const data = await resend.emails.send({
+        from: fromEmail,
+        to: [email],
+        subject: '🔐 HireLink Security: Reset Your Password',
+        html: emailHtml
+      });
 
-        return res.json({
-          success: true,
-          sentViaResend: true,
-          message: 'Password reset instructions have been dispatched to your email address.',
-          data
-        });
-      } catch (resendErr: any) {
-        console.warn("⚠️ Resend API sending warning (likely unverified recipient or domain test constraint):", resendErr?.message || resendErr);
-        
-        // Return clear response explaining the email token was created and generated successfully
-        return res.json({
-          success: true,
-          sentViaResend: false,
-          warning: resendErr?.message || 'Resend API returned warning during email delivery.',
-          message: 'Password reset token generated. Check your inbox or use the instant reset link provided.',
-          resetToken,
-          resetLink
-        });
-      }
-    } else {
-      console.log("ℹ️ RESEND_API_KEY is not configured in environment variables. Token generated in fallback mode.");
+      console.log("✓ Password reset email dispatched via Resend to", email, ":", data);
+
       return res.json({
         success: true,
-        sentViaResend: false,
-        message: 'Password reset token generated successfully. (Configure RESEND_API_KEY in environment settings to send live emails).',
-        resetToken,
-        resetLink
+        message: `A password reset link has been sent to ${email}. Please check your inbox.`
+      });
+    } catch (resendErr: any) {
+      console.error("❌ Resend API error sending password reset email:", resendErr?.message || resendErr);
+      return res.status(500).json({
+        error: resendErr?.message || 'Failed to send password reset email via Resend API.'
       });
     }
 

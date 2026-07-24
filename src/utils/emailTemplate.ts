@@ -213,7 +213,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
                       <div class="logo-icon">HL</div>
                       <div>
                         <h1 class="brand-title">HireLink</h1>
-                        <div class="brand-subtitle">The Palace Tech House • Secure Workspace</div>
+                        <div class="brand-subtitle">The Palace Tech House • ndangira.rw</div>
                       </div>
                     </div>
                   </td>
@@ -233,15 +233,21 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
               </p>
 
               <p class="paragraph">
-                To proceed with setting a new secure password, click the button below. This action is valid for 
+                To proceed with setting a new secure password, click the button below. This link is valid for 
                 <strong style="color: #38bdf8;">${expiresInMinutes} minutes</strong>.
               </p>
 
-              <!-- CTA Button -->
+              <!-- CTA Button Link to Password Reset Interface -->
               <div class="cta-container">
                 <a href="${resetLink}" class="btn-primary" target="_blank">
                   Reset Password Now
                 </a>
+              </div>
+
+              <!-- Direct Link Fallback -->
+              <div style="background-color: #020617; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin: 20px 0; font-size: 12px; word-break: break-all;">
+                <div style="font-weight: 700; color: #818cf8; margin-bottom: 6px;">Direct Reset Link:</div>
+                <a href="${resetLink}" style="color: #38bdf8; text-decoration: underline;" target="_blank">${resetLink}</a>
               </div>
 
               <!-- Backup Manual Token Box -->
@@ -249,7 +255,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
                 <div class="token-label">Alternative Manual Reset Token</div>
                 <div class="token-value">${resetToken}</div>
                 <div style="font-size: 11px; color: #64748b; margin-top: 8px;">
-                  If the button above does not open directly, paste this token on the HireLink Password Reset portal.
+                  If requested on the password reset screen, you may enter this security token.
                 </div>
               </div>
 
@@ -266,13 +272,13 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
             <div class="footer">
               <p class="footer-text">
                 <strong>HireLink Authoritative Recruitment Platform</strong><br>
-                Powered by The Palace Tech House • High-Security Bcrypt Protocol Engine
+                Powered by The Palace Tech House • Verified Domain ndangira.rw
               </p>
               <p class="footer-text" style="font-size: 10px; color: #475569;">
                 This is an automated security transaction message sent to ${recipientEmail}. Please do not reply directly to this message.
               </p>
               <p class="footer-text" style="font-size: 10px; color: #334155; margin-bottom: 0;">
-                © ${new Date().getFullYear()} HireLink & The Palace Tech House. All rights reserved.
+                © ${new Date().getFullYear()} HireLink & ndangira.rw. All rights reserved.
               </p>
             </div>
 

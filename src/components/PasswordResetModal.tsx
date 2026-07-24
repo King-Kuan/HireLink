@@ -8,10 +8,7 @@ import {
   X, 
   ArrowRight, 
   ShieldCheck, 
-  Sparkles, 
-  ExternalLink,
-  Copy,
-  Check
+  Sparkles
 } from 'lucide-react';
 import { 
   requestPasswordReset, 
@@ -42,14 +39,7 @@ export default function PasswordResetModal({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successInfo, setSuccessInfo] = useState<{
-    token?: string;
-    resetLink?: string;
-    sentViaResend?: boolean;
-    message?: string;
-  } | null>(null);
-
-  const [copied, setCopied] = useState(false);
+  const [dispatchedMessage, setDispatchedMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialToken && initialToken.trim()) {
@@ -69,8 +59,7 @@ export default function PasswordResetModal({
 
     try {
       const res = await requestPasswordReset(email);
-      setSuccessInfo(res);
-      setToken(res.token || '');
+      setDispatchedMessage(res.message);
       setStep('sent');
     } catch (err: any) {
       setError(err?.message || 'Failed to request password reset.');
@@ -106,12 +95,6 @@ export default function PasswordResetModal({
     } finally {
       setLoading(false);
     }
-  };
-
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
@@ -152,7 +135,7 @@ export default function PasswordResetModal({
         {step === 'request' && (
           <form onSubmit={handleRequestReset} className="space-y-4 text-xs">
             <p className="text-slate-300 leading-relaxed">
-              Enter the email address registered with your HireLink candidate or workspace account. We will send you an official password reset link and token via Resend.
+              Enter the email address associated with your HireLink account. We will send you a password reset link to create a new password.
             </p>
 
             <div className="space-y-1">
@@ -180,7 +163,7 @@ export default function PasswordResetModal({
               ) : (
                 <>
                   <Mail className="h-4 w-4" />
-                  <span>Send Reset Email via Resend</span>
+                  <span>Send Reset Link</span>
                 </>
               )}
             </button>
@@ -191,7 +174,7 @@ export default function PasswordResetModal({
                 onClick={() => setStep('reset')}
                 className="text-[11px] text-indigo-400 hover:underline font-semibold cursor-pointer"
               >
-                Already have a Reset Token? Click here to set a new password
+                Already have a Reset Link / Token from email? Click here
               </button>
             </div>
           </form>
@@ -200,43 +183,41 @@ export default function PasswordResetModal({
         {/* STEP 2: DISPATCHED / SENT CONFIRMATION */}
         {step === 'sent' && (
           <div className="space-y-4 text-xs">
-            <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-4 space-y-2">
+            <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-4 space-y-3">
               <div className="flex items-center gap-2 text-indigo-400 font-bold">
                 <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                <span>Password Reset Email Dispatched</span>
+                <span>Password Reset Email Sent</span>
               </div>
-              <p className="text-slate-300 leading-relaxed text-[11px]">
-                {successInfo?.message || 'Instructions have been dispatched to your email address.'}
+              <p className="text-slate-300 leading-relaxed text-[12px]">
+                {dispatchedMessage || `A password reset link has been sent to ${email}. Please check your email inbox and click the link to set your new password.`}
               </p>
             </div>
 
-            {/* Token & Direct Link Box */}
-            {token && (
-              <div className="bg-slate-950 p-3.5 border border-slate-800 rounded-xl space-y-2.5">
-                <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                  <span>Your Reset Token:</span>
-                  <button
-                    onClick={() => copyToClipboard(token)}
-                    className="text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy Token'}</span>
-                  </button>
-                </div>
-                <div className="bg-slate-900 px-3 py-2 rounded-lg font-mono text-indigo-300 font-bold text-center text-sm border border-indigo-900/50 break-all">
-                  {token}
-                </div>
-              </div>
-            )}
+            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-[11px] text-slate-400 space-y-1">
+              <p className="font-semibold text-slate-300">💡 Next Steps:</p>
+              <ul className="list-disc list-inside space-y-1 text-slate-400">
+                <li>Check your email inbox for a message from <strong>HireLink Security</strong>.</li>
+                <li>Click the <strong>Reset Password Now</strong> button or direct link inside the email.</li>
+                <li>If you don't see it, check your spam or junk folder.</li>
+              </ul>
+            </div>
 
-            <div className="flex gap-2 pt-1">
+            <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setStep('reset')}
-                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl transition-colors cursor-pointer text-xs flex items-center justify-center gap-1.5"
+                className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 rounded-xl transition-colors cursor-pointer text-xs flex items-center justify-center gap-1.5 border border-slate-700"
               >
-                <span>Proceed to Enter New Password</span>
+                <span>Enter Token Manually</span>
                 <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl transition-colors cursor-pointer text-xs"
+              >
+                Back to Sign In
               </button>
             </div>
           </div>

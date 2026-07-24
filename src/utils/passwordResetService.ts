@@ -15,9 +15,6 @@ export interface ResetTokenDoc {
  */
 export async function requestPasswordReset(email: string): Promise<{
   success: boolean;
-  token?: string;
-  resetLink?: string;
-  sentViaResend?: boolean;
   message: string;
 }> {
   const emailLower = email.trim().toLowerCase();
@@ -36,13 +33,11 @@ export async function requestPasswordReset(email: string): Promise<{
     // Check if user exists in global users collection
     const userSnap = await getDoc(doc(db, 'users', emailLower));
     if (!userSnap.exists()) {
-      // For security, give a clean generic response or check if any user has this email
       throw new Error(`No HireLink account was found registered with email: ${emailLower}`);
     } else {
       userName = userSnap.data()?.name || '';
     }
   } else {
-    // Fetch name from users collection if available
     const uid = authSnap.data()?.uid;
     if (uid) {
       const uSnap = await getDoc(doc(db, 'users', uid));
@@ -75,49 +70,28 @@ export async function requestPasswordReset(email: string): Promise<{
   const resetLink = `${origin}/?resetToken=${token}`;
 
   // 5. Call server API route to send email via Resend
-  try {
-    const apiRes = await fetch('/api/send-reset-email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        email: emailLower,
-        recipientName: userName || emailLower.split('@')[0],
-        resetToken: token,
-        resetLink
-      })
-    });
+  const apiRes = await fetch('/api/send-reset-email', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      email: emailLower,
+      recipientName: userName || emailLower.split('@')[0],
+      resetToken: token,
+      resetLink
+    })
+  });
 
-    const resData = await apiRes.json();
+  const resData = await apiRes.json();
 
-    if (apiRes.ok && resData.success) {
-      return {
-        success: true,
-        token,
-        resetLink,
-        sentViaResend: resData.sentViaResend ?? true,
-        message: resData.message || 'Password reset email dispatched successfully.'
-      };
-    } else {
-      console.warn("Server email endpoint returned non-200 or failure:", resData);
-      return {
-        success: true,
-        token,
-        resetLink,
-        sentViaResend: false,
-        message: 'Password reset link generated. (Use the instant reset button or enter token).'
-      };
-    }
-  } catch (err: any) {
-    console.warn("Client fetch error calling /api/send-reset-email:", err);
+  if (apiRes.ok && resData.success) {
     return {
       success: true,
-      token,
-      resetLink,
-      sentViaResend: false,
-      message: 'Password reset token created successfully.'
+      message: resData.message || `Password reset link has been dispatched to ${emailLower}. Please check your email inbox.`
     };
+  } else {
+    throw new Error(resData.error || resData.details || 'Failed to send password reset email. Please ensure your email service is configured.');
   }
 }
 
