@@ -3,6 +3,7 @@ import {
   collection, 
   collectionGroup,
   getDocs, 
+  getDoc,
   doc, 
   setDoc, 
   updateDoc,
@@ -268,7 +269,49 @@ export default function AdminPanel() {
       const nextBilling = isCurrentlyActive ? 'Delinquent' : 'Active';
       const nextStatus = isCurrentlyActive ? 'disabled' : 'active';
 
+      // Locate associated director email with robust multi-stage fallbacks
+      let targetEmail = '';
+      let targetName = 'Institutional Director';
+
       const assocDirector = directors.find(d => d.id === company.directorId || d.companyId === company.id);
+      if (assocDirector && assocDirector.email) {
+        targetEmail = assocDirector.email;
+        targetName = assocDirector.name || assocDirector.institutionName || 'Director';
+      } else if (company.directorId) {
+        try {
+          const dSnap = await getDoc(doc(db, 'users', company.directorId));
+          if (dSnap.exists()) {
+            const dData = dSnap.data();
+            if (dData?.email) {
+              targetEmail = dData.email;
+              targetName = dData.name || 'Director';
+            }
+          }
+        } catch (err) {
+          console.warn("Could not fetch director user doc directly:", err);
+        }
+      }
+
+      if (!targetEmail && company.id) {
+        try {
+          const qSnap = await getDocs(query(collection(db, 'users'), where('companyId', '==', company.id)));
+          if (!qSnap.empty) {
+            const uData = qSnap.docs[0].data();
+            if (uData?.email) {
+              targetEmail = uData.email;
+              targetName = uData.name || 'Director';
+            }
+          }
+        } catch (err) {
+          console.warn("Could not query user doc by companyId:", err);
+        }
+      }
+
+      if (!targetEmail) {
+        const compAny = company as any;
+        targetEmail = compAny.directorEmail || compAny.contactEmail || compAny.email || '';
+        targetName = compAny.directorName || compAny.contactName || compAny.name || 'Director';
+      }
 
       let reason = '';
       if (isCurrentlyActive) {
@@ -284,17 +327,19 @@ export default function AdminPanel() {
       }, { merge: true });
 
       // Trigger email to Director
-      if (assocDirector && assocDirector.email) {
+      if (targetEmail) {
         sendSystemNotificationEmail({
           type: isCurrentlyActive ? 'institution_disabled' : 'institution_enabled',
-          recipientEmail: assocDirector.email,
-          recipientName: assocDirector.name,
+          recipientEmail: targetEmail,
+          recipientName: targetName,
           institutionName: company.name,
           reason: isCurrentlyActive ? reason : undefined
         }).catch(err => console.warn("Background email error:", err));
+      } else {
+        console.warn(`⚠️ No director email found for company ${company.name} (${company.id}). Email not dispatched.`);
       }
 
-      alert(`✓ Workspace ${company.name} is now ${nextStatus.toUpperCase()} (${nextBilling}).`);
+      alert(`✓ Workspace ${company.name} is now ${nextStatus.toUpperCase()} (${nextBilling}).${targetEmail ? ` Notification sent to ${targetEmail}.` : ''}`);
     } catch (err) {
       console.error(err);
     }

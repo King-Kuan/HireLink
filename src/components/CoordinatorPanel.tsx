@@ -4,6 +4,7 @@ import {
   doc, 
   setDoc, 
   getDoc,
+  getDocs,
   deleteDoc,
   query, 
   where,
@@ -227,8 +228,49 @@ export default function CoordinatorPanel() {
     const newStatus = isCurrentlyActive ? 'disabled' : 'active';
     const newBilling = isCurrentlyActive ? 'Suspended' : 'Active';
 
-    // Locate associated director email
+    // Locate associated director email with robust multi-stage fallbacks
+    let targetEmail = '';
+    let targetName = 'Institutional Director';
+
     const assocDirector = directors.find(d => d.id === company.directorId || d.companyId === company.id);
+    if (assocDirector && assocDirector.email) {
+      targetEmail = assocDirector.email;
+      targetName = assocDirector.name || assocDirector.institutionName || 'Director';
+    } else if (company.directorId) {
+      try {
+        const dSnap = await getDoc(doc(db, 'users', company.directorId));
+        if (dSnap.exists()) {
+          const dData = dSnap.data();
+          if (dData?.email) {
+            targetEmail = dData.email;
+            targetName = dData.name || 'Director';
+          }
+        }
+      } catch (err) {
+        console.warn("Could not fetch director user doc directly:", err);
+      }
+    }
+
+    if (!targetEmail && company.id) {
+      try {
+        const qSnap = await getDocs(query(collection(db, 'users'), where('companyId', '==', company.id)));
+        if (!qSnap.empty) {
+          const uData = qSnap.docs[0].data();
+          if (uData?.email) {
+            targetEmail = uData.email;
+            targetName = uData.name || 'Director';
+          }
+        }
+      } catch (err) {
+        console.warn("Could not query user doc by companyId:", err);
+      }
+    }
+
+    if (!targetEmail) {
+      const compAny = company as any;
+      targetEmail = compAny.directorEmail || compAny.contactEmail || compAny.email || '';
+      targetName = compAny.directorName || compAny.contactName || compAny.name || 'Director';
+    }
 
     if (isCurrentlyActive) {
       const reason = window.prompt(
@@ -247,17 +289,19 @@ export default function CoordinatorPanel() {
         }, { merge: true });
 
         // Trigger email notification to Director
-        if (assocDirector && assocDirector.email) {
+        if (targetEmail) {
           sendSystemNotificationEmail({
             type: 'institution_disabled',
-            recipientEmail: assocDirector.email,
-            recipientName: assocDirector.name,
+            recipientEmail: targetEmail,
+            recipientName: targetName,
             institutionName: company.name,
             reason: reason || 'Disabled by Central Coordinator'
           }).catch(err => console.warn("Background email error:", err));
+        } else {
+          console.warn(`⚠️ No director email found for company ${company.name} (${company.id}). Email not dispatched.`);
         }
 
-        alert(`✓ Institution ${company.name} has been DISABLED successfully.`);
+        alert(`✓ Institution ${company.name} has been DISABLED successfully.${targetEmail ? ` Notification sent to ${targetEmail}.` : ''}`);
       } catch (err) {
         console.error("Error disabling institution:", err);
       }
@@ -271,16 +315,18 @@ export default function CoordinatorPanel() {
           }, { merge: true });
 
           // Trigger email notification to Director
-          if (assocDirector && assocDirector.email) {
+          if (targetEmail) {
             sendSystemNotificationEmail({
               type: 'institution_enabled',
-              recipientEmail: assocDirector.email,
-              recipientName: assocDirector.name,
+              recipientEmail: targetEmail,
+              recipientName: targetName,
               institutionName: company.name
             }).catch(err => console.warn("Background email error:", err));
+          } else {
+            console.warn(`⚠️ No director email found for company ${company.name} (${company.id}). Email not dispatched.`);
           }
 
-          alert(`✓ Institution ${company.name} has been RE-ENABLED successfully.`);
+          alert(`✓ Institution ${company.name} has been RE-ENABLED successfully.${targetEmail ? ` Notification sent to ${targetEmail}.` : ''}`);
         } catch (err) {
           console.error("Error re-enabling institution:", err);
         }
