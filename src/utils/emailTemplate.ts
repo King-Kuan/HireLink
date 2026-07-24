@@ -289,6 +289,326 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
  * Generates a descriptive, highly professional HTML email template for Candidate Status Updates.
  * Informs candidate about Shortlisting, Waiting List, Rejection, or Stage Advancement.
  */
+
+export interface SystemNotificationEmailParams {
+  type: 'institution_disabled' | 'institution_enabled' | 'institution_accepted' | 'claim_profile';
+  recipientEmail: string;
+  recipientName?: string;
+  institutionName?: string;
+  role?: string;
+  reason?: string;
+  actionUrl?: string;
+}
+
+/**
+ * Generates an email template for system notifications:
+ * - Institution Disabled / Suspended
+ * - Institution Re-Enabled
+ * - Institution Registration Accepted
+ * - New User Profile Claiming (Recruiter, Examiner, Coordinator, Registrar)
+ */
+export function generateSystemNotificationEmailHtml(params: SystemNotificationEmailParams): string {
+  const {
+    type,
+    recipientEmail,
+    recipientName = 'Valued User',
+    institutionName = 'HireLink Partner',
+    role = 'Staff Member',
+    reason = '',
+    actionUrl = 'https://hirelink.rw'
+  } = params;
+
+  let badgeText = 'SYSTEM NOTIFICATION';
+  let badgeBg = 'rgba(99, 102, 241, 0.1)';
+  let badgeColor = '#818cf8';
+  let badgeBorder = 'rgba(99, 102, 241, 0.3)';
+  let headerTitle = 'HireLink Notification';
+  let iconEmoji = '📢';
+
+  let bodyTitle = '';
+  let bodyHeadline = '';
+  let detailsHtml = '';
+
+  if (type === 'institution_disabled') {
+    badgeText = 'WORKSPACE SUSPENDED';
+    badgeBg = 'rgba(239, 68, 68, 0.1)';
+    badgeColor = '#f87171';
+    badgeBorder = 'rgba(239, 68, 68, 0.3)';
+    headerTitle = 'Action Required: Workspace Disabled';
+    iconEmoji = '⚠️';
+
+    bodyTitle = 'Institutional Workspace Disabled';
+    bodyHeadline = `Your institutional workspace for <strong>${institutionName}</strong> has been suspended by the Central Coordinator team.`;
+    detailsHtml = `
+      <div style="background-color: #020617; border: 1px solid #991b1b; border-radius: 12px; padding: 20px; margin: 20px 0;">
+        <p style="margin: 0 0 8px 0; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #f87171; letter-spacing: 1px;">Official Reason for Disabling:</p>
+        <p style="margin: 0; font-size: 14px; font-style: italic; color: #fecdd3;">"${reason || 'Workspace suspended by Central Coordinator for administrative compliance review.'}"</p>
+      </div>
+      <div style="background-color: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px; padding: 16px; margin: 20px 0;">
+        <p style="margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.6;">
+          <strong>Impact:</strong> In accordance with security policies, all job vacancy listings and worker profiles for <strong>${institutionName}</strong> have been hidden from public candidate search until re-enabled by the Coordinator team.<br><br>
+          📞 <strong>Helpline & Contact:</strong> Please contact the Coordinator team at <strong>+250 792 612 139</strong> or via WhatsApp at <strong>+250 794 678 527</strong> to resolve this issue.
+        </p>
+      </div>
+    `;
+  } else if (type === 'institution_enabled') {
+    badgeText = 'WORKSPACE ACTIVE';
+    badgeBg = 'rgba(16, 185, 129, 0.1)';
+    badgeColor = '#34d399';
+    badgeBorder = 'rgba(16, 185, 129, 0.3)';
+    headerTitle = 'Workspace Re-Enabled';
+    iconEmoji = '✓';
+
+    bodyTitle = 'Institutional Workspace Restored';
+    bodyHeadline = `Great news! Your institutional workspace for <strong>${institutionName}</strong> has been re-enabled by the Central Coordinator.`;
+    detailsHtml = `
+      <div style="background-color: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; padding: 20px; margin: 20px 0;">
+        <p style="margin: 0; font-size: 13px; color: #a7f3d0; line-height: 1.6;">
+          Your vacancies, recruiter tools, and candidate evaluation dashboards are fully restored and active. You may now resume managing applications and conducting exams.
+        </p>
+      </div>
+    `;
+  } else if (type === 'institution_accepted') {
+    badgeText = 'REGISTRATION APPROVED';
+    badgeBg = 'rgba(16, 185, 129, 0.1)';
+    badgeColor = '#34d399';
+    badgeBorder = 'rgba(16, 185, 129, 0.3)';
+    headerTitle = 'Registration Approved';
+    iconEmoji = '🎉';
+
+    bodyTitle = 'Welcome to HireLink!';
+    bodyHeadline = `The registration request for <strong>${institutionName}</strong> has been officially accepted and approved by the HireLink Coordinator Team.`;
+    detailsHtml = `
+      <div style="background-color: #020617; border: 1px dashed #312e81; border-radius: 12px; padding: 20px; margin: 20px 0;">
+        <p style="margin: 0 0 10px 0; font-size: 12px; font-weight: 800; color: #818cf8; text-transform: uppercase;">Next Steps for Your Institution:</p>
+        <ul style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 13px; line-height: 1.8;">
+          <li>Log in to your Director Workspace using your registered email: <strong>${recipientEmail}</strong></li>
+          <li>Assign recruiters and technical examiners to manage job postings.</li>
+          <li>Review candidate applications and oversee proctored exams.</li>
+        </ul>
+      </div>
+    `;
+  } else if (type === 'claim_profile') {
+    badgeText = 'CLAIM YOUR PROFILE';
+    badgeBg = 'rgba(59, 130, 246, 0.1)';
+    badgeColor = '#60a5fa';
+    badgeBorder = 'rgba(59, 130, 246, 0.3)';
+    headerTitle = 'Profile Access Assignment';
+    iconEmoji = '💼';
+
+    const roleName = role.toUpperCase();
+    bodyTitle = `Appointed as ${roleName}`;
+    bodyHeadline = `You have been appointed as <strong>${roleName}</strong> for <strong>${institutionName}</strong> on the HireLink recruitment platform.`;
+    detailsHtml = `
+      <div style="background-color: #020617; border: 1px solid #1e293b; border-radius: 12px; padding: 24px; margin: 20px 0;">
+        <p style="margin: 0 0 12px 0; font-size: 12px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
+          How to Claim Your Profile (First-Time Sign In):
+        </p>
+        <ol style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 13px; line-height: 1.9;">
+          <li>Click the button below to open the <strong>HireLink Application</strong>.</li>
+          <li>Click on <strong>"Sign In / Claim Profile"</strong> at the top of the page.</li>
+          <li>Enter your registered email address: <strong style="color: #38bdf8;">${recipientEmail}</strong>.</li>
+          <li>Click <strong>"First-Time Claim / Reset Password"</strong> to set your secret password.</li>
+          <li>Sign in to access your customized <strong>${roleName} Dashboard</strong>!</li>
+        </ol>
+      </div>
+    `;
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink System • ${headerTitle}</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #090d16;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #090d16;
+      padding: 40px 12px;
+    }
+    .main-card {
+      max-width: 580px;
+      margin: 0 auto;
+      background-color: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .header-banner {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+      padding: 32px 32px 28px 32px;
+      border-bottom: 1px solid #312e81;
+    }
+    .logo-container {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-icon {
+      width: 42px;
+      height: 42px;
+      background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+      border-radius: 12px;
+      display: inline-block;
+      text-align: center;
+      line-height: 42px;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 20px;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+    }
+    .brand-title {
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .brand-subtitle {
+      color: #818cf8;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-top: 2px;
+    }
+    .body-content { padding: 32px; }
+    .status-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 0;
+      margin-bottom: 14px;
+    }
+    .paragraph {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #94a3b8;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+    .cta-container {
+      text-align: center;
+      margin: 32px 0;
+    }
+    .btn-primary {
+      display: inline-block;
+      background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+      color: #ffffff !important;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 14px 32px;
+      border-radius: 12px;
+      letter-spacing: 0.3px;
+      box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4);
+    }
+    .footer {
+      background-color: #020617;
+      padding: 24px 32px;
+      border-top: 1px solid #1e293b;
+      text-align: center;
+    }
+    .footer-text {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.6;
+      margin: 0 0 6px 0;
+    }
+    .badge-tag {
+      display: inline-block;
+      background-color: ${badgeBg};
+      color: ${badgeColor};
+      border: 1px solid ${badgeBorder};
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <table role="presentation" width="100%">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <!-- Header Banner -->
+            <div class="header-banner">
+              <table role="presentation" width="100%">
+                <tr>
+                  <td>
+                    <div class="logo-container">
+                      <div class="logo-icon">HL</div>
+                      <div>
+                        <h1 class="brand-title">HireLink</h1>
+                        <div class="brand-subtitle">System Administration • Institutional Hub</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td align="right" valign="top">
+                    <span class="badge-tag">${badgeText}</span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Body Content -->
+            <div class="body-content">
+              <h2 class="status-title">${iconEmoji} ${bodyTitle}</h2>
+              <p class="paragraph">Dear <strong>${recipientName || recipientEmail}</strong>,</p>
+              
+              <p class="paragraph">${bodyHeadline}</p>
+
+              ${detailsHtml}
+
+              <!-- CTA Button -->
+              <div class="cta-container">
+                <a href="${actionUrl}" class="btn-primary" target="_blank">
+                  Access HireLink System
+                </a>
+              </div>
+            </div>
+
+            <!-- Corporate Footer -->
+            <div class="footer">
+              <p class="footer-text">
+                <strong>HireLink Recruitment & Institutional Platform</strong><br>
+                Powered by The Palace Tech House
+              </p>
+              <p class="footer-text" style="font-size: 10px; color: #475569;">
+                This system notification was sent to ${recipientEmail}.
+              </p>
+              <p class="footer-text" style="font-size: 10px; color: #334155; margin: 0;">
+                © ${new Date().getFullYear()} HireLink. All rights reserved.
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
 export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailParams): string {
   const {
     recipientEmail,

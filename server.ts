@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { Resend } from 'resend';
-import { generatePasswordResetEmailHtml, generateCandidateStatusEmailHtml } from './src/utils/emailTemplate.js';
+import { generatePasswordResetEmailHtml, generateCandidateStatusEmailHtml, generateSystemNotificationEmailHtml } from './src/utils/emailTemplate.js';
 
 const app = express();
 const PORT = 3000;
@@ -135,6 +135,66 @@ app.post('/api/send-status-email', async (req, res) => {
     console.error("Error handling candidate status email request:", error);
     return res.status(500).json({
       error: 'Failed to process candidate status email endpoint.',
+      details: error?.message || 'Unknown server error'
+    });
+  }
+});
+
+// API Route: Send System Notification Email (Institution Disabled/Enabled, Registration Approval, Claim Profile)
+app.post('/api/send-system-email', async (req, res) => {
+  try {
+    const { type, recipientEmail, recipientName, institutionName, role, reason, actionUrl } = req.body;
+
+    if (!recipientEmail || !type) {
+      return res.status(400).json({
+        error: 'Missing required parameters: recipientEmail or type'
+      });
+    }
+
+    const emailHtml = generateSystemNotificationEmailHtml({
+      type,
+      recipientEmail,
+      recipientName: recipientName || recipientEmail.split('@')[0],
+      institutionName: institutionName || 'HireLink Partner',
+      role: role || 'Staff Member',
+      reason: reason || '',
+      actionUrl: actionUrl || 'https://hirelink.rw'
+    });
+
+    const resend = getResendClient();
+
+    if (!resend) {
+      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
+      return res.status(500).json({
+        error: 'Email service is not configured. Please add RESEND_API_KEY to environment variables.'
+      });
+    }
+
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <noreply@ndangira.rw>';
+
+    let systemSubject = 'HireLink System Notification';
+    if (type === 'institution_disabled') systemSubject = `⚠️ Action Required: Workspace Disabled for ${institutionName || 'Institution'}`;
+    else if (type === 'institution_enabled') systemSubject = `✓ Institutional Workspace Re-Enabled: ${institutionName || 'HireLink'}`;
+    else if (type === 'institution_accepted') systemSubject = `🎉 Registration Approved for ${institutionName || 'Your Institution'}`;
+    else if (type === 'claim_profile') systemSubject = `💼 HireLink Profile Assigned: Claim Your Account as ${role?.toUpperCase() || 'Staff'}`;
+
+    const data = await resend.emails.send({
+      from: fromEmail,
+      to: [recipientEmail],
+      subject: systemSubject,
+      html: emailHtml
+    });
+
+    console.log(`✓ System notification email (${type}) dispatched via Resend to ${recipientEmail}:`, data);
+
+    return res.json({
+      success: true,
+      message: `System notification email (${type}) sent to ${recipientEmail}.`
+    });
+  } catch (error: any) {
+    console.error("Error handling system email request:", error);
+    return res.status(500).json({
+      error: 'Failed to process system email endpoint.',
       details: error?.message || 'Unknown server error'
     });
   }

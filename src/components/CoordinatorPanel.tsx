@@ -11,6 +11,7 @@ import {
   addDoc
 } from 'firebase/firestore';
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
+import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { GlobalQuestion, Company } from '../types';
 import { 
   Plus, 
@@ -143,6 +144,14 @@ export default function CoordinatorPanel() {
         sentAt: new Date().toISOString()
       });
 
+      // Trigger acceptance email to Director
+      sendSystemNotificationEmail({
+        type: 'institution_accepted',
+        recipientEmail: director.email,
+        recipientName: director.name,
+        institutionName: director.institutionName || `${director.name}'s Workspace`
+      }).catch(err => console.warn("Background email notification error:", err));
+
     } catch (err) {
       console.error("Error approving director:", err);
     }
@@ -183,7 +192,10 @@ export default function CoordinatorPanel() {
   // Toggle Month Paid status for Growth Tier (9,000 RWF/mo)
   const handleToggleMonthPayment = async (company: Company, monthIndex: number) => {
     try {
-      const months = company.monthlyPayments && company.monthlyPayments.length === 12 
+      const storedUserStr = localStorage.getItem('hirelink_user');
+      const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
+      const months: any[] = company.monthlyPayments && company.monthlyPayments.length === 12 
         ? [...company.monthlyPayments] 
         : Array.from({ length: 12 }, (_, i) => ({ monthIndex: i, monthName: `Month ${i+1}`, paid: false }));
 
@@ -191,7 +203,7 @@ export default function CoordinatorPanel() {
       months[monthIndex] = {
         ...currentMonth,
         paid: !currentMonth.paid,
-        amountRwf: 9000,
+        amountRWF: 9000,
         paidAt: !currentMonth.paid ? new Date().toISOString() : undefined,
         recordedByCoordinator: !currentMonth.paid ? (loggedInUser?.name || 'Coordinator') : undefined
       };
@@ -208,9 +220,15 @@ export default function CoordinatorPanel() {
 
   // Toggle Institution Workspace Status (Disable / Enable)
   const handleToggleInstitutionStatus = async (company: Company) => {
+    const storedUserStr = localStorage.getItem('hirelink_user');
+    const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
     const isCurrentlyActive = company.status === 'active' || !company.status;
     const newStatus = isCurrentlyActive ? 'disabled' : 'active';
     const newBilling = isCurrentlyActive ? 'Suspended' : 'Active';
+
+    // Locate associated director email
+    const assocDirector = directors.find(d => d.id === company.directorId || d.companyId === company.id);
 
     if (isCurrentlyActive) {
       const reason = window.prompt(
@@ -228,6 +246,17 @@ export default function CoordinatorPanel() {
           disabledBy: loggedInUser?.name || 'Coordinator'
         }, { merge: true });
 
+        // Trigger email notification to Director
+        if (assocDirector && assocDirector.email) {
+          sendSystemNotificationEmail({
+            type: 'institution_disabled',
+            recipientEmail: assocDirector.email,
+            recipientName: assocDirector.name,
+            institutionName: company.name,
+            reason: reason || 'Disabled by Central Coordinator'
+          }).catch(err => console.warn("Background email error:", err));
+        }
+
         alert(`✓ Institution ${company.name} has been DISABLED successfully.`);
       } catch (err) {
         console.error("Error disabling institution:", err);
@@ -240,6 +269,16 @@ export default function CoordinatorPanel() {
             billingStatus: newBilling,
             disableReason: ''
           }, { merge: true });
+
+          // Trigger email notification to Director
+          if (assocDirector && assocDirector.email) {
+            sendSystemNotificationEmail({
+              type: 'institution_enabled',
+              recipientEmail: assocDirector.email,
+              recipientName: assocDirector.name,
+              institutionName: company.name
+            }).catch(err => console.warn("Background email error:", err));
+          }
 
           alert(`✓ Institution ${company.name} has been RE-ENABLED successfully.`);
         } catch (err) {

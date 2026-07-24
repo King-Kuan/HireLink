@@ -13,7 +13,8 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
-import { GlobalQuestion, Company } from '../types';
+import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
+import { GlobalQuestion, Company, Exam } from '../types';
 import { 
   ShieldAlert, 
   Plus, 
@@ -40,12 +41,13 @@ import {
 } from 'lucide-react';
 
 export default function AdminPanel() {
-  const [activeTab, setActiveTab] = useState<'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers'>('monitor');
+  const [activeTab, setActiveTab] = useState<'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams'>('monitor');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [certificates, setCertificates] = useState<any[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
   
   // High level system statistics
   const [applications, setApplications] = useState<any[]>([]);
@@ -123,6 +125,12 @@ export default function AdminPanel() {
     const unsubCerts = onSnapshot(collection(db, 'allowed_certificates'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setCertificates(list);
+    });
+
+    // 5b. Listen to exams for Admin Master Overwrite
+    const unsubExams = onSnapshot(collection(db, 'exams'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Exam));
+      setExams(list);
     });
 
     // 6. Listen to job applications across all company job trees for analytics
@@ -212,6 +220,14 @@ export default function AdminPanel() {
         billingStatus: 'Active',
         directorId: director.id
       });
+
+      // 3. Send acceptance email
+      sendSystemNotificationEmail({
+        type: 'institution_accepted',
+        recipientEmail: director.email,
+        recipientName: director.name,
+        institutionName: director.institutionName || `${director.name}'s Workspace`
+      }).catch(err => console.warn("Background email error:", err));
     } catch (err) {
       console.error("Error approving director:", err);
     }
@@ -245,11 +261,40 @@ export default function AdminPanel() {
     }
   };
 
-  // Suspend/Resume company billing status
+  // Suspend/Resume company billing & workspace status
   const handleToggleCompanyStatus = async (company: Company) => {
     try {
-      const nextStatus = company.billingStatus === 'Active' ? 'Delinquent' : 'Active';
-      await setDoc(doc(db, 'companies', company.id), { billingStatus: nextStatus }, { merge: true });
+      const isCurrentlyActive = company.status === 'active' || company.billingStatus === 'Active' || !company.status;
+      const nextBilling = isCurrentlyActive ? 'Delinquent' : 'Active';
+      const nextStatus = isCurrentlyActive ? 'disabled' : 'active';
+
+      const assocDirector = directors.find(d => d.id === company.directorId || d.companyId === company.id);
+
+      let reason = '';
+      if (isCurrentlyActive) {
+        reason = window.prompt(`Enter reason for DISABLING ${company.name}:`, "Administrative compliance review") || 'Disabled by Admin';
+      }
+
+      await setDoc(doc(db, 'companies', company.id), { 
+        status: nextStatus,
+        billingStatus: nextBilling,
+        disableReason: isCurrentlyActive ? reason : '',
+        disabledAt: isCurrentlyActive ? new Date().toISOString() : null,
+        disabledBy: isCurrentlyActive ? 'Super Admin' : null
+      }, { merge: true });
+
+      // Trigger email to Director
+      if (assocDirector && assocDirector.email) {
+        sendSystemNotificationEmail({
+          type: isCurrentlyActive ? 'institution_disabled' : 'institution_enabled',
+          recipientEmail: assocDirector.email,
+          recipientName: assocDirector.name,
+          institutionName: company.name,
+          reason: isCurrentlyActive ? reason : undefined
+        }).catch(err => console.warn("Background email error:", err));
+      }
+
+      alert(`✓ Workspace ${company.name} is now ${nextStatus.toUpperCase()} (${nextBilling}).`);
     } catch (err) {
       console.error(err);
     }
@@ -266,7 +311,7 @@ export default function AdminPanel() {
     }
   };
 
-  // Add a HireLink Worker (Staff assignment)
+  // Add a HireLink Worker (Staff assignment: Coordinator, Registrar, Examiner, Recruiter)
   const handleAddWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     setWorkerSuccess(false);
@@ -287,12 +332,68 @@ export default function AdminPanel() {
       };
 
       await setDoc(doc(db, 'users', uId), newStaff);
+
+      // Send email to new staff informing them about profile creation & claim process
+      sendSystemNotificationEmail({
+        type: 'claim_profile',
+        recipientEmail: emailLower,
+        recipientName: workerName.trim(),
+        institutionName: 'HireLink Central Workspace',
+        role: workerRole
+      }).catch(err => console.warn("Background worker email error:", err));
       
       setWorkerName('');
       setWorkerEmail('');
       setWorkerSuccess(true);
     } catch (err) {
       console.error("Error creating HireLink worker:", err);
+    }
+  };
+
+  // Admin Master Overwrite on Exams
+  const handleAdminOverwriteExam = async (examId: string, action: 'approve' | 'reject' | 'unlock') => {
+    try {
+      const examRef = doc(db, 'exams', examId);
+      if (action === 'approve') {
+        const comment = window.prompt("Enter Admin Approval Note:", "Approved via Admin Master Overwrite");
+        if (comment === null) return;
+        await setDoc(examRef, {
+          directorApproved: true,
+          recruiterApproved: true,
+          status: 'approved',
+          adminOverwritten: true,
+          adminOverwrittenAt: new Date().toISOString(),
+          directorApprovalComment: comment || 'Approved via Admin Master Overwrite'
+        }, { merge: true });
+        alert("✓ Exam Suite Force-Approved by Admin.");
+      } else if (action === 'reject') {
+        const reason = window.prompt("Enter Admin Rejection Reason:", "Rejected via Admin Master Overwrite");
+        if (reason === null) return;
+        await setDoc(examRef, {
+          directorApproved: false,
+          recruiterApproved: false,
+          status: 'rejected',
+          directorRejectionReason: reason || 'Rejected via Admin Master Overwrite',
+          adminOverwritten: true,
+          adminOverwrittenAt: new Date().toISOString()
+        }, { merge: true });
+        alert("✓ Exam Suite Force-Rejected by Admin.");
+      } else if (action === 'unlock') {
+        await setDoc(examRef, {
+          directorApproved: false,
+          recruiterApproved: false,
+          status: 'submitted_for_review',
+          directorRejectionReason: '',
+          directorApprovalComment: '',
+          recruiterRejectionReason: '',
+          recruiterApprovalComment: '',
+          adminUnlocked: true,
+          adminUnlockedAt: new Date().toISOString()
+        }, { merge: true });
+        alert("🔓 Exam Suite Unlocked successfully. Director and Recruiter can now make fresh decisions.");
+      }
+    } catch (err) {
+      console.error("Error overwriting exam decision:", err);
     }
   };
 
@@ -488,6 +589,17 @@ export default function AdminPanel() {
         >
           <Shield className="h-4 w-4" />
           <span>HireLink Workers ({workers.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('exams')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'exams' 
+              ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <Sparkles className="h-4 w-4 text-amber-500" />
+          <span>Exam Master Overwrites ({exams.length})</span>
         </button>
       </div>
 
@@ -1292,6 +1404,115 @@ export default function AdminPanel() {
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* RENDER TAB: EXAM MASTER OVERWRITES */}
+      {activeTab === 'exams' && (
+        <div className="space-y-6 text-xs">
+          <div className="bg-gradient-to-r from-amber-500/10 via-slate-900/10 to-indigo-500/10 p-5 rounded-2xl border border-amber-500/20 space-y-1">
+            <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-500" />
+              <span>Super Admin Exam Decision Overwrite Engine</span>
+            </h3>
+            <p className="text-slate-500 text-[11px]">
+              As Super Admin, you hold executive priority over Director & Recruiter exam vetting decisions. You can force-approve, force-reject, or unlock any exam suite for immediate re-evaluation.
+            </p>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-4">
+            <h4 className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider text-xs">
+              All Active Exam Suites ({exams.length})
+            </h4>
+
+            {exams.length === 0 ? (
+              <p className="text-slate-400 text-center py-10">No exam suites registered in system memory yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {exams.map((ex) => {
+                  const isDirApproved = ex.directorApproved === true;
+                  const isDirRejected = ex.directorApproved === false && Boolean(ex.directorRejectionReason);
+                  const isRecApproved = ex.recruiterApproved === true;
+
+                  return (
+                    <div key={ex.id} className="py-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-black text-slate-900 dark:text-white text-sm">Exam ID / Job ID: {ex.jobId || ex.id}</p>
+                            <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">
+                              {ex.questions?.length || 0} Questions
+                            </span>
+                            {ex.adminOverwritten && (
+                              <span className="text-[9px] font-black uppercase bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-300">
+                                Admin Overwritten
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 pt-1">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+                              isRecApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              Recruiter: {isRecApproved ? 'Approved ✓' : 'Pending/Rejected'}
+                            </span>
+
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+                              isDirApproved 
+                                ? 'bg-emerald-100 text-emerald-800' 
+                                : isDirRejected 
+                                ? 'bg-rose-100 text-rose-800' 
+                                : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              Director: {isDirApproved ? 'Approved ✓' : isDirRejected ? 'Rejected ✗ (Locked)' : 'Pending ⏳'}
+                            </span>
+                          </div>
+
+                          {ex.directorRejectionReason && (
+                            <p className="text-[10px] text-rose-600 bg-rose-50 dark:bg-rose-950/40 p-2 rounded border border-rose-100 dark:border-rose-900 mt-1">
+                              <strong>Director Rejection Reason:</strong> "{ex.directorRejectionReason}"
+                            </p>
+                          )}
+                          {ex.directorApprovalComment && (
+                            <p className="text-[10px] text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 p-2 rounded border border-emerald-100 dark:border-emerald-900 mt-1">
+                              <strong>Director Approval Note:</strong> "{ex.directorApprovalComment}"
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Admin Master Overwrite Action Controls */}
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleAdminOverwriteExam(ex.id, 'approve')}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-3 py-1.5 rounded-xl text-[10px] flex items-center gap-1 shadow-sm transition-colors cursor-pointer"
+                          >
+                            <CheckCircle className="h-3.5 w-3.5" />
+                            <span>Force Approve</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleAdminOverwriteExam(ex.id, 'reject')}
+                            className="bg-rose-600 hover:bg-rose-700 text-white font-black px-3 py-1.5 rounded-xl text-[10px] flex items-center gap-1 shadow-sm transition-colors cursor-pointer"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Force Reject</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleAdminOverwriteExam(ex.id, 'unlock')}
+                            className="bg-amber-500 hover:bg-amber-600 text-white font-black px-3 py-1.5 rounded-xl text-[10px] flex items-center gap-1 shadow-sm transition-colors cursor-pointer"
+                          >
+                            <Clock className="h-3.5 w-3.5" />
+                            <span>Unlock Decision</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

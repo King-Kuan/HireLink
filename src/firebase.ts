@@ -384,7 +384,7 @@ export async function seedDatabaseIfEmpty() {
       await setDoc(doc(db, 'candidates', 'candidate_demo_id'), {
         name: "Eric Gakwaya",
         email: "eric@gakwaya.rw",
-        phone: "+250 788 123 456",
+        phone: "+250 794 678 527",
         idCardUrl: "https://imagekit.io/hirelink/demo_id.jpg",
         certificateUrl: "https://imagekit.io/hirelink/demo_certificate.jpg",
         certificateName: "Bachelor's Degree in Computer Science",

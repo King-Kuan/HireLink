@@ -60,3 +60,69 @@ export async function sendCandidateStatusEmail(params: SendStatusEmailParams): P
     return { success: false, message: 'Network error during status email dispatch' };
   }
 }
+
+export interface SendSystemEmailParams {
+  type: 'institution_disabled' | 'institution_enabled' | 'institution_accepted' | 'claim_profile';
+  recipientEmail: string;
+  recipientName?: string;
+  institutionName?: string;
+  role?: string;
+  reason?: string;
+  actionUrl?: string;
+}
+
+/**
+ * Triggers automated system email notifications for:
+ * - Institution disabling / enabling
+ * - Registration acceptance
+ * - Claiming profile onboarding for recruiters, examiners, coordinators, registrars
+ */
+export async function sendSystemNotificationEmail(params: SendSystemEmailParams): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  if (!params.recipientEmail || !params.recipientEmail.includes('@')) {
+    console.warn("Invalid recipient email provided for system notification:", params.recipientEmail);
+    return { success: false, message: "Invalid email address." };
+  }
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
+
+  try {
+    const response = await fetch('/api/send-system-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        type: params.type,
+        recipientEmail: params.recipientEmail.trim().toLowerCase(),
+        recipientName: params.recipientName || '',
+        institutionName: params.institutionName || '',
+        role: params.role || '',
+        reason: params.reason || '',
+        actionUrl: params.actionUrl || origin
+      })
+    });
+
+    const responseText = await response.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      console.warn("Non-JSON response from /api/send-system-email:", responseText);
+    }
+
+    if (response.ok && data.success) {
+      console.log(`✓ System notification email (${params.type}) sent to ${params.recipientEmail}`);
+      return { success: true, message: data.message || 'System notification email sent.' };
+    } else {
+      console.warn(`⚠️ Could not send system notification email: ${data.error || 'Server error'}`);
+      return { success: false, message: data.error || 'Email dispatch failed' };
+    }
+  } catch (err: any) {
+    console.warn("Network error calling /api/send-system-email:", err?.message || err);
+    return { success: false, message: 'Network error during system email dispatch' };
+  }
+}
+

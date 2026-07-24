@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
-import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
+import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { 
   Users, 
   UserPlus, 
@@ -33,6 +33,7 @@ import {
   XCircle,
   AlertCircle,
   ShieldAlert,
+  AlertTriangle,
   Eye,
   BookOpen
 } from 'lucide-react';
@@ -309,6 +310,16 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
       setRecruiterName('');
       setRecruiterEmail('');
+
+      // Send email to new recruiter informing them about profile creation & claim process
+      const currentCompany = companyId ? { name: companyId } : undefined;
+      sendSystemNotificationEmail({
+        type: 'claim_profile',
+        recipientEmail: emailLower,
+        recipientName: recruiterName,
+        institutionName: currentCompany?.name || 'Institutional Workspace',
+        role: 'recruiter'
+      }).catch(err => console.warn("Background recruiter email notification error:", err));
     } catch (e) {
       console.error(e);
     }
@@ -531,7 +542,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                       HireLink Coordinator Team Hotline:
                     </p>
                     <p className="text-base font-black text-slate-900 dark:text-white tracking-tight">
-                      +250 792 612 139 / +250 788 123 456
+                      +250 792 612 139 / +250 794 678 527 (WhatsApp)
                     </p>
                   </div>
                 </div>
@@ -713,6 +724,8 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                   const exam = exams[job.id];
                   const hasQuestions = exam && exam.questions && exam.questions.length > 0;
                   const isDirectorApproved = exam?.directorApproved === true;
+                  const isDirectorRejected = exam?.directorApproved === false && Boolean(exam?.directorRejectionReason);
+                  const isDirectorDecisionLocked = isDirectorApproved || isDirectorRejected;
                   const isRecruiterApproved = exam?.recruiterApproved === true;
                   const isExpanded = viewingExamJobId === job.id;
 
@@ -755,6 +768,12 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
                           {/* Comments & Feedback Badges */}
                           <div className="space-y-1 mt-2">
+                            {isDirectorDecisionLocked && (
+                              <p className="text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200 dark:border-amber-800 flex items-center gap-1.5">
+                                <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                                <span>🔒 Decision Locked ({isDirectorApproved ? 'Approved ✓' : 'Rejected ✗'}). Disabled from changing until examiner modifies & resubmits questions, or Admin overwrites.</span>
+                              </p>
+                            )}
                             {exam?.recruiterApprovalComment && (
                               <p className="text-[10px] text-emerald-700 bg-emerald-50 p-2 rounded border border-emerald-100">
                                 <strong>Recruiter Approval Note:</strong> "{exam.recruiterApprovalComment}"
@@ -793,29 +812,43 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                           {hasQuestions && (
                             <>
                               <button
+                                disabled={isDirectorDecisionLocked}
                                 onClick={() => {
+                                  if (isDirectorDecisionLocked) return;
                                   setApprovingJobId(job.id);
                                   setApprovalComment('');
                                 }}
-                                className={`font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 cursor-pointer ${
-                                  isDirectorApproved 
-                                    ? 'bg-emerald-100 text-emerald-800' 
-                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                                title={isDirectorDecisionLocked ? "Decision is locked until examiner resubmits the exam suite." : "Approve this exam suite"}
+                                className={`font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 ${
+                                  isDirectorDecisionLocked
+                                    ? isDirectorApproved
+                                      ? 'bg-emerald-100 text-emerald-800 opacity-80 cursor-not-allowed border border-emerald-200'
+                                      : 'bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed border border-slate-200'
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer'
                                 }`}
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                <span>{isDirectorApproved ? 'Director Approved ✓ (Update Note)' : 'Approve Exam'}</span>
+                                <span>{isDirectorApproved ? 'Approved ✓ (Locked)' : 'Approve Exam'}</span>
                               </button>
 
                               <button
+                                disabled={isDirectorDecisionLocked}
                                 onClick={() => {
+                                  if (isDirectorDecisionLocked) return;
                                   setRejectingJobId(job.id);
                                   setRejectionReason('');
                                 }}
-                                className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 cursor-pointer"
+                                title={isDirectorDecisionLocked ? "Decision is locked until examiner resubmits the exam suite." : "Reject this exam suite"}
+                                className={`font-bold px-3 py-1.5 rounded-xl text-[10px] transition-colors flex items-center gap-1 ${
+                                  isDirectorDecisionLocked
+                                    ? isDirectorRejected
+                                      ? 'bg-rose-100 text-rose-800 opacity-80 cursor-not-allowed border border-rose-200'
+                                      : 'bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed border border-slate-200'
+                                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer'
+                                }`}
                               >
                                 <XCircle className="h-3.5 w-3.5" />
-                                <span>Reject Exam</span>
+                                <span>{isDirectorRejected ? 'Rejected ✗ (Locked)' : 'Reject Exam'}</span>
                               </button>
                             </>
                           )}

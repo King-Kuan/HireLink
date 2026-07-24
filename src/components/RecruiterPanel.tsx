@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
-import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
+import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { 
   Job, 
   Application, 
@@ -21,7 +21,8 @@ import {
   ProctoringEvent, 
   Appeal,
   AllowedCertificate,
-  Exam
+  Exam,
+  Company
 } from '../types';
 import { 
   Briefcase, 
@@ -537,6 +538,15 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       // Clear inputs
       setExaminerNames(prev => ({ ...prev, [jobId]: '' }));
       setExaminerEmails(prev => ({ ...prev, [jobId]: '' }));
+
+      // Send email to new examiner informing them about profile creation & claim process
+      sendSystemNotificationEmail({
+        type: 'claim_profile',
+        recipientEmail: email.trim().toLowerCase(),
+        recipientName: name.trim(),
+        institutionName: 'Institutional Workspace',
+        role: 'examiner'
+      }).catch(err => console.warn("Background examiner email notification error:", err));
     } catch (err) {
       console.error("Error assigning examiner:", err);
     } finally {
