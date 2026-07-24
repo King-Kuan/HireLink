@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { Resend } from 'resend';
-import { generatePasswordResetEmailHtml } from './src/utils/emailTemplate.js';
+import { generatePasswordResetEmailHtml, generateCandidateStatusEmailHtml } from './src/utils/emailTemplate.js';
 
 const app = express();
 const PORT = 3000;
@@ -75,6 +75,67 @@ app.post('/api/send-reset-email', async (req, res) => {
     return res.status(500).json({ 
       error: 'Failed to process password reset email endpoint.',
       details: error?.message || 'Unknown server error' 
+    });
+  }
+});
+
+// API Route: Send Candidate Application Status Email
+app.post('/api/send-status-email', async (req, res) => {
+  try {
+    const { recipientEmail, recipientName, jobTitle, companyName, stage, note, actionUrl } = req.body;
+
+    if (!recipientEmail || !jobTitle || !companyName || !stage) {
+      return res.status(400).json({
+        error: 'Missing required parameters: recipientEmail, jobTitle, companyName, or stage'
+      });
+    }
+
+    const emailHtml = generateCandidateStatusEmailHtml({
+      recipientEmail,
+      recipientName: recipientName || 'Candidate',
+      jobTitle,
+      companyName,
+      stage,
+      note,
+      actionUrl
+    });
+
+    const resend = getResendClient();
+
+    if (!resend) {
+      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
+      return res.status(500).json({
+        error: 'Email service is not configured. Please add RESEND_API_KEY to environment variables.'
+      });
+    }
+
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <noreply@ndangira.rw>';
+
+    let stageSubject = 'Application Status Update';
+    if (stage === 'shortlisted') stageSubject = `🎉 You have been Shortlisted for ${jobTitle}!`;
+    else if (stage === 'waiting_list') stageSubject = `⏳ Exam Complete: Placed on Waiting List for ${jobTitle}`;
+    else if (stage === 'rejected') stageSubject = `Application Status Update for ${jobTitle}`;
+    else if (stage === 'interview') stageSubject = `🎙️ Advanced to Interview Stage for ${jobTitle}`;
+    else if (stage === 'offer') stageSubject = `📜 Job Offer Extended for ${jobTitle}`;
+
+    const data = await resend.emails.send({
+      from: fromEmail,
+      to: [recipientEmail],
+      subject: `HireLink • ${stageSubject}`,
+      html: emailHtml
+    });
+
+    console.log(`✓ Candidate status email (${stage}) dispatched via Resend to ${recipientEmail}:`, data);
+
+    return res.json({
+      success: true,
+      message: `Candidate status notification email sent to ${recipientEmail}.`
+    });
+  } catch (error: any) {
+    console.error("Error handling candidate status email request:", error);
+    return res.status(500).json({
+      error: 'Failed to process candidate status email endpoint.',
+      details: error?.message || 'Unknown server error'
     });
   }
 });

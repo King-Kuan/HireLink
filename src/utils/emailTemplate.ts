@@ -6,10 +6,18 @@ export interface PasswordResetEmailParams {
   expiresInMinutes?: number;
 }
 
+export interface CandidateStatusEmailParams {
+  recipientEmail: string;
+  recipientName: string;
+  jobTitle: string;
+  companyName: string;
+  stage: 'shortlisted' | 'waiting_list' | 'rejected' | 'interview' | 'offer' | 'onboarding' | string;
+  note?: string;
+  actionUrl?: string;
+}
+
 /**
- * Generates an authoritative, highly professional HTML email template for password resets.
- * Features HireLink identity, high-contrast security badge, CTA button, copyable token,
- * security instructions, and formal corporate footer.
+ * Generates a refined, professional HTML email template for password resets.
  */
 export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams): string {
   const {
@@ -25,7 +33,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HireLink Password Reset</title>
+  <title>HireLink Security • Reset Your Password</title>
   <style>
     body {
       margin: 0;
@@ -35,14 +43,12 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
       color: #e2e8f0;
       -webkit-font-smoothing: antialiased;
     }
-    table {
-      border-collapse: collapse;
-    }
+    table { border-collapse: collapse; }
     .wrapper {
       width: 100%;
       table-layout: fixed;
       background-color: #090d16;
-      padding: 40px 10px;
+      padding: 40px 12px;
     }
     .main-card {
       max-width: 580px;
@@ -51,13 +57,12 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
       border: 1px solid #1e293b;
       border-radius: 16px;
       overflow: hidden;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
     }
     .header-banner {
       background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
       padding: 32px 32px 28px 32px;
       border-bottom: 1px solid #312e81;
-      text-align: left;
     }
     .logo-container {
       display: inline-flex;
@@ -74,7 +79,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
       line-height: 42px;
       color: #ffffff;
       font-weight: 900;
-      font-size: 22px;
+      font-size: 20px;
       box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
     }
     .brand-title {
@@ -93,15 +98,13 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
       letter-spacing: 1.5px;
       margin-top: 2px;
     }
-    .body-content {
-      padding: 32px;
-    }
+    .body-content { padding: 32px; }
     .greeting {
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 700;
       color: #f8fafc;
       margin-top: 0;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
     .paragraph {
       font-size: 14px;
@@ -112,7 +115,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
     }
     .cta-container {
       text-align: center;
-      margin: 30px 0;
+      margin: 32px 0;
     }
     .btn-primary {
       display: inline-block;
@@ -144,10 +147,10 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
     }
     .token-value {
       font-family: 'Courier New', Courier, monospace;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 900;
       color: #38bdf8;
-      letter-spacing: 4px;
+      letter-spacing: 3px;
     }
     .notice-box {
       background-color: rgba(245, 158, 11, 0.08);
@@ -161,9 +164,6 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
       font-weight: 800;
       color: #fbbf24;
       margin: 0 0 4px 0;
-      display: flex;
-      align-items: center;
-      gap: 6px;
     }
     .notice-text {
       font-size: 12px;
@@ -181,16 +181,16 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
       font-size: 11px;
       color: #64748b;
       line-height: 1.6;
-      margin: 0 0 8px 0;
+      margin: 0 0 6px 0;
     }
     .badge-tag {
       display: inline-block;
-      background-color: rgba(16, 185, 129, 0.1);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.2);
+      background-color: rgba(99, 102, 241, 0.15);
+      color: #818cf8;
+      border: 1px solid rgba(99, 102, 241, 0.3);
       font-size: 10px;
       font-weight: 800;
-      padding: 3px 10px;
+      padding: 4px 12px;
       border-radius: 20px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -204,7 +204,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
         <td align="center">
           <div class="main-card">
             
-            <!-- Header Banner with Logo -->
+            <!-- Header Banner -->
             <div class="header-banner">
               <table role="presentation" width="100%">
                 <tr>
@@ -213,12 +213,12 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
                       <div class="logo-icon">HL</div>
                       <div>
                         <h1 class="brand-title">HireLink</h1>
-                        <div class="brand-subtitle">The Palace Tech House • ndangira.rw</div>
+                        <div class="brand-subtitle">The Palace Tech House • Security Portal</div>
                       </div>
                     </div>
                   </td>
                   <td align="right" valign="top">
-                    <span class="badge-tag">Security Service</span>
+                    <span class="badge-tag">Password Security</span>
                   </td>
                 </tr>
               </table>
@@ -226,36 +226,30 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
 
             <!-- Body Content -->
             <div class="body-content">
-              <h2 class="greeting">Hello, ${recipientName}</h2>
+              <h2 class="greeting">Hello ${recipientName},</h2>
               <p class="paragraph">
                 We received a security request to reset the password for your HireLink account associated with 
                 <strong style="color: #f1f5f9;">${recipientEmail}</strong>.
               </p>
 
               <p class="paragraph">
-                To proceed with setting a new secure password, click the button below. This link is valid for 
+                To create a new password and access your account, click the button below. This link remains valid for 
                 <strong style="color: #38bdf8;">${expiresInMinutes} minutes</strong>.
               </p>
 
-              <!-- CTA Button Link to Password Reset Interface -->
+              <!-- CTA Button -->
               <div class="cta-container">
                 <a href="${resetLink}" class="btn-primary" target="_blank">
                   Reset Password Now
                 </a>
               </div>
 
-              <!-- Direct Link Fallback -->
-              <div style="background-color: #020617; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin: 20px 0; font-size: 12px; word-break: break-all;">
-                <div style="font-weight: 700; color: #818cf8; margin-bottom: 6px;">Direct Reset Link:</div>
-                <a href="${resetLink}" style="color: #38bdf8; text-decoration: underline;" target="_blank">${resetLink}</a>
-              </div>
-
-              <!-- Backup Manual Token Box -->
+              <!-- Manual Reset Token Block -->
               <div class="token-box">
-                <div class="token-label">Alternative Manual Reset Token</div>
+                <div class="token-label">Security Verification Token</div>
                 <div class="token-value">${resetToken}</div>
                 <div style="font-size: 11px; color: #64748b; margin-top: 8px;">
-                  If requested on the password reset screen, you may enter this security token.
+                  If requested on the password reset screen, enter this security token.
                 </div>
               </div>
 
@@ -263,22 +257,361 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
               <div class="notice-box">
                 <p class="notice-title">🛡️ Didn't request a password reset?</p>
                 <p class="notice-text">
-                  If you did not make this request, you can safely disregard this email. Your existing password will remain completely secure and unchanged.
+                  If you did not make this request, you can safely ignore this email. Your password will remain completely secure and unchanged.
                 </p>
               </div>
             </div>
 
-            <!-- Professional Corporate Footer -->
+            <!-- Corporate Footer -->
             <div class="footer">
               <p class="footer-text">
-                <strong>HireLink Authoritative Recruitment Platform</strong><br>
-                Powered by The Palace Tech House • Verified Domain ndangira.rw
+                <strong>HireLink Recruitment Platform</strong><br>
+                Powered by The Palace Tech House
               </p>
               <p class="footer-text" style="font-size: 10px; color: #475569;">
-                This is an automated security transaction message sent to ${recipientEmail}. Please do not reply directly to this message.
+                Automated security message sent to ${recipientEmail}. Please do not reply directly to this email.
               </p>
-              <p class="footer-text" style="font-size: 10px; color: #334155; margin-bottom: 0;">
-                © ${new Date().getFullYear()} HireLink & ndangira.rw. All rights reserved.
+              <p class="footer-text" style="font-size: 10px; color: #334155; margin: 0;">
+                © ${new Date().getFullYear()} HireLink. All rights reserved.
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Generates a descriptive, highly professional HTML email template for Candidate Status Updates.
+ * Informs candidate about Shortlisting, Waiting List, Rejection, or Stage Advancement.
+ */
+export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailParams): string {
+  const {
+    recipientEmail,
+    recipientName,
+    jobTitle,
+    companyName,
+    stage,
+    note,
+    actionUrl = 'https://hirelink.rw'
+  } = params;
+
+  // Determine theme colors, badges, titles, and explanations based on stage
+  let badgeText = 'Application Update';
+  let badgeBg = 'rgba(99, 102, 241, 0.15)';
+  let badgeColor = '#818cf8';
+  let badgeBorder = 'rgba(99, 102, 241, 0.3)';
+  let statusHeader = 'Application Status Update';
+  let statusHeadline = '';
+  let statusExplanation = '';
+  let iconEmoji = '📋';
+
+  if (stage === 'shortlisted') {
+    badgeText = 'SHORTLISTED';
+    badgeBg = 'rgba(16, 185, 129, 0.15)';
+    badgeColor = '#34d399';
+    badgeBorder = 'rgba(16, 185, 129, 0.3)';
+    statusHeader = 'Congratulations! You Have Been Shortlisted';
+    statusHeadline = `You have successfully passed the initial candidate screening phase for the position of <strong>${jobTitle}</strong> at <strong>${companyName}</strong>.`;
+    statusExplanation = `Our recruitment committee has reviewed your Curriculum Vitae, certified academic qualifications, and professional background. Your profile meets our technical and qualification criteria. You are now officially <strong>Shortlisted</strong> to proceed to the examination and proctored assessment stage.`;
+    iconEmoji = '🎉';
+  } else if (stage === 'waiting_list') {
+    badgeText = 'WAITING LIST';
+    badgeBg = 'rgba(245, 158, 11, 0.15)';
+    badgeColor = '#fbbf24';
+    badgeBorder = 'rgba(245, 158, 11, 0.3)';
+    statusHeader = 'Exam Complete • Placed on Organization Waiting List';
+    statusHeadline = `You have completed your proctored evaluation for the position of <strong>${jobTitle}</strong> at <strong>${companyName}</strong>.`;
+    statusExplanation = `Your performance has been evaluated and recorded. You have been placed on the organization's official <strong>Centralized Waiting List</strong>. The Organization Director and recruitment board are currently reviewing final candidate scores to finalize interview and job offer placements.`;
+    iconEmoji = '⏳';
+  } else if (stage === 'rejected') {
+    badgeText = 'EVALUATION UPDATE';
+    badgeBg = 'rgba(244, 63, 94, 0.15)';
+    badgeColor = '#fb7185';
+    badgeBorder = 'rgba(244, 63, 94, 0.3)';
+    statusHeader = 'Application Status Notice';
+    statusHeadline = `Thank you for taking the time to apply for the position of <strong>${jobTitle}</strong> at <strong>${companyName}</strong>.`;
+    statusExplanation = `After careful review of all submitted credentials against the job requirements, we regret to inform you that your application was not selected to advance further for this position. We appreciate your interest in <strong>${companyName}</strong> and encourage you to apply for future openings that match your skills.`;
+    iconEmoji = '📢';
+  } else if (stage === 'interview') {
+    badgeText = 'ADVANCED TO INTERVIEW';
+    badgeBg = 'rgba(59, 130, 246, 0.15)';
+    badgeColor = '#60a5fa';
+    badgeBorder = 'rgba(59, 130, 246, 0.3)';
+    statusHeader = 'You Have Been Selected for Interview';
+    statusHeadline = `Great news! You have been selected to advance to the <strong>Interview Stage</strong> for <strong>${jobTitle}</strong> at <strong>${companyName}</strong>.`;
+    statusExplanation = `The recruitment panel was impressed by your assessment performance. Please log in to your candidate portal to view your upcoming interview schedule, venue, and preparation guidelines.`;
+    iconEmoji = '🎙️';
+  } else if (stage === 'offer') {
+    badgeText = 'OFFER EXTENDED';
+    badgeBg = 'rgba(16, 185, 129, 0.15)';
+    badgeColor = '#34d399';
+    badgeBorder = 'rgba(16, 185, 129, 0.3)';
+    statusHeader = 'Job Offer Extended';
+    statusHeadline = `Congratulations! <strong>${companyName}</strong> is pleased to extend a formal job offer for the position of <strong>${jobTitle}</strong>.`;
+    statusExplanation = `Please log in to your candidate portal to review your offer letter, contract details, and onboarding instructions.`;
+    iconEmoji = '📜';
+  } else {
+    badgeText = 'STAGE ADVANCEMENT';
+    badgeBg = 'rgba(129, 140, 248, 0.15)';
+    badgeColor = '#a5b4fc';
+    badgeBorder = 'rgba(129, 140, 248, 0.3)';
+    statusHeader = `Application Status: ${stage.toUpperCase()}`;
+    statusHeadline = `Your application for <strong>${jobTitle}</strong> at <strong>${companyName}</strong> has progressed to the <strong>${stage}</strong> stage.`;
+    statusExplanation = `Please check your HireLink candidate dashboard for recent updates and instructions regarding your application.`;
+    iconEmoji = '✨';
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink Application Status Update</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #090d16;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #090d16;
+      padding: 40px 12px;
+    }
+    .main-card {
+      max-width: 580px;
+      margin: 0 auto;
+      background-color: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .header-banner {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+      padding: 32px 32px 28px 32px;
+      border-bottom: 1px solid #312e81;
+    }
+    .logo-container {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-icon {
+      width: 42px;
+      height: 42px;
+      background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+      border-radius: 12px;
+      display: inline-block;
+      text-align: center;
+      line-height: 42px;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 20px;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+    }
+    .brand-title {
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .brand-subtitle {
+      color: #818cf8;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-top: 2px;
+    }
+    .body-content { padding: 32px; }
+    .status-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-top: 0;
+      margin-bottom: 16px;
+      line-height: 1.3;
+    }
+    .paragraph {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #94a3b8;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+    .details-box {
+      background-color: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 20px;
+      margin: 24px 0;
+    }
+    .detail-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #0f172a;
+      font-size: 13px;
+    }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-label { color: #64748b; font-weight: 600; }
+    .detail-value { color: #f1f5f9; font-weight: 700; text-align: right; }
+    .note-box {
+      background-color: rgba(99, 102, 241, 0.08);
+      border-left: 3px solid #6366f1;
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin: 20px 0;
+    }
+    .note-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #818cf8;
+      margin: 0 0 6px 0;
+    }
+    .note-text {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin: 0;
+      line-height: 1.5;
+      font-style: italic;
+    }
+    .cta-container {
+      text-align: center;
+      margin: 32px 0 12px 0;
+    }
+    .btn-primary {
+      display: inline-block;
+      background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+      color: #ffffff !important;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 14px 32px;
+      border-radius: 12px;
+      letter-spacing: 0.3px;
+      box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4);
+    }
+    .footer {
+      background-color: #020617;
+      padding: 24px 32px;
+      border-top: 1px solid #1e293b;
+      text-align: center;
+    }
+    .footer-text {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.6;
+      margin: 0 0 6px 0;
+    }
+    .badge-tag {
+      display: inline-block;
+      background-color: ${badgeBg};
+      color: ${badgeColor};
+      border: 1px solid ${badgeBorder};
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <table role="presentation" width="100%">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <!-- Header Banner -->
+            <div class="header-banner">
+              <table role="presentation" width="100%">
+                <tr>
+                  <td>
+                    <div class="logo-container">
+                      <div class="logo-icon">HL</div>
+                      <div>
+                        <h1 class="brand-title">HireLink</h1>
+                        <div class="brand-subtitle">The Palace Tech House • Candidate Portal</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td align="right" valign="top">
+                    <span class="badge-tag">${badgeText}</span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Body Content -->
+            <div class="body-content">
+              <h2 class="status-title">${iconEmoji} ${statusHeader}</h2>
+              <p class="paragraph">Dear <strong>${recipientName}</strong>,</p>
+              
+              <p class="paragraph">${statusHeadline}</p>
+              
+              <p class="paragraph">${statusExplanation}</p>
+
+              <!-- Application Summary Box -->
+              <div class="details-box">
+                <div class="detail-row">
+                  <span class="detail-label">Position:</span>
+                  <span class="detail-value">${jobTitle}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Organization:</span>
+                  <span class="detail-value">${companyName}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Current Level / Stage:</span>
+                  <span class="detail-value" style="color: ${badgeColor};">${stage.toUpperCase().replace('_', ' ')}</span>
+                </div>
+              </div>
+
+              ${note ? `
+              <!-- Official Note -->
+              <div class="note-box">
+                <div class="note-title">Official Recruitment Board Note</div>
+                <p class="note-text">"${note}"</p>
+              </div>
+              ` : ''}
+
+              <!-- CTA Button -->
+              <div class="cta-container">
+                <a href="${actionUrl}" class="btn-primary" target="_blank">
+                  Access Candidate Portal
+                </a>
+              </div>
+            </div>
+
+            <!-- Corporate Footer -->
+            <div class="footer">
+              <p class="footer-text">
+                <strong>HireLink Recruitment Platform</strong><br>
+                Powered by The Palace Tech House
+              </p>
+              <p class="footer-text" style="font-size: 10px; color: #475569;">
+                This notification was generated automatically for ${recipientEmail}. Please do not reply directly to this message.
+              </p>
+              <p class="footer-text" style="font-size: 10px; color: #334155; margin: 0;">
+                © ${new Date().getFullYear()} HireLink. All rights reserved.
               </p>
             </div>
 

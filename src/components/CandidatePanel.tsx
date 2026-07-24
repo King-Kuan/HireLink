@@ -19,6 +19,7 @@ import {
   calculateSimpleHash,
   seedQuestions
 } from '../firebase';
+import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
 import { 
   Job, 
   Application, 
@@ -1342,6 +1343,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       };
 
       await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+      
+      // Dispatch status email notification for waiting list placement
+      sendCandidateStatusEmail({
+        recipientEmail: application.candidateEmail,
+        recipientName: application.candidateName,
+        jobTitle: job.title,
+        companyName: 'HireLink Organization',
+        stage: 'waiting_list',
+        note: `You completed your proctored assessment with an official score of ${finalScore}%. Your candidate file has been placed on the organization waiting list for final decision by the Board of Directors.`
+      }).catch(err => console.warn("Background email notification error:", err));
+
       setActiveExamSession(null);
     } catch (e) {
       console.error(e);

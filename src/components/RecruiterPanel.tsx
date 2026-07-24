@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
+import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
 import { 
   Job, 
   Application, 
@@ -354,11 +355,22 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
           {
             stage: nextStage,
             timestamp: new Date().toISOString(),
-            note: noteText || `Promoted to ${nextStage} stage by Claudine (Recruiter).`
+            note: noteText || `Promoted to ${nextStage} stage by Recruiter.`
           }
         ]
       };
       await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+
+      // Trigger candidate status notification email
+      const matchedJob = jobs.find(j => j.id === app.jobId);
+      sendCandidateStatusEmail({
+        recipientEmail: app.candidateEmail,
+        recipientName: app.candidateName,
+        jobTitle: matchedJob?.title || 'Applied Position',
+        companyName: 'HireLink Organization',
+        stage: nextStage,
+        note: noteText || `Promoted to ${nextStage} stage.`
+      }).catch(err => console.warn("Background email notification error:", err));
     } catch (err) {
       console.error(err);
     }
@@ -380,6 +392,17 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         ]
       };
       await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+
+      // Send Shortlisted notification email
+      const matchedJob = jobs.find(j => j.id === app.jobId);
+      sendCandidateStatusEmail({
+        recipientEmail: app.candidateEmail,
+        recipientName: app.candidateName,
+        jobTitle: matchedJob?.title || 'Applied Position',
+        companyName: 'HireLink Organization',
+        stage: 'shortlisted',
+        note: "CV, Academic Certificate, and Professional Experience verification successful. You are officially shortlisted."
+      }).catch(err => console.warn("Background email notification error:", err));
     } catch (err) {
       console.error("Error approving screening:", err);
     } finally {
@@ -405,6 +428,17 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         ]
       };
       await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
+
+      // Send Rejection/Screen-out notification email
+      const matchedJob = jobs.find(j => j.id === app.jobId);
+      sendCandidateStatusEmail({
+        recipientEmail: app.candidateEmail,
+        recipientName: app.candidateName,
+        jobTitle: matchedJob?.title || 'Applied Position',
+        companyName: 'HireLink Organization',
+        stage: 'rejected',
+        note: "Screening update: Qualifications or experience did not match essential job criteria. If you believe this was an error, you may submit a formal appeal from your candidate dashboard within 48 hours."
+      }).catch(err => console.warn("Background email notification error:", err));
     } catch (err) {
       console.error("Error screening out candidate:", err);
     } finally {

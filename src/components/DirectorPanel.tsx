@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
+import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
 import { 
   Users, 
   UserPlus, 
@@ -375,6 +376,17 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       await setDoc(doc(db, 'companies', companyId, 'jobs', app.jobId, 'applications', app.id), updatedApp);
       setUpgradeSuccessMessage(`Successfully placed ${app.candidateName} into the ${targetStage} stage.`);
       setTimeout(() => setUpgradeSuccessMessage(''), 4000);
+
+      // Send status notification email to candidate
+      const matchedJob = jobs.find(j => j.id === app.jobId);
+      sendCandidateStatusEmail({
+        recipientEmail: app.candidateEmail,
+        recipientName: app.candidateName,
+        jobTitle: matchedJob?.title || app.jobTitle || 'Applied Position',
+        companyName: company?.name || 'HireLink Organization',
+        stage: targetStage,
+        note: `The Organization Director has reviewed your waiting list profile and promoted you to the ${targetStage} stage.`
+      }).catch(err => console.warn("Background email notification error:", err));
     } catch (err) {
       console.error("Error placing candidate:", err);
     }
