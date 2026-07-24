@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   collection, 
+  collectionGroup,
   getDocs, 
   doc, 
   setDoc, 
@@ -124,10 +125,12 @@ export default function AdminPanel() {
       setCertificates(list);
     });
 
-    // 6. Listen to job applications for analytics
-    const unsubApps = onSnapshot(collection(db, 'applications'), (snapshot) => {
+    // 6. Listen to job applications across all company job trees for analytics
+    const unsubApps = onSnapshot(collectionGroup(db, 'applications'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setApplications(list);
+    }, (err) => {
+      console.warn("CollectionGroup applications listener error:", err);
     });
 
     // 7. Listen to proctoring events
@@ -649,7 +652,7 @@ export default function AdminPanel() {
                 <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-850 space-y-2 text-xs">
                   <h4 className="font-bold text-slate-700 dark:text-slate-300">Application Stages Breakdown</h4>
                   <div className="space-y-1">
-                    {['applied', 'screening', 'psychometric', 'exam', 'interview', 'offer', 'rejected'].map(stage => {
+                    {['applied', 'screening', 'psychometric', 'exam', 'shortlisted', 'waiting_list', 'interview', 'offer', 'onboarding', 'rejected'].map(stage => {
                       const count = applications.filter(a => a.stage === stage).length;
                       const pct = applications.length ? Math.round((count / applications.length) * 100) : 0;
                       return (

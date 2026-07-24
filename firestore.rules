@@ -27,6 +27,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Recursive collectionGroup access for applications
+    match /{path=**}/applications/{applicationId} {
+      allow read, write: if true;
+    }
+
     // Company and staff workspaces
     match /companies/{companyId} {
       allow read: if true;
