@@ -70,20 +70,37 @@ export async function requestPasswordReset(email: string): Promise<{
   const resetLink = `${origin}/?resetToken=${token}`;
 
   // 5. Call server API route to send email via Resend
-  const apiRes = await fetch('/api/send-reset-email', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      email: emailLower,
-      recipientName: userName || emailLower.split('@')[0],
-      resetToken: token,
-      resetLink
-    })
-  });
+  let apiRes: Response;
+  try {
+    apiRes = await fetch('/api/send-reset-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        email: emailLower,
+        recipientName: userName || emailLower.split('@')[0],
+        resetToken: token,
+        resetLink
+      })
+    });
+  } catch (netErr: any) {
+    throw new Error('Network error attempting to reach email service endpoint: ' + (netErr?.message || 'Unknown network error'));
+  }
 
-  const resData = await apiRes.json();
+  const responseText = await apiRes.text();
+  let resData: any = {};
+
+  try {
+    resData = JSON.parse(responseText);
+  } catch (parseError) {
+    console.error("Non-JSON API response from /api/send-reset-email:", responseText);
+    if (!apiRes.ok) {
+      throw new Error(`Email API endpoint returned HTTP status ${apiRes.status}. Please ensure RESEND_API_KEY is configured in Vercel environment variables.`);
+    } else {
+      throw new Error('Received unexpected HTML response from server instead of JSON API response.');
+    }
+  }
 
   if (apiRes.ok && resData.success) {
     return {
@@ -91,7 +108,7 @@ export async function requestPasswordReset(email: string): Promise<{
       message: resData.message || `Password reset link has been dispatched to ${emailLower}. Please check your email inbox.`
     };
   } else {
-    throw new Error(resData.error || resData.details || 'Failed to send password reset email. Please ensure your email service is configured.');
+    throw new Error(resData.error || resData.details || 'Failed to send password reset email via Resend API.');
   }
 }
 
