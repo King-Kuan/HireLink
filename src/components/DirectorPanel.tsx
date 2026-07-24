@@ -454,35 +454,105 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     <div className="space-y-8" id="director_panel_root">
       
       {/* 1. Header & Overview stats */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
-          <div className="h-14 w-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center">
+          <div className="h-14 w-14 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center">
             <TrendingUp className="h-7 w-7" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-800">
+            <h2 className="text-xl font-bold text-slate-800 dark:text-white">
               Director Workspace: {company?.name || 'Kigali Tech Innovations'}
             </h2>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               Manage recruit accounts, track subscription limits, and audit organization metrics.
             </p>
           </div>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-          <div className="flex items-center gap-3 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100 text-indigo-900">
-            <CreditCard className="h-5 w-5 text-indigo-600" />
+          <div className="flex items-center gap-3 bg-indigo-50 dark:bg-indigo-950/40 px-4 py-2 rounded-xl border border-indigo-100 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200">
+            <CreditCard className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             <div>
               <p className="text-xs text-indigo-400 font-bold uppercase tracking-wider">Active Plan</p>
               <p className="text-sm font-extrabold">{activePlan} Edition</p>
             </div>
           </div>
 
-          <div className="bg-slate-800 px-4 py-2 rounded-xl border border-slate-700 text-center flex flex-col justify-center">
+          <div className="bg-slate-800 dark:bg-slate-950 px-4 py-2 rounded-xl border border-slate-700 text-center flex flex-col justify-center">
             <p className="text-sm font-extrabold tracking-tight text-emerald-400">+250 792 612 139</p>
-            <p className="text-[9px] text-slate-500 font-medium">Call us anytime for workspace support</p>
+            <p className="text-[9px] text-slate-400 font-medium">Call us anytime for workspace support</p>
           </div>
         </div>
       </div>
+
+      {/* Disabled Institution Notice Banner */}
+      {(company?.status === 'disabled' || company?.status === 'cancelled' || company?.billingStatus === 'Cancelled') && (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-500/40 rounded-2xl p-6 shadow-xl space-y-4">
+          <div className="flex items-start gap-4">
+            <div className="p-3 bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-2xl shrink-0">
+              <ShieldAlert className="h-8 w-8 animate-bounce" />
+            </div>
+            <div className="space-y-3 w-full">
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-black text-rose-700 dark:text-rose-300 uppercase tracking-tight">
+                  Institutional Workspace Disabled / Suspended
+                </h3>
+                <span className="text-[10px] bg-rose-200 dark:bg-rose-900 dark:text-rose-200 text-rose-900 font-extrabold px-2 py-0.5 rounded-full uppercase">
+                  Action Required
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+                Access to <strong className="text-slate-900 dark:text-white font-bold">{company?.name}</strong> workspace has been suspended by the Central Coordinator team. In accordance with platform security policy, <strong>all vacancies and workers for this institution are completely hidden from candidate search listings</strong> until re-enabled by the Coordinator.
+              </p>
+
+              {/* Official Reason Provided by Coordinator */}
+              <div className="bg-white/80 dark:bg-slate-900/80 p-3.5 rounded-xl border border-rose-200 dark:border-rose-900/50 text-xs space-y-1">
+                <span className="font-black text-rose-800 dark:text-rose-300 block uppercase text-[10px] tracking-wider">
+                  Official Coordinator Disabling / Suspension Reason:
+                </span>
+                <p className="text-slate-800 dark:text-slate-200 font-bold italic">
+                  "{company?.disableReason || company?.coordinatorCancellationReason || 'Workspace suspended by Central Coordinator for administrative compliance review.'}"
+                </p>
+                {company?.disabledAt && (
+                  <p className="text-[10px] text-slate-400">
+                    Recorded on: {new Date(company.disabledAt).toLocaleString()} {company.disabledBy ? `by ${company.disabledBy}` : ''}
+                  </p>
+                )}
+              </div>
+
+              {/* Helpline Call-to-Action */}
+              <div className="pt-2 flex flex-col sm:flex-row items-center gap-4 bg-rose-100/60 dark:bg-rose-900/30 p-3.5 rounded-xl border border-rose-300/50 dark:border-rose-800/50">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 bg-rose-600 text-white rounded-xl flex items-center justify-center shrink-0 shadow-md">
+                    <PhoneCall className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-rose-800 dark:text-rose-300 tracking-wider">
+                      HireLink Coordinator Team Hotline:
+                    </p>
+                    <p className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                      +250 792 612 139 / +250 788 123 456
+                    </p>
+                  </div>
+                </div>
+                <div className="sm:ml-auto">
+                  <a
+                    href="tel:+250792612139"
+                    className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all inline-flex items-center gap-2"
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" />
+                    <span>Call Coordinator Team Now</span>
+                  </a>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-rose-700 dark:text-rose-400 font-semibold italic">
+                ⚠️ All administrative modifications on your dashboard are locked while your workspace is disabled.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. Main content columns */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

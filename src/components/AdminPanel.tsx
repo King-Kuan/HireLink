@@ -830,41 +830,182 @@ export default function AdminPanel() {
             </div>
           </div>
 
-          {/* Right 2 columns: Active workspaces list and action tools */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-4 text-xs">
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white uppercase tracking-wider">Active Workspace Sub-Tenants</h3>
-            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+          {/* Right 2 columns: Active workspaces list, financial summary, and cancellation audit */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-6 text-xs">
+            
+            {/* Financial Overview & System-Wide Totals */}
+            <div className="p-4 bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl shadow-lg space-y-3">
+              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase text-indigo-400 tracking-wider">System-Wide Financial Audit</p>
+                  <h4 className="text-base font-extrabold text-white">Grand Total Revenue Collected</h4>
+                </div>
+                <div className="text-right">
+                  <p className="text-2xl font-black text-emerald-400 tracking-tight">
+                    {companies.reduce((sum, c) => sum + (c.monthlyPayments ? c.monthlyPayments.reduce((s, m) => s + (m.paid ? (m.amountRWF || 9000) : 0), 0) : 0), 0).toLocaleString()} RWF
+                  </p>
+                  <p className="text-[10px] text-slate-400 font-medium">All Institutions Combined</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
+                <div className="bg-slate-800/80 p-2 rounded-xl border border-slate-700/60">
+                  <p className="text-slate-400 font-bold uppercase text-[8px]">Registered Institutions</p>
+                  <p className="text-sm font-black text-white mt-0.5">{companies.length}</p>
+                </div>
+                <div className="bg-emerald-950/40 p-2 rounded-xl border border-emerald-800/50">
+                  <p className="text-emerald-400 font-bold uppercase text-[8px]">Active Workspaces</p>
+                  <p className="text-sm font-black text-emerald-300 mt-0.5">
+                    {companies.filter(c => c.billingStatus === 'Active' && c.status !== 'disabled').length}
+                  </p>
+                </div>
+                <div className="bg-rose-950/40 p-2 rounded-xl border border-rose-800/50">
+                  <p className="text-rose-400 font-bold uppercase text-[8px]">Disabled / Suspended</p>
+                  <p className="text-sm font-black text-rose-300 mt-0.5">
+                    {companies.filter(c => c.status === 'disabled' || c.billingStatus === 'Suspended' || c.billingStatus === 'Cancelled').length}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white uppercase tracking-wider">Institutional Sub-Tenants Audit</h3>
+              <span className="text-[10px] text-slate-400 font-mono">{companies.length} Total Sub-Tenants</span>
+            </div>
+
+            <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
               {companies.map(c => {
                 const director = directors.find(d => d.id === c.directorId || `comp_${d.id}` === c.id);
+                const totalPaidCompany = c.monthlyPayments 
+                  ? c.monthlyPayments.reduce((s, m) => s + (m.paid ? (m.amountRWF || 9000) : 0), 0)
+                  : 0;
+                const paidMonthsCount = c.monthlyPayments ? c.monthlyPayments.filter(m => m.paid).length : 0;
+                const isDisabled = c.status === 'disabled' || c.billingStatus === 'Suspended' || c.billingStatus === 'Cancelled';
+
                 return (
-                  <div key={c.id} className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl space-y-3">
+                  <div 
+                    key={c.id} 
+                    className={`p-4 border rounded-2xl space-y-3 transition-all ${
+                      isDisabled 
+                        ? 'bg-rose-50/10 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40' 
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-150 dark:border-slate-850'
+                    }`}
+                  >
                     <div className="flex justify-between items-start">
                       <div>
-                        <p className="font-extrabold text-slate-800 dark:text-white text-sm">{c.name}</p>
-                        <p className="text-[10px] text-slate-400 font-mono">Workspace ID: {c.id} | Plan: {c.plan}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-extrabold text-slate-800 dark:text-white text-sm">{c.name}</p>
+                          <span className="text-[9px] bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 px-2 py-0.5 rounded font-black uppercase">
+                            {c.plan || 'Free'}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 font-mono mt-0.5">Workspace ID: {c.id}</p>
                         {director && (
                           <p className="text-[11px] text-indigo-500 font-bold mt-0.5">Director: {director.name} ({director.email})</p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {c.billingStatus === 'Active' ? (
-                          <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">Active</span>
-                        ) : (
-                          <span className="text-[9px] bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full font-bold">Suspended</span>
-                        )}
+                      <div className="text-right shrink-0">
+                        <div className="mb-1">
+                          {isDisabled ? (
+                            <span className="text-[9px] bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full font-black uppercase">
+                              Disabled / Suspended
+                            </span>
+                          ) : (
+                            <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-black uppercase">
+                              Active Workspace
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                          {totalPaidCompany.toLocaleString()} RWF Total Paid
+                        </p>
+                        <p className="text-[9px] text-slate-400 font-bold">{paidMonthsCount} / 12 Months Recorded</p>
                       </div>
                     </div>
+
+                    {/* Monthly Payment Matrix for Growth Tier */}
+                    {c.plan === 'Growth' && (
+                      <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 space-y-1">
+                        <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">12-Month Subscription Payments (9,000 RWF/mo):</p>
+                        <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+                          {(c.monthlyPayments && c.monthlyPayments.length === 12 
+                            ? c.monthlyPayments 
+                            : Array.from({ length: 12 }, (_, i) => ({ monthIndex: i, paid: false }))
+                          ).map((m, idx) => (
+                            <div 
+                              key={idx}
+                              className={`py-0.5 rounded text-[8px] font-extrabold text-center border ${
+                                m.paid 
+                                  ? 'bg-emerald-600 text-white border-emerald-500' 
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              M{idx+1}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Official Disable Reason provided by Coordinator */}
+                    {(c.disableReason || isDisabled) && (
+                      <div className="p-3 bg-rose-100/50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl space-y-1 text-xs">
+                        <span className="font-extrabold text-rose-800 dark:text-rose-300 block uppercase text-[9px] tracking-wider">
+                          Coordinator Disabling / Suspension Reason:
+                        </span>
+                        <p className="text-slate-800 dark:text-slate-200 font-bold italic">
+                          "{c.disableReason || 'Institution disabled by Central Coordinator.'}"
+                        </p>
+                        {c.disabledAt && (
+                          <p className="text-[10px] text-slate-400">
+                            Disabled on: {new Date(c.disabledAt).toLocaleString()} {c.disabledBy ? `by ${c.disabledBy}` : ''}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Cancellation Audit Reasons (Director & Coordinator) */}
+                    {(c.cancellationReason || c.coordinatorCancellationReason || c.cancellationRequested) && (
+                      <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl space-y-2 text-xs">
+                        <p className="font-bold text-amber-900 dark:text-amber-300 text-[11px] flex items-center justify-between">
+                          <span>Cancellation Audit Trail:</span>
+                          {c.cancellationApprovedByCoordinator && (
+                            <span className="text-[9px] bg-amber-200 text-amber-900 font-black px-1.5 py-0.5 rounded uppercase">
+                              Approved by Coordinator
+                            </span>
+                          )}
+                        </p>
+
+                        {c.cancellationReason && (
+                          <div>
+                            <span className="text-[9px] text-amber-800 dark:text-amber-400 font-bold block uppercase">
+                              Director's Request Reason:
+                            </span>
+                            <p className="text-slate-800 dark:text-slate-200 italic">"{c.cancellationReason}"</p>
+                          </div>
+                        )}
+
+                        {c.coordinatorCancellationReason && (
+                          <div>
+                            <span className="text-[9px] text-amber-800 dark:text-amber-400 font-bold block uppercase">
+                              Coordinator's Approval Reason:
+                            </span>
+                            <p className="text-slate-800 dark:text-slate-200 italic">"{c.coordinatorCancellationReason}"</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-800/50">
                       <select
                         value={c.plan}
                         onChange={(e) => handleChangeCompanyPlan(c.id, e.target.value as any)}
-                        className="text-[10px] px-2 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-100 rounded"
+                        className="text-[10px] px-2 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded font-bold"
                       >
-                        <option value="Free">Free</option>
-                        <option value="Growth">Growth</option>
-                        <option value="Enterprise">Enterprise</option>
+                        <option value="Free">Free Tier</option>
+                        <option value="Growth">Growth Tier (9k/mo)</option>
+                        <option value="Enterprise">Enterprise Grade</option>
                       </select>
 
                       <button
@@ -875,7 +1016,7 @@ export default function AdminPanel() {
                             : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
                         }`}
                       >
-                        {c.billingStatus === 'Active' ? 'Suspend Tenant' : 'Activate Tenant'}
+                        {c.billingStatus === 'Active' ? 'Suspend Workspace' : 'Activate Workspace'}
                       </button>
 
                       <button

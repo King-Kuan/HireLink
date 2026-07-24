@@ -28,6 +28,12 @@ export interface Company {
   cancellationApprovedByAdmin?: boolean;
   cancellationApprovedByCoordinator?: boolean;
   cancellationEffectiveDate?: string;
+  coordinatorCancellationReason?: string;
+
+  // Disabling/Suspension Details
+  disableReason?: string;
+  disabledAt?: string;
+  disabledBy?: string;
 
   // Upgrade Request Workflow
   upgradeRequestedPlan?: 'Growth' | 'Enterprise' | null;

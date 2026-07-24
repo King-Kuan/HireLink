@@ -212,39 +212,63 @@ export default function CoordinatorPanel() {
     const newStatus = isCurrentlyActive ? 'disabled' : 'active';
     const newBilling = isCurrentlyActive ? 'Suspended' : 'Active';
 
-    const confirmMsg = isCurrentlyActive
-      ? `Are you sure you want to DISABLE ${company.name}?\n\n⚠️ As per system policy, disabling an institution will immediately hide ALL of its workers, recruiters, and vacancy data from candidate and public listings until re-enabled by the Coordinator.`
-      : `Are you sure you want to RE-ENABLE ${company.name}?\n\n✓ Re-enabling will restore visibility of all workers and vacancy listings to candidates.`;
+    if (isCurrentlyActive) {
+      const reason = window.prompt(
+        `Enter official reason for DISABLING ${company.name} (this will be displayed to the Director & Admin):`,
+        "Non-payment of subscription fees / Policy compliance review"
+      );
+      if (reason === null) return; // User cancelled prompt
 
-    if (window.confirm(confirmMsg)) {
       try {
         await setDoc(doc(db, 'companies', company.id), {
           status: newStatus,
-          billingStatus: newBilling
+          billingStatus: newBilling,
+          disableReason: reason || 'Disabled by Central Coordinator',
+          disabledAt: new Date().toISOString(),
+          disabledBy: loggedInUser?.name || 'Coordinator'
         }, { merge: true });
 
-        alert(`✓ Institution ${company.name} has been ${newStatus.toUpperCase()} successfully.`);
+        alert(`✓ Institution ${company.name} has been DISABLED successfully.`);
       } catch (err) {
-        console.error("Error toggling institution status:", err);
+        console.error("Error disabling institution:", err);
+      }
+    } else {
+      if (window.confirm(`Are you sure you want to RE-ENABLE ${company.name}?\n\n✓ Re-enabling will restore visibility of all workers and vacancy listings to candidates.`)) {
+        try {
+          await setDoc(doc(db, 'companies', company.id), {
+            status: newStatus,
+            billingStatus: newBilling,
+            disableReason: ''
+          }, { merge: true });
+
+          alert(`✓ Institution ${company.name} has been RE-ENABLED successfully.`);
+        } catch (err) {
+          console.error("Error re-enabling institution:", err);
+        }
       }
     }
   };
 
   // Approve Cancellation by Coordinator
   const handleApproveCancellationByCoordinator = async (company: Company) => {
-    if (window.confirm(`Approve subscription cancellation for ${company.name}?\n\nNote: Cancellation will take effect at the end of the subscription period, after which the institution will revert to Free mode (max 2 vacancies/year).`)) {
-      try {
-        await setDoc(doc(db, 'companies', company.id), {
-          cancellationApprovedByCoordinator: true,
-          cancellationRequested: false,
-          status: 'active',
-          plan: 'Free'
-        }, { merge: true });
+    const reason = window.prompt(
+      `Enter Coordinator approval notes/reason for cancelling subscription for ${company.name}:`,
+      "Subscription cancellation request approved by Coordinator."
+    );
+    if (reason === null) return; // User cancelled prompt
 
-        alert(`✓ Cancellation approved for ${company.name}. The institution has reverted to Free Mode (max 2 vacancies/year).`);
-      } catch (err) {
-        console.error("Error approving cancellation:", err);
-      }
+    try {
+      await setDoc(doc(db, 'companies', company.id), {
+        cancellationApprovedByCoordinator: true,
+        cancellationRequested: false,
+        coordinatorCancellationReason: reason || 'Cancellation approved by Coordinator.',
+        status: 'active',
+        plan: 'Free'
+      }, { merge: true });
+
+      alert(`✓ Cancellation approved for ${company.name}. The institution has reverted to Free Mode (max 2 vacancies/year).`);
+    } catch (err) {
+      console.error("Error approving cancellation:", err);
     }
   };
 
