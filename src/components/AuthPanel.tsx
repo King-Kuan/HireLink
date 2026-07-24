@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, hashPassword, comparePassword } from '../firebase';
 import LegalPortal from './LegalPortal';
+import PasswordResetModal from './PasswordResetModal';
 import { 
   Fingerprint, 
   Building2, 
@@ -28,7 +29,8 @@ import {
   GraduationCap, 
   Clock,
   HelpCircle,
-  ArrowLeft
+  ArrowLeft,
+  KeyRound
 } from 'lucide-react';
 
 interface AuthPanelProps {
@@ -64,6 +66,21 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<any | null>(null);
+
+  // Password Reset states
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [resetTokenFromUrl, setResetTokenFromUrl] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('resetToken');
+      if (token) {
+        setResetTokenFromUrl(token);
+        setForgotModalOpen(true);
+      }
+    }
+  }, []);
 
   // Core application capability list shown on secure portal
   const coreFeatures = [
@@ -553,7 +570,19 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
 
                   {/* Password field */}
                   <div className="space-y-1">
-                    <label className="block text-[10px] font-bold text-slate-400 tracking-wider uppercase">Password</label>
+                    <div className="flex justify-between items-center">
+                      <label className="block text-[10px] font-bold text-slate-400 tracking-wider uppercase">Password</label>
+                      {isLogin && (
+                        <button
+                          type="button"
+                          onClick={() => setForgotModalOpen(true)}
+                          className="text-[10px] font-bold text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          <span>Forgot Password?</span>
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <Lock className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-500" />
                       <input
@@ -683,6 +712,18 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         onClose={() => setLegalOpen(false)} 
         activeTab={legalTab} 
         setActiveTab={setLegalTab} 
+      />
+
+      {/* RENDER PASSWORD RESET MODAL */}
+      <PasswordResetModal
+        isOpen={forgotModalOpen}
+        onClose={() => setForgotModalOpen(false)}
+        initialToken={resetTokenFromUrl}
+        prefilledEmail={email}
+        onResetSuccess={(resetEmail) => {
+          setEmail(resetEmail);
+          setIsLogin(true);
+        }}
       />
 
     </div>

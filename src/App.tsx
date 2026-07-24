@@ -111,6 +111,14 @@ export default function App() {
 
   // 2. Setup custom authentication persistence and Firebase Auth state listener
   useEffect(() => {
+    // Check if user is opening a password reset link
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('resetToken')) {
+        setCurrentView('auth');
+      }
+    }
+
     // Check for custom session persistence first
     const savedUserStr = localStorage.getItem('hirelink_user');
     if (savedUserStr) {

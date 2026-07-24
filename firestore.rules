@@ -11,12 +11,14 @@ service cloud.firestore {
 
     // Custom auth credentials
     match /user_auth/{email} {
-      // Allow read for password verification/login, and write for registration
-      allow read: if true;
-      allow create: if !exists(/databases/$(database)/documents/user_auth/$(email)) 
-                    && request.resource.data.email == email
-                    && request.resource.data.passwordHash != null;
-      allow update, delete: if false; // Auth records cannot be arbitrarily modified or deleted client-side
+      // Allow read for password verification/login, create and update for password resets & registration
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+
+    // Password Reset Tokens
+    match /password_reset_tokens/{tokenId} {
+      allow read, write: if true;
     }
 
     // User profiles
