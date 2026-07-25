@@ -58,25 +58,84 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
   const [bulkProgressText, setBulkProgressText] = useState('');
 
   useEffect(() => {
-    // 1. Listen to jobs
-    const unsubJobs = onSnapshot(collectionGroup(db, 'jobs'), (snapshot) => {
-      let list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Job));
-      if (companyIdFilter) {
-        list = list.filter(j => j.companyId === companyIdFilter);
-      }
-      setJobs(list);
-    }, (err) => console.warn("Jobs listener error:", err));
+    let isMounted = true;
+    const jobsMap = new Map<string, Job>();
+    const appsMap = new Map<string, Application>();
 
-    // 2. Listen to applications
-    const unsubApps = onSnapshot(collectionGroup(db, 'applications'), (snapshot) => {
-      let list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Application));
-      if (companyIdFilter) {
-        list = list.filter(a => a.companyId === companyIdFilter);
-      }
-      setApplications(list);
-    }, (err) => console.warn("Applications listener error:", err));
+    const updateState = () => {
+      if (!isMounted) return;
+      let jList = Array.from(jobsMap.values());
+      let aList = Array.from(appsMap.values());
 
-    // 3. Listen to candidate profiles
+      if (companyIdFilter) {
+        jList = jList.filter(j => j.companyId === companyIdFilter);
+        aList = aList.filter(a => a.companyId === companyIdFilter);
+      }
+
+      setJobs(jList);
+      setApplications(aList);
+      setLoading(false);
+    };
+
+    // 1. Primary collectionGroup listeners
+    const unsubCGJobs = onSnapshot(collectionGroup(db, 'jobs'), (snapshot) => {
+      snapshot.docs.forEach(doc => {
+        jobsMap.set(doc.id, { id: doc.id, ...doc.data() } as Job);
+      });
+      updateState();
+    }, (err) => console.warn("collectionGroup jobs warning:", err));
+
+    const unsubCGApps = onSnapshot(collectionGroup(db, 'applications'), (snapshot) => {
+      snapshot.docs.forEach(doc => {
+        appsMap.set(doc.id, { id: doc.id, ...doc.data() } as Application);
+      });
+      updateState();
+    }, (err) => console.warn("collectionGroup apps warning:", err));
+
+    // 2. Direct root collection listeners
+    const unsubRootJobs = onSnapshot(collection(db, 'jobs'), (snapshot) => {
+      snapshot.docs.forEach(doc => {
+        jobsMap.set(doc.id, { id: doc.id, ...doc.data() } as Job);
+      });
+      updateState();
+    }, (err) => {});
+
+    const unsubRootApps = onSnapshot(collection(db, 'applications'), (snapshot) => {
+      snapshot.docs.forEach(doc => {
+        appsMap.set(doc.id, { id: doc.id, ...doc.data() } as Application);
+      });
+      updateState();
+    }, (err) => {});
+
+    // 3. Direct company tree listeners (traverse company subcollections for max reliability)
+    const companyUnsubs: { [key: string]: () => void } = {};
+    const unsubCompanies = onSnapshot(collection(db, 'companies'), (compSnap) => {
+      compSnap.docs.forEach(compDoc => {
+        const cId = compDoc.id;
+        if (!companyUnsubs[cId]) {
+          const unsubCompJobs = onSnapshot(collection(db, 'companies', cId, 'jobs'), (jobSnap) => {
+            jobSnap.docs.forEach(jDoc => {
+              const jData = { id: jDoc.id, companyId: cId, ...jDoc.data() } as Job;
+              jobsMap.set(jDoc.id, jData);
+
+              const appSubKey = `${cId}_${jDoc.id}`;
+              if (!companyUnsubs[appSubKey]) {
+                companyUnsubs[appSubKey] = onSnapshot(collection(db, 'companies', cId, 'jobs', jDoc.id, 'applications'), (appSnap) => {
+                  appSnap.docs.forEach(aDoc => {
+                    appsMap.set(aDoc.id, { id: aDoc.id, jobId: jDoc.id, companyId: cId, ...aDoc.data() } as Application);
+                  });
+                  updateState();
+                }, (err) => {});
+              }
+            });
+            updateState();
+          }, (err) => {});
+          companyUnsubs[cId] = unsubCompJobs;
+        }
+      });
+    }, (err) => {});
+
+    // 4. Candidate Profiles Listener
     const unsubCandidates = onSnapshot(collection(db, 'candidates'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Candidate));
       setCandidates(list);
@@ -87,9 +146,13 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     });
 
     return () => {
-      unsubJobs();
-      unsubApps();
-      unsubCandidates();
+      isMounted = false;
+      unsubCGJobs();
+      unsubCGApps();
+      unsubRootJobs();
+      unsubRootApps();
+      unsubCompanies();
+      Object.values(companyUnsubs).forEach(u => u());
     };
   }, [companyIdFilter]);
 
