@@ -136,6 +136,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
     return age >= 0 ? age : '';
   };
+  const [gender, setGender] = useState('');
   const [maritalStatus, setMaritalStatus] = useState('');
   const [hobbies, setHobbies] = useState('');
   const [parentsInfo, setParentsInfo] = useState('');
@@ -277,6 +278,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setCandidateEmail(cData.email || '');
           setCandidatePhone(cData.phone || '');
           setCertificateName(cData.certificateName || '');
+          setGender(cData.gender || '');
           setCandidateDob(cData.dob || '');
           setMaritalStatus(cData.maritalStatus || '');
           setHobbies(cData.hobbies || '');
@@ -315,6 +317,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             cvUrl: '',
             profileComplete: false,
             createdAt: new Date().toISOString(),
+            gender: '',
             dob: '',
             maritalStatus: '',
             hobbies: '',
@@ -467,8 +470,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         setIsUpdatingProfile(false);
         return;
       }
+      if (!gender.trim()) {
+        alert("Please select your Gender.");
+        setIsUpdatingProfile(false);
+        return;
+      }
       if (references.length < 3) {
         alert("You must add at least three professional references before you can save your profile.");
+        setIsUpdatingProfile(false);
+        return;
+      }
+      if (educations.length === 0) {
+        alert("You must add at least one education record before saving your profile.");
+        setIsUpdatingProfile(false);
+        return;
+      }
+      if (experiences.length === 0) {
+        alert("You must add at least one work experience entry before saving your profile.");
         setIsUpdatingProfile(false);
         return;
       }
@@ -508,6 +526,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         phone: candidatePhone,
         certificateName: firstCert ? firstCert.name : '',
         certificateUrl: firstCert ? firstCert.url : '',
+        gender: gender.trim(),
         dob: candidateDob,
         age: calculatedAge === '' ? undefined : Number(calculatedAge),
         maritalStatus: maritalStatus,
@@ -778,6 +797,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!candidateName.trim() &&
       !!candidatePhone.trim() &&
       !!idCardNumber.trim() &&
+      !!gender.trim() &&
       references.length >= 3 &&
       candidateCertificates.length > 0 &&
       candidateCertificates.every(c => !!c.name.trim() && !!c.url) &&
@@ -789,7 +809,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!profile.cvUrl &&
       !!profile.idCardUrl &&
       !!profile.passportPhotoUrl &&
-      educations.length > 0
+      educations.length > 0 &&
+      experiences.length > 0
     );
   };
 
@@ -805,8 +826,43 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setIsProfileFormExpanded(true);
       return;
     }
+    if (!gender.trim()) {
+      alert("⚠️ Gender selection is required. Please edit your profile and select your Gender before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
     if (references.length < 3) {
       alert("⚠️ At least 3 character references are required. Please edit your profile and add 3 references before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (candidateCertificates.length === 0) {
+      alert("⚠️ At least one certificate is required. Please upload your academic or professional certificate before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (!candidateDob || !maritalStatus.trim() || !hobbies.trim() || !candidateBio.trim()) {
+      alert("⚠️ Personal information (Date of Birth, Marital Status, Hobbies, Bio) is required. Please complete your profile before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (familyMembers.length === 0 && !parentsInfo.trim()) {
+      alert("⚠️ Parent or guardian details are required. Please add a parent or guardian to your profile before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (!profile.cvUrl || !profile.idCardUrl || !profile.passportPhotoUrl) {
+      alert("⚠️ Missing required documents (CV, National ID Scan, or Passport Photo). Please upload all requested documents before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (educations.length === 0) {
+      alert("⚠️ Educational background is required. Please add at least one education record before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (experiences.length === 0) {
+      alert("⚠️ Work experience is required. Please add at least one work experience entry before applying.");
       setIsProfileFormExpanded(true);
       return;
     }
@@ -839,6 +895,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         certificates: candidateCertificates,
         appliedAt: new Date().toISOString(),
         // Capture detailed snapshot
+        gender: profile.gender || gender,
         dob: profile.dob,
         age: profile.age,
         maritalStatus: profile.maritalStatus,
@@ -1668,6 +1725,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     <p className="text-slate-600"><strong className="text-slate-800">Full Name:</strong> {candidateName || profile?.name}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Phone:</strong> {candidatePhone || profile?.phone}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">National ID Card No:</strong> <span className="font-mono font-bold text-slate-800">{idCardNumber || profile?.idCardNumber || 'Not set'}</span></p>
+                    <p className="text-slate-600"><strong className="text-slate-800">Gender:</strong> {gender || profile?.gender || 'Not set'}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Date of Birth:</strong> {candidateDob || 'Not set'} {candidateDob && `(Age: ${calculateAge(candidateDob)})`}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Marital Status:</strong> {maritalStatus || 'Not set'}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Hobbies:</strong> {hobbies || 'Not set'}</p>
@@ -1888,7 +1946,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Gender <span className="text-rose-600 font-bold">*</span>
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      className="w-full text-xs px-2.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white font-medium"
+                      required
+                    >
+                      <option value="">-- Select --</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       Date of Birth {candidateDob && `(Age: ${calculateAge(candidateDob)})`}
@@ -1897,7 +1971,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       type="date" 
                       value={candidateDob} 
                       onChange={(e) => setCandidateDob(e.target.value)} 
-                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
+                      className="w-full text-xs px-2.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30"
                       required
                     />
                   </div>
@@ -1906,7 +1980,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     <select
                       value={maritalStatus}
                       onChange={(e) => setMaritalStatus(e.target.value)}
-                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
+                      className="w-full text-xs px-2.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-white"
                       required
                     >
                       <option value="">-- Select --</option>

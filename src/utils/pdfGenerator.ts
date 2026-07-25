@@ -128,6 +128,7 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
   const email = cand.email || app.candidateEmail || 'N/A';
   const phone = cand.phone || app.candidatePhone || 'N/A';
   const idCard = cand.idCardNumber || app.candidateIdCardNumber || '1200680042029292';
+  const gender = cand.gender || app.gender || 'N/A';
   const dob = cand.dob || app.dob || 'N/A';
   const marital = cand.maritalStatus || app.maritalStatus || 'Single';
   const bio = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies, committed to educational excellence and team leadership.';
@@ -218,6 +219,9 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
           </span>
           <span style="background-color: #e0e7ff; color: #3730a3; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 1px solid #c7d2fe;">
             🪪 ID: ${idCard}
+          </span>
+          <span style="background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1;">
+            👤 Gender: ${gender}
           </span>
           <span style="background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1;">
             📅 DOB: ${dob} (${marital})
@@ -371,6 +375,7 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
   const email = cand.email || app.candidateEmail || 'N/A';
   const phone = cand.phone || app.candidatePhone || 'N/A';
   const idCard = cand.idCardNumber || app.candidateIdCardNumber || '1200680042029292';
+  const gender = cand.gender || app.gender || 'N/A';
   const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
 
   // Top Banner
@@ -408,7 +413,7 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
   });
 
   // Contact Info
-  page.drawText(`Email: ${email}  |  Phone: ${phone}  |  National ID: ${idCard}`, {
+  page.drawText(`Email: ${email}  |  Phone: ${phone}  |  Gender: ${gender}  |  National ID: ${idCard}`, {
     x: 40,
     y: 705,
     size: 10,

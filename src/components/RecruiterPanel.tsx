@@ -2548,6 +2548,10 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                         </p>
                       </div>
                       <div>
+                        <span className="text-slate-400 block text-[10px]">Gender</span>
+                        <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.gender || dossierApp.gender || 'Not specified'}</p>
+                      </div>
+                      <div>
                         <span className="text-slate-400 block text-[10px]">Marital Status</span>
                         <p className="font-bold text-slate-800">{candidates[dossierApp.candidateId]?.maritalStatus || dossierApp.maritalStatus || 'Single'}</p>
                       </div>

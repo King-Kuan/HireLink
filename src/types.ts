@@ -168,6 +168,7 @@ export interface Application {
   isScreenedOut?: boolean;
   appliedAt: any;
   // Personal details snapshot on application
+  gender?: string;
   dob?: string;
   age?: number;
   maritalStatus?: string;
@@ -229,6 +230,7 @@ export interface Candidate {
   passportPhotoUrl?: string;
   profileComplete: boolean;
   createdAt: any;
+  gender?: string;
   dob?: string;
   age?: number;
   maritalStatus?: string;
