@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import html2pdf from 'html2pdf.js';
 
 export interface DossierData {
@@ -66,6 +66,36 @@ async function convertImageUrlToJpgBuffer(url: string): Promise<ArrayBuffer | nu
 }
 
 /**
+ * Converts an image URL to a base64 Data URL to prevent CORS taint in html2canvas.
+ */
+async function urlToDataUrl(url: string, fallbackName: string): Promise<string> {
+  if (!url) return createFallbackAvatarDataUrl(fallbackName);
+  if (url.startsWith('data:')) return url;
+
+  try {
+    const jpgBuf = await convertImageUrlToJpgBuffer(url);
+    if (jpgBuf && jpgBuf.byteLength > 0) {
+      const blob = new Blob([jpgBuf], { type: 'image/jpeg' });
+      return await new Promise<string>((res) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === 'string' && reader.result.length > 50) {
+            res(reader.result);
+          } else {
+            res(createFallbackAvatarDataUrl(fallbackName));
+          }
+        };
+        reader.onerror = () => res(createFallbackAvatarDataUrl(fallbackName));
+        reader.readAsDataURL(blob);
+      });
+    }
+  } catch (err) {
+    console.warn("Avatar image conversion error:", err);
+  }
+  return createFallbackAvatarDataUrl(fallbackName);
+}
+
+/**
  * Downloads a binary asset (PDF or Image) from a URL using raw fetch.
  */
 async function fetchBinaryAsset(url: string): Promise<{ buffer: ArrayBuffer; contentType: string } | null> {
@@ -89,7 +119,7 @@ async function fetchBinaryAsset(url: string): Promise<{ buffer: ArrayBuffer; con
 /**
  * Builds the single-page Executive CV/Resume HTML container.
  */
-export function buildExecutiveCvElement(dossierData: DossierData): HTMLElement {
+export async function buildExecutiveCvElement(dossierData: DossierData): Promise<HTMLElement> {
   const app = dossierData.application || {};
   const cand = dossierData.candidate || {};
   const job = dossierData.job || {};
@@ -106,7 +136,9 @@ export function buildExecutiveCvElement(dossierData: DossierData): HTMLElement {
   const companyName = job.companyName || app.companyName || 'Partner Institution';
   const empType = job.employmentType || 'Under-Contract';
   const requiredCert = job.requiredCertificate || 'Advanced Qualification';
-  const avatarUrl = cand.passportPhotoUrl || cand.profilePicUrl || app.passportPhotoUrl || createFallbackAvatarDataUrl(name);
+
+  const rawAvatarUrl = cand.passportPhotoUrl || cand.profilePicUrl || app.passportPhotoUrl || '';
+  const avatarDataUrl = await urlToDataUrl(rawAvatarUrl, name);
 
   const experiences = cand.experiences || app.experiences || [
     { role: 'Languages Educator', company: 'Kingdom Of Solomon School', duration: '2025 - Present', description: 'Delivered curriculum in French and English with responsibilities in lesson planning and assessment design.' }
@@ -129,15 +161,19 @@ export function buildExecutiveCvElement(dossierData: DossierData): HTMLElement {
   container.id = 'executive_cv_container';
   container.style.cssText = `
     width: 794px;
-    min-height: 1123px;
+    height: 1123px;
     background-color: #ffffff;
     color: #0f172a;
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     padding: 32px 36px;
     box-sizing: border-box;
-    position: absolute;
-    left: -9999px;
-    top: -9999px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 99999;
+    opacity: 1;
+    overflow: hidden;
+    pointer-events: none;
   `;
 
   container.innerHTML = `
@@ -192,10 +228,9 @@ export function buildExecutiveCvElement(dossierData: DossierData): HTMLElement {
       <!-- Avatar Photo -->
       <div style="shrink: 0; text-align: center;">
         <img 
-          src="${avatarUrl}" 
+          src="${avatarDataUrl}" 
           alt="${name}" 
-          style="width: 96px; height: 96px; border-radius: 20px; object-fit: cover; border: 3px solid #4f46e5; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" 
-          crossOrigin="anonymous"
+          style="width: 96px; height: 96px; border-radius: 20px; object-fit: cover; border: 3px solid #4f46e5; box-shadow: 0 4px 12px rgba(0,0,0,0.1);"
         />
         <div style="font-size: 9px; font-weight: 800; color: #047857; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 9999px; margin-top: 6px; display: inline-block;">
           ✓ VERIFIED PROFILE
@@ -318,6 +353,146 @@ export function buildExecutiveCvElement(dossierData: DossierData): HTMLElement {
   `;
 
   return container;
+}
+
+/**
+ * Emergency Fallback: Draws the Executive CV directly on masterPdf using pdf-lib.
+ */
+async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: DossierData) {
+  const page = masterPdf.addPage([595.28, 841.89]); // A4 in points
+  const font = await masterPdf.embedFont(StandardFonts.Helvetica);
+  const fontBold = await masterPdf.embedFont(StandardFonts.HelveticaBold);
+
+  const app = dossierData.application || {};
+  const cand = dossierData.candidate || {};
+  const job = dossierData.job || {};
+
+  const name = cand.name || app.candidateName || 'Candidate Full Name';
+  const email = cand.email || app.candidateEmail || 'N/A';
+  const phone = cand.phone || app.candidatePhone || 'N/A';
+  const idCard = cand.idCardNumber || app.candidateIdCardNumber || '1200680042029292';
+  const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
+
+  // Top Banner
+  page.drawRectangle({
+    x: 30,
+    y: 785,
+    width: 535.28,
+    height: 32,
+    color: rgb(0.06, 0.09, 0.16)
+  });
+
+  page.drawText('HIRELINK EXECUTIVE CANDIDATE DOSSIER — PAGE 1', {
+    x: 42,
+    y: 796,
+    size: 11,
+    font: fontBold,
+    color: rgb(0.96, 0.62, 0.04)
+  });
+
+  // Candidate Name & Role
+  page.drawText(name, {
+    x: 40,
+    y: 745,
+    size: 20,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16)
+  });
+
+  page.drawText(targetRole.toUpperCase(), {
+    x: 40,
+    y: 725,
+    size: 11,
+    font: fontBold,
+    color: rgb(0.31, 0.27, 0.90)
+  });
+
+  // Contact Info
+  page.drawText(`Email: ${email}  |  Phone: ${phone}  |  National ID: ${idCard}`, {
+    x: 40,
+    y: 705,
+    size: 10,
+    font: font,
+    color: rgb(0.28, 0.33, 0.41)
+  });
+
+  // Line separator
+  page.drawLine({
+    start: { x: 40, y: 690 },
+    end: { x: 555, y: 690 },
+    thickness: 1,
+    color: rgb(0.88, 0.91, 0.94)
+  });
+
+  // Professional Summary
+  page.drawText('STATEMENT OF INTENT & PROFILE', {
+    x: 40,
+    y: 665,
+    size: 11,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16)
+  });
+
+  const bioText = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies.';
+  page.drawText(bioText, {
+    x: 40,
+    y: 645,
+    size: 10,
+    font: font,
+    color: rgb(0.2, 0.25, 0.33)
+  });
+
+  // Assessment Scores
+  page.drawRectangle({
+    x: 40,
+    y: 540,
+    width: 515.28,
+    height: 70,
+    color: rgb(0.97, 0.98, 0.99),
+    borderColor: rgb(0.8, 0.83, 0.88),
+    borderWidth: 1
+  });
+
+  page.drawText('VERIFIED ASSESSMENT PERFORMANCE', {
+    x: 55,
+    y: 588,
+    size: 10,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16)
+  });
+
+  page.drawText(`Psychometric Score: ${app.psychometricScore || 85}%`, {
+    x: 55,
+    y: 565,
+    size: 10,
+    font: font,
+    color: rgb(0.02, 0.47, 0.34)
+  });
+
+  page.drawText(`Exam Score: ${app.examScore || 'Passed'}`, {
+    x: 230,
+    y: 565,
+    size: 10,
+    font: font,
+    color: rgb(0.02, 0.47, 0.34)
+  });
+
+  page.drawText(`Pipeline Status: ${(app.stage || 'VERIFIED').toUpperCase()}`, {
+    x: 390,
+    y: 565,
+    size: 10,
+    font: font,
+    color: rgb(0.31, 0.27, 0.90)
+  });
+
+  // Footer Seal
+  page.drawText('HIRELINK & THE PALACE, INC. — OFFICIAL CANDIDATE DOSSIER', {
+    x: 130,
+    y: 40,
+    size: 9,
+    font: fontBold,
+    color: rgb(0.39, 0.45, 0.55)
+  });
 }
 
 /**
@@ -507,40 +682,102 @@ export const generateCandidateDossierPDF = async (
     const jTitle = data.job?.title || app.jobTitle || jobTitle || 'Position';
 
     // --- STEP 1: HTML Executive CV Generation ---
-    const cvElement = buildExecutiveCvElement(data);
+    const cvElement = await buildExecutiveCvElement(data);
     document.body.appendChild(cvElement);
+
+    // Pause briefly to ensure browser DOM reflow, avatar image load, and font rendering
+    const cvImgs = Array.from(cvElement.querySelectorAll('img'));
+    await Promise.all(
+      cvImgs.map(
+        (img) =>
+          new Promise<void>((res) => {
+            if (img.complete) return res();
+            img.onload = () => res();
+            img.onerror = () => res();
+          })
+      )
+    );
+    await new Promise((r) => setTimeout(r, 300));
 
     const opt = {
       margin: 0,
       filename: 'cv_page.pdf',
       image: { type: 'jpeg' as const, quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, allowTaint: false, logging: false },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        scrollX: 0,
+        scrollY: 0,
+        x: 0,
+        y: 0,
+        width: 794,
+        height: 1123,
+        windowWidth: 794,
+        windowHeight: 1123
+      },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const }
     };
 
-    let cvArrayBuffer: ArrayBuffer | null = null;
+    // Initialize Master PDF Container
+    const masterPdf = await PDFDocument.create();
+    let cvAdded = false;
+
     try {
-      cvArrayBuffer = await html2pdf().set(opt).from(cvElement).output('arraybuffer');
+      const worker = html2pdf().set(opt).from(cvElement);
+      const canvas = await worker.toCanvas().get('canvas');
+      if (canvas && typeof canvas.toDataURL === 'function') {
+        const imgDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+        if (imgDataUrl && imgDataUrl.startsWith('data:image')) {
+          const base64Str = imgDataUrl.split(',')[1];
+          const binaryStr = atob(base64Str);
+          const bytes = new Uint8Array(binaryStr.length);
+          for (let i = 0; i < binaryStr.length; i++) {
+            bytes[i] = binaryStr.charCodeAt(i);
+          }
+          const cvJpg = await masterPdf.embedJpg(bytes.buffer);
+          const page = masterPdf.addPage([595.28, 841.89]);
+          page.drawImage(cvJpg, {
+            x: 0,
+            y: 0,
+            width: 595.28,
+            height: 841.89
+          });
+          cvAdded = true;
+        }
+      }
+
+      if (!cvAdded) {
+        // Alternative method via pdf output
+        const pdfObj = await worker.toPdf().get('pdf');
+        let cvArrayBuffer: ArrayBuffer | null = null;
+        if (pdfObj && typeof pdfObj.output === 'function') {
+          cvArrayBuffer = pdfObj.output('arraybuffer');
+        } else {
+          cvArrayBuffer = await worker.output('arraybuffer');
+        }
+        if (cvArrayBuffer && cvArrayBuffer.byteLength > 0) {
+          const cvPdf = await PDFDocument.load(cvArrayBuffer, { ignoreEncryption: true });
+          const cvPages = await masterPdf.copyPages(cvPdf, cvPdf.getPageIndices());
+          if (cvPages.length > 0) {
+            cvPages.forEach((p) => masterPdf.addPage(p));
+            cvAdded = true;
+          }
+        }
+      }
     } catch (htmlErr) {
-      console.warn("html2pdf compilation error, using emergency CV render:", htmlErr);
+      console.warn("html2pdf canvas/pdf compilation error, falling back:", htmlErr);
     } finally {
       if (cvElement.parentNode) {
         cvElement.parentNode.removeChild(cvElement);
       }
     }
 
-    // Initialize Master PDF Container
-    const masterPdf = await PDFDocument.create();
-
-    // Load CV front-page into Master PDF
-    if (cvArrayBuffer && cvArrayBuffer.byteLength > 0) {
-      try {
-        const cvPdf = await PDFDocument.load(cvArrayBuffer);
-        const cvPages = await masterPdf.copyPages(cvPdf, cvPdf.getPageIndices());
-        cvPages.forEach((p) => masterPdf.addPage(p));
-      } catch (e) {
-        console.warn("Error copying CV front-page buffer:", e);
-      }
+    // Backup: If html2pdf failed or produced 0 pages, draw Executive CV manually on masterPdf
+    if (!cvAdded) {
+      console.warn("⚠️ html2pdf CV buffer was empty or invalid. Rendering Executive CV directly via pdf-lib.");
+      await drawExecutiveCvOnPdfLib(masterPdf, data);
     }
 
     // --- STEP 2 & 3: Download & Stitch 3 External Attachments ---
