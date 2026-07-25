@@ -45,8 +45,10 @@ import {
   PhoneCall,
   Calendar,
   MapPin,
-  Mail
+  Mail,
+  FolderArchive
 } from 'lucide-react';
+import JSZip from 'jszip';
 
 export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
   const [companyInfo, setCompanyInfo] = useState<Company | null>(null);
@@ -60,6 +62,104 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'exams-review' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+  const [isBulkZipping, setIsBulkZipping] = useState(false);
+  const [bulkZipProgress, setBulkZipProgress] = useState('');
+
+  const handleBulkZipDownloadForRecruiter = async (targetJobId?: string) => {
+    const targetApps = targetJobId && targetJobId !== 'ALL'
+      ? applications.filter(a => a.jobId === targetJobId)
+      : applications;
+
+    if (targetApps.length === 0) {
+      alert("No candidate applications available for export.");
+      return;
+    }
+
+    setIsBulkZipping(true);
+    try {
+      const zip = new JSZip();
+      let count = 0;
+
+      for (const app of targetApps) {
+        count++;
+        const cand = candidates[app.candidateId] || {
+          id: app.candidateId,
+          name: app.candidateName,
+          email: app.candidateEmail,
+          phone: app.candidatePhone,
+          idCardNumber: app.candidateIdCardNumber
+        };
+        const job = jobs.find(j => j.id === app.jobId);
+        const cName = cand.name || app.candidateName || 'Candidate';
+        const jTitle = job?.title || app.jobTitle || 'Vacancy';
+
+        setBulkZipProgress(`Generating Dossier PDF ${count} of ${targetApps.length}: ${cName}...`);
+
+        const dossierData = {
+          candidate: {
+            ...cand,
+            name: cName,
+            phone: cand.phone || app.candidatePhone || '',
+            idCardNumber: cand.idCardNumber || app.candidateIdCardNumber || '',
+            gender: cand.gender || app.gender || '',
+            dob: cand.dob || app.dob || '',
+            maritalStatus: cand.maritalStatus || app.maritalStatus || '',
+            hobbies: cand.hobbies || app.hobbies || '',
+            bio: cand.bio || app.bio || '',
+            parentsInfo: cand.parentsInfo || app.parentsInfo || '',
+            cvUrl: cand.cvUrl || app.cvUrl,
+            idCardUrl: cand.idCardUrl || app.idCardUrl,
+            passportPhotoUrl: cand.passportPhotoUrl || app.passportPhotoUrl
+          },
+          application: app,
+          job: job || { title: jTitle, department: "Talent Pool", companyId: companyId },
+          educations: cand.educations || app.educations || [],
+          experiences: cand.experiences || app.experiences || [],
+          references: cand.references || app.references || [],
+          certificates: cand.certificates || app.certificates || [],
+          familyMembers: cand.familyMembers || app.familyMembers || []
+        };
+
+        const pdfResult = await generateCandidateDossierPDF(
+          [],
+          cName,
+          jTitle,
+          dossierData,
+          { returnBytes: true }
+        );
+
+        if (pdfResult && pdfResult.bytes) {
+          const safeCand = cName.replace(/[^a-zA-Z0-9]/g, '_');
+          const safeJob = jTitle.replace(/[^a-zA-Z0-9]/g, '_');
+          zip.file(`${safeCand}_${safeJob}_${count}.pdf`, pdfResult.bytes);
+        }
+      }
+
+      setBulkZipProgress(`Sealing ${count} dossiers into ZIP folder...`);
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const downloadUrl = URL.createObjectURL(zipBlob);
+
+      const titleStr = targetJobId && targetJobId !== 'ALL'
+        ? (jobs.find(j => j.id === targetJobId)?.title || 'Vacancy')
+        : 'All_Company_Vacancies';
+
+      const safeTitle = titleStr.replace(/[^a-zA-Z0-9]/g, '_');
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = `HireLink_Bulk_Dossiers_${safeTitle}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+    } catch (err) {
+      console.error("Bulk ZIP download error for recruiter:", err);
+      alert("Error generating bulk ZIP archive.");
+    } finally {
+      setIsBulkZipping(false);
+      setBulkZipProgress('');
+    }
+  };
 
   // Exam Review & Approval/Rejection States
   const [rejectingExamJobId, setRejectingExamJobId] = useState<string | null>(null);
@@ -1265,15 +1365,35 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">Select a vacancy card below to filter candidate applications strictly to that position and prevent application mixing.</p>
               </div>
-              {selectedVacancyFilter !== 'ALL' && (
-                <button 
-                  onClick={() => setSelectedVacancyFilter('ALL')}
-                  className="text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl hover:bg-indigo-100 transition-colors cursor-pointer"
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => handleBulkZipDownloadForRecruiter(selectedVacancyFilter)}
+                  disabled={isBulkZipping || applications.length === 0}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  title="Download candidate dossiers in a sealed .ZIP archive"
                 >
-                  Show All Vacancies
+                  <FolderArchive className="h-4 w-4" />
+                  <span>
+                    {isBulkZipping ? 'Creating ZIP Archive...' : `Download ${selectedVacancyFilter === 'ALL' ? 'All' : 'Vacancy'} Dossiers (.ZIP)`}
+                  </span>
                 </button>
-              )}
+                {selectedVacancyFilter !== 'ALL' && (
+                  <button 
+                    onClick={() => setSelectedVacancyFilter('ALL')}
+                    className="text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl hover:bg-indigo-100 transition-colors cursor-pointer"
+                  >
+                    Show All Vacancies
+                  </button>
+                )}
+              </div>
             </div>
+
+            {isBulkZipping && (
+              <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-xs flex items-center gap-2 animate-pulse text-emerald-900 font-bold">
+                <FolderArchive className="h-4 w-4 text-emerald-600 animate-spin shrink-0" />
+                <span>{bulkZipProgress}</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {/* Card for All Vacancies */}

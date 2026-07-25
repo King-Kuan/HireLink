@@ -676,8 +676,9 @@ export const generateCandidateDossierPDF = async (
   _pageElementIds: string[], 
   candidateName: string, 
   jobTitle: string,
-  dossierData?: DossierData
-) => {
+  dossierData?: DossierData,
+  options?: { returnBytes?: boolean }
+): Promise<{ bytes: Uint8Array; fileName: string } | null> => {
   try {
     const data: DossierData = dossierData || {};
     const app = data.application || {};
@@ -839,26 +840,30 @@ export const generateCandidateDossierPDF = async (
       }
     }
 
-    // --- STEP 4: Client-Side Blob Download ---
+    // --- STEP 4: Client-Side Blob Download / Bytes Return ---
     const masterBytes = await masterPdf.save();
-    const blob = new Blob([masterBytes], { type: 'application/pdf' });
-    const downloadUrl = URL.createObjectURL(blob);
-
     const sanitizedCandidate = cName.replace(/[^a-zA-Z0-9]/g, '_');
     const sanitizedJob = jTitle.replace(/[^a-zA-Z0-9]/g, '_');
     const fileName = `HireLink_Master_Dossier_${sanitizedCandidate}_${sanitizedJob}.pdf`;
 
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    if (!options?.returnBytes) {
+      const blob = new Blob([masterBytes], { type: 'application/pdf' });
+      const downloadUrl = URL.createObjectURL(blob);
 
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+    }
     console.log(`✓ Master Candidate Dossier PDF generated successfully: ${fileName}`);
+    return { bytes: masterBytes, fileName };
   } catch (err) {
     console.error("Critical error in generateCandidateDossierPDF pipeline:", err);
     alert("An error occurred generating the Dossier PDF. Please try again.");
+    return null;
   }
 };

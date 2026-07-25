@@ -67,8 +67,10 @@ import {
   X,
   Heart,
   Info,
-  Eye
+  Eye,
+  Download
 } from 'lucide-react';
+import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface CandidatePanelProps {
@@ -121,6 +123,50 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [candidatePhone, setCandidatePhone] = useState('');
   const [certificateName, setCertificateName] = useState('');
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
+  const [isDownloadingDossier, setIsDownloadingDossier] = useState(false);
+
+  const handleDownloadMyDossierPDF = async () => {
+    if (!profile) return;
+    setIsDownloadingDossier(true);
+    try {
+      const dossierData = {
+        candidate: {
+          ...profile,
+          name: candidateName || profile.name,
+          phone: candidatePhone || profile.phone,
+          idCardNumber: idCardNumber || profile.idCardNumber,
+          gender: gender || profile.gender,
+          dob: candidateDob || profile.dob,
+          maritalStatus: maritalStatus || profile.maritalStatus,
+          hobbies: hobbies || profile.hobbies,
+          bio: candidateBio || profile.bio,
+          parentsInfo: parentsInfo || profile.parentsInfo,
+          cvUrl: profile.cvUrl,
+          idCardUrl: profile.idCardUrl,
+          passportPhotoUrl: profile.passportPhotoUrl
+        },
+        application: undefined,
+        job: { title: "Executive Candidate Dossier", department: "Talent Profile", companyId: "HireLink" },
+        educations,
+        experiences,
+        references,
+        certificates: candidateCertificates,
+        familyMembers
+      };
+
+      await generateCandidateDossierPDF(
+        [],
+        candidateName || profile.name || 'Candidate',
+        "Executive_Profile",
+        dossierData
+      );
+    } catch (err) {
+      console.error("Error downloading candidate dossier:", err);
+      alert("Could not generate profile dossier PDF. Please try again.");
+    } finally {
+      setIsDownloadingDossier(false);
+    }
+  };
 
   // Extra detailed profile states
   const [candidateDob, setCandidateDob] = useState('');
@@ -1684,14 +1730,27 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         {/* 1. MY PROFILE TAB VIEW */}
         <div className={activeCandidateTab === 'profile' ? 'block space-y-6' : 'hidden'}>
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-6">
-            <div>
-              <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
-                <FileCheck className="h-5 w-5 text-blue-600" />
-                Comprehensive Application Profile
-              </h3>
-              <p className="text-xs text-slate-500">
-                You must complete all details and upload all requested documents before you can apply for vacancies.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+                  <FileCheck className="h-5 w-5 text-blue-600" />
+                  Comprehensive Application Profile
+                </h3>
+                <p className="text-xs text-slate-500">
+                  You must complete all details and upload all requested documents before you can apply for vacancies.
+                </p>
+              </div>
+
+              {profile && (
+                <button
+                  onClick={handleDownloadMyDossierPDF}
+                  disabled={isDownloadingDossier}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{isDownloadingDossier ? 'Generating Dossier PDF...' : 'Download My Profile Dossier (PDF)'}</span>
+                </button>
+              )}
             </div>
 
             {!isProfileFormExpanded ? (

@@ -38,11 +38,13 @@ import {
   Clock,
   Eye,
   Check,
-  X
+  X,
+  FolderArchive
 } from 'lucide-react';
+import CandidateDossierManager from './CandidateDossierManager';
 
 export default function AdminPanel() {
-  const [activeTab, setActiveTab] = useState<'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams'>('monitor');
+  const [activeTab, setActiveTab] = useState<'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams' | 'candidate_dossiers'>('monitor');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
@@ -646,7 +648,23 @@ export default function AdminPanel() {
           <Sparkles className="h-4 w-4 text-amber-500" />
           <span>Exam Master Overwrites ({exams.length})</span>
         </button>
+        <button
+          onClick={() => setActiveTab('candidate_dossiers')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'candidate_dossiers' 
+              ? 'bg-emerald-600 text-white' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <FolderArchive className="h-4 w-4 text-emerald-400" />
+          <span>Vacancy Candidates & ZIP Dossiers</span>
+        </button>
       </div>
+
+      {/* RENDER TAB: CANDIDATE DOSSIERS & ZIP EXPORTS */}
+      {activeTab === 'candidate_dossiers' && (
+        <CandidateDossierManager userRole="admin" />
+      )}
 
       {/* RENDER TAB: MONITOR (GOD'S EYE LIVE SURVEILLANCE) */}
       {activeTab === 'monitor' && (

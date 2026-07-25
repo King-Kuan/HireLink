@@ -29,10 +29,14 @@ import {
   Check,
   X,
   PhoneCall,
-  AlertTriangle
+  AlertTriangle,
+  FolderArchive,
+  Users
 } from 'lucide-react';
+import CandidateDossierManager from './CandidateDossierManager';
 
 export default function CoordinatorPanel() {
+  const [activeTab, setActiveTab] = useState<'dossiers' | 'dashboard'>('dossiers');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
@@ -480,7 +484,37 @@ export default function CoordinatorPanel() {
   return (
     <div className="space-y-8" id="coordinator_panel_root">
       
-      {/* Question Bank Capacity Warning Banner */}
+      {/* COORDINATOR NAVIGATION TABS */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          onClick={() => setActiveTab('dossiers')}
+          className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'dossiers' 
+              ? 'bg-emerald-600 text-white shadow-md' 
+              : 'text-slate-600 hover:text-slate-900 bg-slate-100'
+          }`}
+        >
+          <FolderArchive className="h-4 w-4 text-emerald-200" />
+          <span>Vacancy Candidates & ZIP Dossiers</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('dashboard')}
+          className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'dashboard' 
+              ? 'bg-slate-900 text-white shadow-md' 
+              : 'text-slate-600 hover:text-slate-900 bg-slate-100'
+          }`}
+        >
+          <Building2 className="h-4 w-4 text-indigo-400" />
+          <span>Institution Support & Question Bank ({questions.length})</span>
+        </button>
+      </div>
+
+      {activeTab === 'dossiers' ? (
+        <CandidateDossierManager userRole="coordinator" />
+      ) : (
+        <>
+          {/* Question Bank Capacity Warning Banner */}
       {deficientCategories.length > 0 && (
         <div className="bg-gradient-to-r from-amber-950 via-rose-950 to-slate-900 border-2 border-amber-500/60 rounded-2xl p-5 text-white shadow-xl space-y-4">
           <div className="flex items-start gap-3">
@@ -1153,6 +1187,9 @@ export default function CoordinatorPanel() {
             </form>
           </div>
         </div>
+      )}
+
+        </>
       )}
 
     </div>

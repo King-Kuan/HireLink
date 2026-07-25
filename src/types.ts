@@ -137,10 +137,13 @@ export interface CandidateReference {
 export interface Application {
   id: string;
   jobId: string;
+  jobTitle?: string;
   companyId: string;
   candidateId: string;
   candidateName: string;
   candidateEmail: string;
+  candidatePhone?: string;
+  candidateIdCardNumber?: string;
   stage: 'applied' | 'screening' | 'psychometric' | 'exam' | 'shortlisted' | 'waiting_list' | 'interview' | 'offer' | 'onboarding' | 'rejected';
   stageHistory: {
     stage: string;
