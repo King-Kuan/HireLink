@@ -650,14 +650,14 @@ export default function AdminPanel() {
         </button>
         <button
           onClick={() => setActiveTab('candidate_dossiers')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-sm ${
             activeTab === 'candidate_dossiers' 
-              ? 'bg-emerald-600 text-white' 
-              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+              ? 'bg-emerald-600 text-white ring-2 ring-emerald-400' 
+              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800'
           }`}
         >
-          <FolderArchive className="h-4 w-4 text-emerald-400" />
-          <span>Vacancy Candidates & ZIP Dossiers</span>
+          <FolderArchive className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+          <span>Vacancies & ZIP Dossiers ({applications.length})</span>
         </button>
       </div>
 
@@ -712,6 +712,29 @@ export default function AdminPanel() {
               </div>
               <FileText className="h-8 w-8 text-indigo-400" />
             </div>
+          </div>
+
+          {/* QUICK ACCESS BANNER FOR VACANCY DOSSIERS & ZIP EXPORTS */}
+          <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-indigo-950 border border-emerald-500/30 rounded-2xl p-5 text-white flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <FolderArchive className="h-5 w-5 text-emerald-400" />
+                <h4 className="font-extrabold text-white text-sm">Vacancy Candidates & ZIP Dossier Exporter</h4>
+                <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-black px-2.5 py-0.5 rounded-full border border-emerald-400/30">
+                  {applications.length} Total Applications
+                </span>
+              </div>
+              <p className="text-xs text-slate-300">
+                Sort candidates by vacancies, inspect candidate credentials, and export sealed .ZIP dossier packages for any or all vacancy positions in the system.
+              </p>
+            </div>
+            <button
+              onClick={() => setActiveTab('candidate_dossiers')}
+              className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-black px-4 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-md"
+            >
+              <FolderArchive className="h-4 w-4" />
+              <span>Export Vacancy ZIPs & Candidates →</span>
+            </button>
           </div>
 
           {/* LIVE CANDIDATE EXAM SURVEILLANCE MONITOR */}

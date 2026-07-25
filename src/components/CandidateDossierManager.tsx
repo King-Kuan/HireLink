@@ -43,6 +43,8 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVacancyId, setSelectedVacancyId] = useState<string>('all');
+  const [vacancySortBy, setVacancySortBy] = useState<'applicants_desc' | 'title_asc' | 'department' | 'newest'>('applicants_desc');
+  const [vacancyFilterMode, setVacancyFilterMode] = useState<'all' | 'with_applicants_only' | 'empty_only'>('all');
   const [expandedVacancyIds, setExpandedVacancyIds] = useState<Record<string, boolean>>({});
 
   // Quick View Modal
@@ -242,25 +244,54 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
   // Identify unapplied candidates (registered candidates who have not applied to any job yet)
   const unappliedCandidates = candidates.filter(c => !appliedCandidateIds.has(c.id));
 
-  // Filter jobs based on selected vacancy or search query
-  const filteredJobs = jobs.filter(j => {
-    if (selectedVacancyId !== 'all' && j.id !== selectedVacancyId) return false;
-    if (!searchQuery.trim()) return true;
+  // Count vacancies with/without applicants
+  const vacanciesWithApplicantsCount = jobs.filter(j => (jobApplicationsMap.get(j.id)?.length || 0) > 0).length;
+  const emptyVacanciesCount = jobs.length - vacanciesWithApplicantsCount;
 
-    const queryLower = searchQuery.toLowerCase();
-    const jobMatches = j.title.toLowerCase().includes(queryLower) || (j.department && j.department.toLowerCase().includes(queryLower));
-    
-    // Check if any applicant in this job matches search query
-    const jobApps = jobApplicationsMap.get(j.id) || [];
-    const applicantMatches = jobApps.some(app => 
-      app.candidateName?.toLowerCase().includes(queryLower) ||
-      app.candidateEmail?.toLowerCase().includes(queryLower) ||
-      app.candidatePhone?.toLowerCase().includes(queryLower) ||
-      app.candidateIdCardNumber?.toLowerCase().includes(queryLower)
-    );
+  // Filter and sort jobs based on selected vacancy, search query, activity filter mode, and sort order
+  const filteredJobs = jobs
+    .filter(j => {
+      // 1. Vacancy selector filter
+      if (selectedVacancyId !== 'all' && selectedVacancyId !== 'unapplied_pool' && j.id !== selectedVacancyId) {
+        return false;
+      }
 
-    return jobMatches || applicantMatches;
-  });
+      const rawApps = jobApplicationsMap.get(j.id) || [];
+
+      // 2. Activity filter mode
+      if (vacancyFilterMode === 'with_applicants_only' && rawApps.length === 0) return false;
+      if (vacancyFilterMode === 'empty_only' && rawApps.length > 0) return false;
+
+      // 3. Search query filter
+      if (!searchQuery.trim()) return true;
+
+      const queryLower = searchQuery.toLowerCase();
+      const jobMatches = j.title.toLowerCase().includes(queryLower) || (j.department && j.department.toLowerCase().includes(queryLower));
+      
+      const applicantMatches = rawApps.some(app => 
+        app.candidateName?.toLowerCase().includes(queryLower) ||
+        app.candidateEmail?.toLowerCase().includes(queryLower) ||
+        app.candidatePhone?.toLowerCase().includes(queryLower) ||
+        app.candidateIdCardNumber?.toLowerCase().includes(queryLower)
+      );
+
+      return jobMatches || applicantMatches;
+    })
+    .sort((a, b) => {
+      const appsA = jobApplicationsMap.get(a.id)?.length || 0;
+      const appsB = jobApplicationsMap.get(b.id)?.length || 0;
+
+      if (vacancySortBy === 'applicants_desc') {
+        return appsB - appsA; // Most applicants first
+      } else if (vacancySortBy === 'title_asc') {
+        return a.title.localeCompare(b.title); // Alphabetical A-Z
+      } else if (vacancySortBy === 'department') {
+        return (a.department || '').localeCompare(b.department || '');
+      } else if (vacancySortBy === 'newest') {
+        return (b.createdAt ? new Date(b.createdAt).getTime() : 0) - (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+      }
+      return 0;
+    });
 
   // Calculate total applicant count system-wide
   const totalApplicantsCount = applications.length;
@@ -297,6 +328,28 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     });
   });
 
+  // Build candidate items for currently filtered set of vacancies
+  const filteredVacanciesCandidateItems: { candidate: Candidate | any; application?: Application; job?: Job }[] = [];
+  filteredJobs.forEach(job => {
+    const rawApps = jobApplicationsMap.get(job.id) || [];
+    rawApps.forEach(app => {
+      const cand: Candidate = candidateMap.get(app.candidateId) || ({
+        id: app.candidateId,
+        name: app.candidateName,
+        email: app.candidateEmail,
+        phone: app.candidatePhone || '',
+        idCardNumber: app.candidateIdCardNumber || '',
+        certificateUrl: '',
+        certificateName: '',
+        cvUrl: app.cvUrl || '',
+        idCardUrl: app.idCardUrl || '',
+        profileComplete: true,
+        createdAt: app.appliedAt
+      } as Candidate);
+      filteredVacanciesCandidateItems.push({ candidate: cand, application: app, job });
+    });
+  });
+
   if (loading) {
     return (
       <div className="bg-white p-12 rounded-2xl border border-slate-100 shadow-sm text-center space-y-3">
@@ -320,16 +373,17 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
               </h2>
             </div>
             <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-              Browse candidate application dossiers organized strictly by posted vacancy. Download individual executive candidate dossiers or package all candidate files for any vacancy into a sealed <strong>.ZIP folder</strong>.
+              Browse, sort, and group candidate application dossiers by vacancy position. Export sealed <strong>.ZIP archives</strong> for individual vacancies or download all vacancy dossiers simultaneously.
             </p>
           </div>
 
-          {/* Master Bulk ZIP Export Button */}
+          {/* Master Bulk ZIP Export Buttons */}
           <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <button
               onClick={() => handleDownloadBulkZIP(allSystemCandidateItems, "ALL_SYSTEM_CANDIDATES")}
               disabled={isBulkExporting || allSystemCandidateItems.length === 0}
-              className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-black px-5 py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
+              className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-black px-4 py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              title="Download sealed .ZIP archive containing every candidate dossier across all vacancies"
             >
               {isBulkExporting ? (
                 <Loader2 className="h-4 w-4 animate-spin text-slate-900" />
@@ -339,9 +393,20 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
               <span>
                 {isBulkExporting 
                   ? 'Compiling ZIP Folder...' 
-                  : `Bulk Download ALL Candidates (${allSystemCandidateItems.length}) [.ZIP]`}
+                  : `Export ALL System Dossiers (${allSystemCandidateItems.length}) [.ZIP]`}
               </span>
             </button>
+
+            {filteredJobs.length > 0 && selectedVacancyId !== 'all' && (
+              <button
+                onClick={() => handleDownloadBulkZIP(filteredVacanciesCandidateItems, `FILTERED_VACANCIES_${selectedVacancyId}`)}
+                disabled={isBulkExporting || filteredVacanciesCandidateItems.length === 0}
+                className="bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-black px-4 py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 border border-indigo-400/30"
+              >
+                <FolderArchive className="h-4 w-4 text-indigo-200" />
+                <span>Export Selected Vacancy ZIP ({filteredVacanciesCandidateItems.length})</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -363,58 +428,117 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
             <span className="text-lg font-black text-indigo-300">{jobs.length}</span>
           </div>
           <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700/50">
+            <span className="text-slate-400 block text-[10px] font-semibold uppercase">Active Vacancies</span>
+            <span className="text-lg font-black text-emerald-300">{vacanciesWithApplicantsCount}</span>
+          </div>
+          <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700/50">
             <span className="text-slate-400 block text-[10px] font-semibold uppercase">Submitted Applications</span>
-            <span className="text-lg font-black text-emerald-300">{totalApplicantsCount}</span>
+            <span className="text-lg font-black text-amber-300">{totalApplicantsCount}</span>
           </div>
           <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700/50">
-            <span className="text-slate-400 block text-[10px] font-semibold uppercase">Unapplied Registered Pool</span>
-            <span className="text-lg font-black text-amber-300">{totalUnappliedCount}</span>
-          </div>
-          <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700/50">
-            <span className="text-slate-400 block text-[10px] font-semibold uppercase">Total Dossiers Available</span>
+            <span className="text-slate-400 block text-[10px] font-semibold uppercase">Total Candidate Dossiers</span>
             <span className="text-lg font-black text-sky-300">{allSystemCandidateItems.length}</span>
           </div>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
-        {/* Search Input */}
-        <div className="relative w-full md:w-80">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search candidate name, ID, or vacancy..."
-            className="w-full text-xs pl-9 pr-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 bg-slate-50/50 font-medium"
-          />
-          {searchQuery && (
-            <button 
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+      {/* Filter & Sorting Controls Bar */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          
+          {/* Search Input */}
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search candidate name, ID, or vacancy position..."
+              className="w-full text-xs pl-9 pr-8 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 bg-slate-50/50 font-medium"
+            />
+            {searchQuery && (
+              <button 
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Vacancy Selector Dropdown */}
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-bold text-slate-600 shrink-0">Filter Vacancy:</label>
+            <select
+              value={selectedVacancyId}
+              onChange={(e) => setSelectedVacancyId(e.target.value)}
+              className="text-xs px-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 bg-white font-semibold text-slate-800"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
+              <option value="all">All Vacancies Holding Applications ({jobs.length})</option>
+              {jobs.map(j => (
+                <option key={j.id} value={j.id}>
+                  {j.title} ({jobApplicationsMap.get(j.id)?.length || 0} applicants)
+                </option>
+              ))}
+              <option value="unapplied_pool">⭐ Unapplied Candidate Directory ({unappliedCandidates.length})</option>
+            </select>
+          </div>
+
+          {/* Sort Vacancies Dropdown */}
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-bold text-slate-600 shrink-0">Sort Vacancies By:</label>
+            <select
+              value={vacancySortBy}
+              onChange={(e: any) => setVacancySortBy(e.target.value)}
+              className="text-xs px-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 bg-white font-bold text-indigo-900"
+            >
+              <option value="applicants_desc">📊 Most Applicants First</option>
+              <option value="title_asc">🔤 Title (A - Z)</option>
+              <option value="department">🏢 Department</option>
+              <option value="newest">📅 Recently Created</option>
+            </select>
+          </div>
         </div>
 
-        {/* Vacancy Selector Dropdown */}
-        <div className="w-full md:w-auto flex items-center gap-2">
-          <label className="text-xs font-bold text-slate-600 shrink-0">Filter by Vacancy:</label>
-          <select
-            value={selectedVacancyId}
-            onChange={(e) => setSelectedVacancyId(e.target.value)}
-            className="w-full md:w-64 text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 bg-white font-semibold text-slate-800"
-          >
-            <option value="all">All Posted Vacancies & Pools ({jobs.length})</option>
-            {jobs.map(j => (
-              <option key={j.id} value={j.id}>
-                {j.title} ({jobApplicationsMap.get(j.id)?.length || 0} applicants)
-              </option>
-            ))}
-            <option value="unapplied_pool">⭐ Unapplied Candidate Directory ({unappliedCandidates.length})</option>
-          </select>
+        {/* Vacancy Activity Filter Pills */}
+        <div className="flex items-center justify-between pt-3 border-t border-slate-100 flex-wrap gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-500">Vacancy Status:</span>
+            <button
+              onClick={() => setVacancyFilterMode('all')}
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                vacancyFilterMode === 'all'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              All Vacancies ({jobs.length})
+            </button>
+            <button
+              onClick={() => setVacancyFilterMode('with_applicants_only')}
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                vacancyFilterMode === 'with_applicants_only'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+              }`}
+            >
+              Holding Applicants ({vacanciesWithApplicantsCount})
+            </button>
+            <button
+              onClick={() => setVacancyFilterMode('empty_only')}
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                vacancyFilterMode === 'empty_only'
+                  ? 'bg-slate-700 text-white'
+                  : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+              }`}
+            >
+              No Applicants Yet ({emptyVacanciesCount})
+            </button>
+          </div>
+
+          <div className="text-[11px] text-slate-500 font-medium">
+            Showing <strong className="text-slate-800">{filteredJobs.length}</strong> of {jobs.length} vacancy groups
+          </div>
         </div>
       </div>
 
