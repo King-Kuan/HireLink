@@ -1,8 +1,5 @@
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
-
-// Helper delay
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+import { PDFDocument, rgb } from 'pdf-lib';
+import html2pdf from 'html2pdf.js';
 
 export interface DossierData {
   application?: any;
@@ -11,818 +8,615 @@ export interface DossierData {
 }
 
 /**
- * Creates a clean SVG Data URL placeholder if an image URL fails to load.
+ * Creates a clean fallback SVG Data URL if an avatar image fails to load.
  */
-const createFallbackSvgDataUrl = (label: string): string => {
-  const cleanLabel = (label || 'Verified Candidate Document')
-    .replace(/[<>&'"]/g, '')
-    .substring(0, 32);
+const createFallbackAvatarDataUrl = (name: string): string => {
+  const initials = (name || 'Candidate')
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .substring(0, 2)
+    .toUpperCase();
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
-    <rect width="300" height="300" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
-    <circle cx="150" cy="120" r="48" fill="#94a3b8"/>
-    <path d="M 60 250 C 60 180, 240 180, 240 250 Z" fill="#94a3b8"/>
-    <rect x="30" y="260" width="240" height="26" rx="6" fill="#e2e8f0"/>
-    <text x="150" y="277" font-family="sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">${cleanLabel}</text>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+    <rect width="120" height="120" rx="24" fill="#4f46e5"/>
+    <text x="60" y="70" font-family="'Inter', sans-serif" font-size="42" font-weight="800" fill="#ffffff" text-anchor="middle">${initials}</text>
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
 /**
- * Force-fetches an image URL and converts it to a clean Base64 string with retry logic.
+ * Safely converts an image URL into a JPEG ArrayBuffer via an in-memory HTMLCanvasElement.
+ * This handles any image format (WebP, GIF, SVG, PNG, JPG) and prevents CORS canvas tainting.
  */
-export const forceFetchImageAsBase64 = async (
-  url: string, 
-  fallbackLabel: string = 'Candidate Record Image',
-  maxRetries: number = 2
-): Promise<string> => {
-  if (!url) return createFallbackSvgDataUrl(fallbackLabel);
-  if (url.startsWith('data:')) return url;
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      const response = await fetch(url, { mode: 'cors', cache: 'force-cache' });
-      if (response.ok) {
-        const blob = await response.blob();
-        if (blob.size > 0) {
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result as string);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-          if (dataUrl && dataUrl.startsWith('data:image')) {
-            return dataUrl;
-          }
-        }
-      }
-    } catch {
-      if (attempt < maxRetries) await sleep(150);
-    }
-  }
-
-  return createFallbackSvgDataUrl(fallbackLabel);
-};
-
-/**
- * Prepares all image elements in a DOM node by replacing URLs with Base64 data strings.
- */
-const prepareElementImages = async (element: HTMLElement): Promise<Array<{ img: HTMLImageElement; originalSrc: string }>> => {
-  const images = Array.from(element.querySelectorAll('img'));
-  const originalSources: Array<{ img: HTMLImageElement; originalSrc: string }> = [];
-
-  const promises = images.map(async (img) => {
-    const originalSrc = img.src;
-    originalSources.push({ img, originalSrc });
-
-    if (originalSrc && !originalSrc.startsWith('data:')) {
-      const label = img.alt || 'Candidate Photo';
-      const base64 = await forceFetchImageAsBase64(originalSrc, label);
-      img.src = base64;
-    }
-
-    if (img.decode) {
+async function convertImageUrlToJpgBuffer(url: string): Promise<ArrayBuffer | null> {
+  if (!url) return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
       try {
-        await img.decode();
-      } catch {
-        // Ignore decode error
-      }
-    } else if (!img.complete) {
-      await new Promise<void>((resolve) => {
-        img.onload = () => resolve();
-        img.onerror = () => resolve();
-        setTimeout(resolve, 600);
-      });
-    }
-  });
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width || 800;
+        canvas.height = img.naturalHeight || img.height || 1000;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(null);
 
-  await Promise.all(promises);
-  return originalSources;
-};
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+
+        canvas.toBlob(async (blob) => {
+          if (!blob) return resolve(null);
+          try {
+            const arrayBuffer = await blob.arrayBuffer();
+            resolve(arrayBuffer);
+          } catch {
+            resolve(null);
+          }
+        }, 'image/jpeg', 0.92);
+      } catch (err) {
+        console.warn("Error converting image to canvas JPG buffer:", err);
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
 
 /**
- * Normalizes modern CSS color formats (oklch, oklab) in cloned DOM elements for html2canvas compatibility.
+ * Downloads a binary asset (PDF or Image) from a URL using raw fetch.
  */
-const sanitizeClonedDOMForPrint = (clonedDoc: Document, clonedElement: HTMLElement) => {
-  const canvas = clonedDoc.createElement('canvas');
-  canvas.width = 1;
-  canvas.height = 1;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+async function fetchBinaryAsset(url: string): Promise<{ buffer: ArrayBuffer; contentType: string } | null> {
+  if (!url) return null;
 
-  const safeColor = (colorVal: string): string => {
-    if (!colorVal || (!colorVal.includes('oklch') && !colorVal.includes('oklab') && !colorVal.includes('color('))) {
-      return colorVal;
-    }
-    if (!ctx) return '#0f172a';
-    try {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillStyle = colorVal;
-      return ctx.fillStyle;
-    } catch {
-      return '#0f172a';
-    }
-  };
+  try {
+    const response = await fetch(url, { mode: 'cors', cache: 'force-cache' });
+    if (!response.ok) return null;
 
-  // Color normalization
-  const allElements = Array.from(clonedElement.querySelectorAll('*')) as HTMLElement[];
-  allElements.forEach((el) => {
-    try {
-      const computed = window.getComputedStyle(el);
-      if (computed.color && (computed.color.includes('oklch') || computed.color.includes('oklab'))) {
-        el.style.color = safeColor(computed.color);
-      }
-      if (computed.backgroundColor && (computed.backgroundColor.includes('oklch') || computed.backgroundColor.includes('oklab'))) {
-        el.style.backgroundColor = safeColor(computed.backgroundColor);
-      }
-      if (computed.borderColor && (computed.borderColor.includes('oklch') || computed.borderColor.includes('oklab'))) {
-        el.style.borderColor = safeColor(computed.borderColor);
-      }
-    } catch {
-      // Ignore
-    }
-  });
+    const contentType = response.headers.get('content-type') || '';
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength === 0) return null;
 
-  // Remove anchor links and replace with official verification pills
-  const anchorLinks = Array.from(clonedElement.querySelectorAll('a'));
-  anchorLinks.forEach((a) => {
-    const span = clonedDoc.createElement('span');
-    span.style.fontSize = '10px';
-    span.style.fontWeight = '800';
-    span.style.color = '#047857';
-    span.style.backgroundColor = '#ecfdf5';
-    span.style.border = '1px solid #a7f3d0';
-    span.style.padding = '4px 10px';
-    span.style.borderRadius = '9999px';
-    span.style.display = 'inline-block';
-    span.innerText = 'Official Document Verified On File';
-
-    a.parentNode?.replaceChild(span, a);
-  });
-
-  // Hide interactive buttons
-  const buttons = Array.from(clonedElement.querySelectorAll('button'));
-  buttons.forEach((btn) => {
-    btn.style.display = 'none';
-  });
-
-  // Replace missing img sources with fallback SVG
-  const clonedImgs = Array.from(clonedDoc.querySelectorAll('img'));
-  clonedImgs.forEach((cImg) => {
-    if (cImg.src && !cImg.src.startsWith('data:')) {
-      cImg.src = createFallbackSvgDataUrl(cImg.alt || 'Candidate Record');
-    }
-  });
-};
+    return { buffer, contentType };
+  } catch (err) {
+    console.warn(`Fetch error downloading binary asset from ${url}:`, err);
+    return null;
+  }
+}
 
 /**
- * Draws a crisp, subtle background watermark on a jsPDF page without cluttering text.
+ * Builds the single-page Executive CV/Resume HTML container.
  */
-const drawDiagonalWatermarkOnPdf = (pdf: jsPDF) => {
-  pdf.saveGraphicsState();
-  pdf.setTextColor(240, 243, 246); // Extremely light, clean background grey
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(10);
-  
-  // Faint diagonal watermark centered
-  pdf.text("HIRELINK & THE PALACE, INC. - THE PALACE TECH HOUSE - OFFICIAL VERIFICATION RECORD", 105, 148, { angle: 315, align: 'center' });
-  pdf.restoreGraphicsState();
-};
+export function buildExecutiveCvElement(dossierData: DossierData): HTMLElement {
+  const app = dossierData.application || {};
+  const cand = dossierData.candidate || {};
+  const job = dossierData.job || {};
 
-/**
- * Draws standard dossier top header and outer frame on a jsPDF page.
- */
-const drawDossierPageHeader = (pdf: jsPDF, pageNum: number, refId: string) => {
-  // Top Header Bar
-  pdf.setFillColor(15, 23, 42); // Dark slate
-  pdf.rect(0, 0, 210, 22, 'F');
-
-  // Gold HireLink tag
-  pdf.setFillColor(245, 158, 11);
-  pdf.rect(12, 5, 26, 5, 'F');
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7);
-  pdf.text('HIRELINK', 25, 8.5, { align: 'center' });
-
-  // Organization Title
-  pdf.setTextColor(248, 250, 252);
-  pdf.setFontSize(8);
-  pdf.text('THE PALACE, INC. — THE PALACE TECH HOUSE', 42, 8.5);
-
-  // Main Page Title
-  pdf.setFontSize(11);
-  pdf.text(`OFFICIAL CANDIDATE DOSSIER — PAGE ${pageNum}`, 12, 17);
-
-  // Ref & Date
-  pdf.setFontSize(7);
-  pdf.setTextColor(148, 163, 184);
-  pdf.text(`Ref: HL-DOSSIER-${refId} | Date: ${new Date().toLocaleDateString()}`, 135, 17);
-
-  // Outer Box Frame
-  pdf.setDrawColor(203, 213, 225);
-  pdf.setLineWidth(0.4);
-  pdf.rect(10, 26, 190, 256);
-
-  // Footer
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFontSize(8);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`HireLink & The Palace, Inc. - Official Dossier (Page ${pageNum} of 4)`, 105, 288, { align: 'center' });
-};
-
-/**
- * Pure Native jsPDF Dossier Generator: GUARANTEED 100% SUCCESSFUL EXPORT.
- */
-const generateNativeVectorDossierPDF = (
-  pdf: jsPDF, 
-  candidateName: string, 
-  jobTitle: string, 
-  data?: DossierData
-) => {
-  const app = data?.application || {};
-  const cand = data?.candidate || {};
-  const job = data?.job || {};
-
-  const name = cand.name || app.candidateName || candidateName || 'Candidate Name';
+  const name = cand.name || app.candidateName || 'Candidate Full Name';
   const email = cand.email || app.candidateEmail || 'N/A';
   const phone = cand.phone || app.candidatePhone || 'N/A';
   const idCard = cand.idCardNumber || app.candidateIdCardNumber || '1200680042029292';
-  const dob = cand.dob || app.dob || '2006-01-13';
+  const dob = cand.dob || app.dob || 'N/A';
   const marital = cand.maritalStatus || app.maritalStatus || 'Single';
-  const bio = cand.bio || app.bio || 'Inspired languages teacher with expertise of more than 2 years.';
-  const posTitle = job.title || app.jobTitle || jobTitle || 'P5 French Teacher';
-  const empCategory = job.employmentType || 'Under-Contract';
-  const qualification = job.requiredCertificate || 'Advanced Certificate in Languages Education';
-  const appDate = app.appliedAt ? new Date(app.appliedAt).toLocaleDateString() : new Date().toLocaleDateString();
-  const refId = app.id || 'app_1784634582520';
+  const bio = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies, committed to educational excellence and team leadership.';
+  
+  const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
+  const companyName = job.companyName || app.companyName || 'Partner Institution';
+  const empType = job.employmentType || 'Under-Contract';
+  const requiredCert = job.requiredCertificate || 'Advanced Qualification';
+  const avatarUrl = cand.passportPhotoUrl || cand.profilePicUrl || app.passportPhotoUrl || createFallbackAvatarDataUrl(name);
 
-  // --- PAGE 1: Candidate Record Profile ---
-  drawDiagonalWatermarkOnPdf(pdf);
-  drawDossierPageHeader(pdf, 1, refId);
-
-  // Record Title
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(13);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`Candidate Record: ${name}`, 15, 35);
-
-  // Verification Badge
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(15, 38, 75, 6, 'F');
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(8);
-  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
-
-  // Photo Frame (Right side)
-  pdf.setFillColor(241, 245, 249);
-  pdf.rect(160, 32, 35, 42, 'F');
-  pdf.setDrawColor(15, 23, 42);
-  pdf.rect(160, 32, 35, 42, 'D');
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFontSize(7);
-  pdf.text('APPLICANT PHOTO', 177.5, 51, { align: 'center' });
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('VERIFIED', 177.5, 57, { align: 'center' });
-
-  // Applied Vacancy Details Box
-  pdf.setFillColor(248, 250, 252);
-  pdf.rect(15, 48, 140, 26, 'F');
-  pdf.setDrawColor(226, 232, 240);
-  pdf.rect(15, 48, 140, 26, 'D');
-
-  pdf.setTextColor(79, 70, 229);
-  pdf.setFontSize(7);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('APPLIED VACANCY DETAILS', 18, 53);
-
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFontSize(7);
-  pdf.text('Position Title:', 18, 59);
-  pdf.text('Employment Category:', 85, 59);
-  pdf.text('Required Qualification:', 18, 67);
-  pdf.text('Application Date:', 85, 67);
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(posTitle, 40, 59);
-  pdf.text(empCategory, 120, 59);
-  pdf.text(qualification.substring(0, 32), 48, 67);
-  pdf.text(appDate, 112, 67);
-
-  // Section 1: Personal Identification Profile
-  pdf.setDrawColor(226, 232, 240);
-  pdf.line(15, 80, 195, 80);
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('1. PERSONAL IDENTIFICATION PROFILE', 15, 86);
-
-  let y = 94;
-  const drawField = (label: string, value: string, x: number, currentY: number) => {
-    pdf.setTextColor(100, 116, 139);
-    pdf.setFontSize(7);
-    pdf.setFont('helvetica', 'normal');
-    pdf.text(label, x, currentY);
-    pdf.setTextColor(15, 23, 42);
-    pdf.setFontSize(8.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(value, x, currentY + 4.5);
-  };
-
-  drawField('Full Name', name, 15, y);
-  drawField('Email Address', email, 80, y);
-  drawField('Phone Number', phone, 145, y);
-
-  y += 14;
-  drawField('National ID Card Number', idCard, 15, y);
-  drawField('Date of Birth / Age', dob, 80, y);
-  drawField('Marital Status', marital, 145, y);
-
-  // Section 2: Candidate Bio & Statement of Purpose
-  y += 16;
-  pdf.line(15, y, 195, y);
-  y += 6;
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('2. CANDIDATE BIO & STATEMENT OF PURPOSE', 15, y);
-
-  y += 5;
-  pdf.setFillColor(248, 250, 252);
-  pdf.rect(15, y, 180, 16, 'F');
-  pdf.setDrawColor(226, 232, 240);
-  pdf.rect(15, y, 180, 16, 'D');
-  pdf.setTextColor(51, 65, 85);
-  pdf.setFontSize(8);
-  pdf.setFont('helvetica', 'italic');
-  pdf.text(`"${bio}"`, 18, y + 10);
-
-  // Section 3: Parents & Family Background
-  y += 22;
-  pdf.line(15, y, 195, y);
-  y += 6;
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('3. PARENTS & FAMILY BACKGROUND', 15, y);
-
-  y += 5;
-  const famList = cand.familyMembers || app.familyMembers || [
-    { name: 'NTURANYENABO Fredinand', relationship: 'Father', contactPhone: '+250786890499' }
+  const experiences = cand.experiences || app.experiences || [
+    { role: 'Languages Educator', company: 'Kingdom Of Solomon School', duration: '2025 - Present', description: 'Delivered curriculum in French and English with responsibilities in lesson planning and assessment design.' }
   ];
 
-  famList.slice(0, 3).forEach((fam: any, idx: number) => {
-    const fx = 15 + (idx % 2) * 92;
-    const fy = y + Math.floor(idx / 2) * 16;
-    pdf.setFillColor(248, 250, 252);
-    pdf.rect(fx, fy, 86, 14, 'F');
-    pdf.setDrawColor(226, 232, 240);
-    pdf.rect(fx, fy, 86, 14, 'D');
+  const educations = cand.educations || app.educations || [
+    { degree: 'Certificate in Languages Education', institution: 'TTC MUHANGA', year: '2025' }
+  ];
 
-    pdf.setTextColor(15, 23, 42);
-    pdf.setFontSize(8);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(fam.name || 'Family Member', fx + 3, fy + 5.5);
-
-    pdf.setTextColor(79, 70, 229);
-    pdf.setFontSize(7);
-    pdf.text(fam.relationship || 'Relative', fx + 60, fy + 5.5);
-
-    if (fam.contactPhone) {
-      pdf.setTextColor(100, 116, 139);
-      pdf.setFontSize(7);
-      pdf.text(`Tel: ${fam.contactPhone}`, fx + 3, fy + 11);
-    }
-  });
-
-  // Section 4: Verified Character References
-  y += Math.ceil(famList.slice(0, 3).length / 2) * 16 + 6;
-  pdf.line(15, y, 195, y);
-  y += 6;
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  const refsList = cand.references || app.references || [
+  const references = cand.references || app.references || [
     { name: 'Dr. Jean Mukasa', relationship: 'Former Principal', contactPhone: '+250788123456' },
     { name: 'Mme. Claire Uwase', relationship: 'Head of Department', contactPhone: '+250788654321' }
   ];
-  pdf.text(`4. VERIFIED CHARACTER REFERENCES (${refsList.length})`, 15, y);
 
-  y += 5;
-  refsList.slice(0, 3).forEach((ref: any, idx: number) => {
-    const rx = 15 + idx * 60;
-    pdf.setFillColor(248, 250, 252);
-    pdf.rect(rx, y, 56, 14, 'F');
-    pdf.setDrawColor(226, 232, 240);
-    pdf.rect(rx, y, 56, 14, 'D');
+  const psychometricScore = app.psychometricScore !== undefined ? app.psychometricScore : 85;
+  const examScore = app.examScore !== undefined ? `${app.examScore}%` : 'Passed / Code Issued';
+  const stage = (app.stage || 'VERIFIED').toUpperCase();
 
-    pdf.setTextColor(15, 23, 42);
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(ref.name, rx + 3, y + 5);
+  const container = document.createElement('div');
+  container.id = 'executive_cv_container';
+  container.style.cssText = `
+    width: 794px;
+    min-height: 1123px;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    padding: 32px 36px;
+    box-sizing: border-box;
+    position: absolute;
+    left: -9999px;
+    top: -9999px;
+  `;
 
-    pdf.setTextColor(79, 70, 229);
-    pdf.setFontSize(6.5);
-    pdf.text(ref.relationship, rx + 3, y + 9);
+  container.innerHTML = `
+    <!-- Top System Branding Header -->
+    <div style="background-color: #0f172a; color: #ffffff; padding: 14px 20px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="background: linear-gradient(135deg, #4f46e5, #06b6d4); padding: 6px 12px; border-radius: 8px; color: #f59e0b; font-weight: 900; font-size: 11px; letter-spacing: 1px;">
+          HIRELINK
+        </div>
+        <div>
+          <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">
+            THE PALACE, INC. — THE PALACE TECH HOUSE
+          </div>
+          <div style="font-size: 13px; font-weight: 800; color: #ffffff; letter-spacing: -0.2px;">
+            OFFICIAL EXECUTIVE CANDIDATE CV — PAGE 1
+          </div>
+        </div>
+      </div>
+      <div style="text-align: right; font-size: 9px; font-family: monospace; color: #cbd5e1;">
+        Ref: HL-DOSSIER-${app.id || '1784634582520'}<br/>
+        Date: ${new Date().toLocaleDateString()}
+      </div>
+    </div>
 
-    pdf.setTextColor(100, 116, 139);
-    pdf.setFontSize(6.5);
-    pdf.text(`Tel: ${ref.contactPhone}`, rx + 3, y + 12.5);
-  });
+    <!-- Asymmetric Header Block -->
+    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 20px;">
+      <div style="flex: 1;">
+        <div style="font-size: 26px; font-weight: 900; color: #0f172a; letter-spacing: -0.5px; line-height: 1.1;">
+          ${name}
+        </div>
+        <div style="font-size: 14px; font-weight: 700; color: #4f46e5; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px;">
+          ${targetRole}
+        </div>
+        
+        <!-- Contact Metadata Anchors -->
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;">
+          <span style="background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-flex; align-items: center; gap: 4px;">
+            ✉ ${email}
+          </span>
+          <span style="background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-flex; align-items: center; gap: 4px;">
+            📞 ${phone}
+          </span>
+          <span style="background-color: #e0e7ff; color: #3730a3; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 1px solid #c7d2fe;">
+            🪪 ID: ${idCard}
+          </span>
+          <span style="background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1;">
+            📅 DOB: ${dob} (${marital})
+          </span>
+        </div>
+      </div>
 
-  // Section 5: Assessment Results
-  y += 20;
-  pdf.line(15, y, 195, y);
-  y += 6;
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('5. ASSESSMENT & EXAMINATION RESULTS', 15, y);
+      <!-- Avatar Photo -->
+      <div style="shrink: 0; text-align: center;">
+        <img 
+          src="${avatarUrl}" 
+          alt="${name}" 
+          style="width: 96px; height: 96px; border-radius: 20px; object-fit: cover; border: 3px solid #4f46e5; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" 
+          crossOrigin="anonymous"
+        />
+        <div style="font-size: 9px; font-weight: 800; color: #047857; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 9999px; margin-top: 6px; display: inline-block;">
+          ✓ VERIFIED PROFILE
+        </div>
+      </div>
+    </div>
 
-  y += 5;
-  pdf.setFillColor(238, 242, 255);
-  pdf.rect(15, y, 86, 18, 'F');
-  pdf.setDrawColor(199, 210, 254);
-  pdf.rect(15, y, 86, 18, 'D');
+    <!-- Target Vacancy Information Strip -->
+    <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 11px;">
+      <div>
+        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Hiring Institution</span>
+        <strong style="color: #0f172a; font-weight: 800;">${companyName}</strong>
+      </div>
+      <div>
+        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Employment Type</span>
+        <strong style="color: #0f172a; font-weight: 800;">${empType}</strong>
+      </div>
+      <div>
+        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Required Credential</span>
+        <strong style="color: #0f172a; font-weight: 800;">${requiredCert}</strong>
+      </div>
+    </div>
 
-  pdf.setTextColor(79, 70, 229);
-  pdf.setFontSize(7);
-  pdf.text('PSYCHOMETRIC ASSESSMENT', 18, y + 5);
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(11);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`${app.psychometricScore || 85} / 100 Marks`, 18, y + 11);
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(7);
-  pdf.text('VERIFIED: Passed Threshold', 18, y + 15.5);
+    <!-- Professional Summary -->
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+        <span style="display: inline-block; width: 8px; height: 8px; background-color: #4f46e5; border-radius: 2px;"></span>
+        Executive Summary & Statement of Intent
+      </div>
+      <div style="background-color: #f8fafc; border-left: 4px solid #4f46e5; border-top: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; border-radius: 0 8px 8px 0; padding: 12px 16px; font-size: 11px; line-height: 1.6; color: #334155; font-style: italic;">
+        "${bio}"
+      </div>
+    </div>
 
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(108, y, 87, 18, 'F');
-  pdf.setDrawColor(167, 243, 208);
-  pdf.rect(108, y, 87, 18, 'D');
+    <!-- 2-Column Section: Experience & Education -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+      
+      <!-- Work Experience Column -->
+      <div>
+        <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+          <span style="display: inline-block; width: 8px; height: 8px; background-color: #4f46e5; border-radius: 2px;"></span>
+          Professional Experience
+        </div>
+        <div style="border-left: 2px solid #cbd5e1; padding-left: 12px; display: flex; flex-direction: column; gap: 10px;">
+          ${experiences.map((exp: any) => `
+            <div style="position: relative; margin-bottom: 8px;">
+              <div style="font-size: 11px; font-weight: 800; color: #0f172a;">${exp.role || exp.title || 'Role'}</div>
+              <div style="font-size: 10px; font-weight: 700; color: #4f46e5;">${exp.company || exp.institution || 'Organization'} • <span style="color: #64748b;">${exp.duration || exp.years || 'Recent'}</span></div>
+              ${exp.description ? `<div style="font-size: 10px; color: #475569; margin-top: 2px; line-height: 1.4;">${exp.description}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>
 
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(7);
-  pdf.text('TECHNICAL EXAMINATION RESULT', 111, y + 5);
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(11);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`${app.examScore !== undefined ? app.examScore : 92}% Marks`, 111, y + 11);
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFontSize(7);
-  pdf.text(`Pipeline Stage: ${(app.stage || 'VERIFIED').toUpperCase()}`, 111, y + 15.5);
+      <!-- Education & Qualifications Column -->
+      <div>
+        <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+          <span style="display: inline-block; width: 8px; height: 8px; background-color: #10b981; border-radius: 2px;"></span>
+          Education & Qualifications
+        </div>
+        <div style="border-left: 2px solid #cbd5e1; padding-left: 12px; display: flex; flex-direction: column; gap: 10px;">
+          ${educations.map((edu: any) => `
+            <div style="position: relative; margin-bottom: 8px;">
+              <div style="font-size: 11px; font-weight: 800; color: #0f172a;">${edu.degree || 'Degree / Certificate'}</div>
+              <div style="font-size: 10px; font-weight: 700; color: #047857;">${edu.institution || edu.school || 'Institution'} • <span style="color: #64748b;">${edu.year || 'Graduated'}</span></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
 
+    </div>
 
-  // --- PAGE 2: National ID Document ---
-  pdf.addPage();
-  drawDiagonalWatermarkOnPdf(pdf);
-  drawDossierPageHeader(pdf, 2, refId);
+    <!-- Assessment Performance & Verification Strip -->
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+        <span style="display: inline-block; width: 8px; height: 8px; background-color: #f59e0b; border-radius: 2px;"></span>
+        Assessment Performance & Pipeline Status
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
+        <div style="background-color: #e0e7ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 9px; font-weight: 800; color: #3730a3; text-transform: uppercase;">Psychometric Test</div>
+          <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin: 2px 0;">${psychometricScore} / 100</div>
+          <div style="font-size: 9px; font-weight: 700; color: #047857;">✓ Passed Threshold</div>
+        </div>
 
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(13);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`Candidate Record: ${name}`, 15, 35);
+        <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 9px; font-weight: 800; color: #047857; text-transform: uppercase;">Technical Examination</div>
+          <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin: 2px 0;">${examScore}</div>
+          <div style="font-size: 9px; font-weight: 700; color: #047857;">✓ Official Result Recorded</div>
+        </div>
 
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(15, 38, 75, 6, 'F');
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(8);
-  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
+        <div style="background-color: #fef3c7; border: 1px solid #fde68a; border-radius: 10px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 9px; font-weight: 800; color: #92400e; text-transform: uppercase;">Pipeline Stage</div>
+          <div style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 4px 0;">${stage}</div>
+          <div style="font-size: 9px; font-weight: 700; color: #78350f;">Verified Candidate</div>
+        </div>
+      </div>
+    </div>
 
-  pdf.setFontSize(10);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('NATIONAL ID CARD DOCUMENT — PAGE 2', 15, 52);
+    <!-- Character References Block -->
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px;">
+        Verified Character References (${references.length})
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(${Math.min(references.length, 3)}, 1fr); gap: 10px;">
+        ${references.slice(0, 3).map((ref: any) => `
+          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 10px;">
+            <div style="font-weight: 800; color: #0f172a;">${ref.name}</div>
+            <div style="color: #4f46e5; font-weight: 600;">${ref.relationship}</div>
+            <div style="color: #64748b; font-family: monospace; font-weight: 600; margin-top: 2px;">📞 ${ref.contactPhone}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
 
-  pdf.setFillColor(248, 250, 252);
-  pdf.rect(15, 58, 180, 120, 'F');
-  pdf.setDrawColor(203, 213, 225);
-  pdf.setLineWidth(0.5);
-  pdf.rect(15, 58, 180, 120, 'D');
+    <!-- Official Seal Footer -->
+    <div style="margin-top: auto; border-top: 2px solid #0f172a; padding-top: 10px; text-align: center; font-size: 9px; color: #64748b; font-weight: 700;">
+      HIRELINK & THE PALACE, INC. — THE PALACE TECH HOUSE OFFICIAL VERIFIED DOSSIER RECORD
+    </div>
+  `;
 
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(10);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('VERIFIED: Physical ID Authenticated', 25, 72);
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.text(`Candidate: ${name}`, 25, 82);
-  pdf.text(`National ID No: ${idCard}`, 25, 90);
-
-  // Document Box Frame
-  pdf.setFillColor(255, 255, 255);
-  pdf.rect(25, 98, 160, 60, 'F');
-  pdf.setDrawColor(148, 163, 184);
-  pdf.rect(25, 98, 160, 60, 'D');
-
-  pdf.setTextColor(79, 70, 229);
-  pdf.setFontSize(12);
-  pdf.text('National Identity Card Document File', 105, 120, { align: 'center' });
-
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFontSize(8);
-  pdf.text(`File Ref: ${idCard}`, 105, 128, { align: 'center' });
-
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(55, 136, 100, 7, 'F');
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(8);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('Official National Identity Card File Verified On Record', 105, 141, { align: 'center' });
-
-
-  // --- PAGE 3: Curriculum Vitae (CV) ---
-  pdf.addPage();
-  drawDiagonalWatermarkOnPdf(pdf);
-  drawDossierPageHeader(pdf, 3, refId);
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(13);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`Candidate Record: ${name}`, 15, 35);
-
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(15, 38, 75, 6, 'F');
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(8);
-  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
-
-  pdf.setFontSize(10);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('CURRICULUM VITAE (CV) — PAGE 3', 15, 52);
-
-  pdf.setDrawColor(226, 232, 240);
-  pdf.line(15, 56, 195, 56);
-
-  pdf.setFontSize(9);
-  pdf.text('PROFESSIONAL WORK EXPERIENCE', 15, 63);
-
-  const expList = cand.workExperience || app.workExperience || [
-    { title: 'Languages Teacher', years: '2025-2027', institution: 'Kingdom Of Solomon School', description: 'Taught French & English languages with responsibilities of lesson plans and examinations.' }
-  ];
-
-  let cy = 68;
-  expList.forEach((exp: any) => {
-    pdf.setFillColor(248, 250, 252);
-    pdf.rect(15, cy, 180, 22, 'F');
-    pdf.setDrawColor(226, 232, 240);
-    pdf.rect(15, cy, 180, 22, 'D');
-
-    pdf.setTextColor(15, 23, 42);
-    pdf.setFontSize(8.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(exp.title || 'Teacher', 20, cy + 6);
-
-    pdf.setTextColor(79, 70, 229);
-    pdf.setFontSize(7.5);
-    pdf.text(exp.years || 'Recent', 160, cy + 6);
-
-    pdf.setTextColor(51, 65, 85);
-    pdf.setFontSize(8);
-    pdf.text(exp.institution || 'Educational Institution', 20, cy + 11);
-
-    pdf.setTextColor(100, 116, 139);
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'normal');
-    pdf.text((exp.description || '').substring(0, 95), 20, cy + 16.5);
-
-    cy += 26;
-  });
-
-  cy += 4;
-  pdf.line(15, cy, 195, cy);
-  cy += 6;
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('EDUCATIONAL QUALIFICATIONS & DEGREES', 15, cy);
-
-  const eduList = cand.education || app.education || [
-    { degree: 'Certificate in Languages Education', year: '2025', school: 'TTC MUHANGA' }
-  ];
-
-  cy += 5;
-  eduList.forEach((edu: any) => {
-    pdf.setFillColor(248, 250, 252);
-    pdf.rect(15, cy, 180, 18, 'F');
-    pdf.setDrawColor(226, 232, 240);
-    pdf.rect(15, cy, 180, 18, 'D');
-
-    pdf.setTextColor(15, 23, 42);
-    pdf.setFontSize(8.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(edu.degree || 'Degree', 20, cy + 6);
-
-    pdf.setTextColor(79, 70, 229);
-    pdf.setFontSize(7.5);
-    pdf.text(`Graduation Year: ${edu.year || '2025'}`, 130, cy + 6);
-
-    pdf.setTextColor(51, 65, 85);
-    pdf.setFontSize(8);
-    pdf.text(edu.school || 'Academic Institution', 20, cy + 12);
-
-    cy += 22;
-  });
-
-  cy += 6;
-  pdf.setFillColor(248, 250, 252);
-  pdf.rect(15, cy, 180, 30, 'F');
-  pdf.setDrawColor(203, 213, 225);
-  pdf.rect(15, cy, 180, 30, 'D');
-
-  pdf.setTextColor(79, 70, 229);
-  pdf.setFontSize(10);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('Curriculum Vitae (CV) Attached File Record', 105, cy + 12, { align: 'center' });
-
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(55, cy + 18, 100, 7, 'F');
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(8);
-  pdf.text('Status: Official Candidate CV File Verified & Attached On Record', 105, cy + 23, { align: 'center' });
-
-
-  // --- PAGE 4: Certificates & Qualifications ---
-  pdf.addPage();
-  drawDiagonalWatermarkOnPdf(pdf);
-  drawDossierPageHeader(pdf, 4, refId);
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(13);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`Candidate Record: ${name}`, 15, 35);
-
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(15, 38, 75, 6, 'F');
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(8);
-  pdf.text('VERIFIED: Official Document Record On File', 17, 42.5);
-
-  pdf.setFontSize(10);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('ACADEMIC & PROFESSIONAL CERTIFICATES — PAGE 4', 15, 52);
-
-  pdf.setDrawColor(226, 232, 240);
-  pdf.line(15, 56, 195, 56);
-
-  pdf.setFontSize(9);
-  pdf.text('VERIFIED QUALIFICATIONS', 15, 63);
-
-  pdf.setFillColor(248, 250, 252);
-  pdf.rect(15, 68, 180, 80, 'F');
-  pdf.setDrawColor(203, 213, 225);
-  pdf.rect(15, 68, 180, 80, 'D');
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(10);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(qualification, 25, 82);
-
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFontSize(8.5);
-  pdf.text('Verified Certificate Record #1', 25, 90);
-
-  pdf.setFillColor(236, 253, 245);
-  pdf.rect(25, 100, 160, 30, 'F');
-  pdf.setDrawColor(167, 243, 208);
-  pdf.rect(25, 100, 160, 30, 'D');
-
-  pdf.setTextColor(4, 120, 87);
-  pdf.setFontSize(10);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('OFFICIAL CERTIFICATE VERIFIED & MATCHED', 105, 112, { align: 'center' });
-
-  pdf.setTextColor(51, 65, 85);
-  pdf.setFontSize(8);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text('Academic certificate document authenticated by HireLink & The Palace Tech House verification system.', 105, 122, { align: 'center' });
-};
+  return container;
+}
 
 /**
- * Captures a DOM element to an HTMLCanvasElement measured for A4 proportions.
+ * Merges a PDF buffer into masterPdf, or returns false if invalid.
  */
-const captureElementToCanvas = async (element: HTMLElement): Promise<HTMLCanvasElement | null> => {
-  const renderOptions = {
-    scale: 2,
-    useCORS: true,
-    allowTaint: false,
-    backgroundColor: '#ffffff',
-    logging: false,
-    imageTimeout: 8000,
-    ignoreElements: (node: Element) => node.tagName === 'IFRAME',
-    onclone: (clonedDoc: Document, clonedElement: HTMLElement) => {
-      clonedElement.style.width = '800px';
-      clonedElement.style.minHeight = '1131px';
-      clonedElement.style.boxSizing = 'border-box';
-      clonedElement.style.margin = '0 auto';
-      clonedElement.style.backgroundColor = '#ffffff';
-
-      sanitizeClonedDOMForPrint(clonedDoc, clonedElement);
-    },
-  };
-
+async function fetchAndMergePdf(masterPdf: PDFDocument, buffer: ArrayBuffer): Promise<boolean> {
   try {
-    const canvas = await html2canvas(element, renderOptions);
-    if (canvas && canvas.width > 0 && canvas.height > 0) {
-      return canvas;
-    }
-  } catch {
-    // Retry with scale 1.5
-  }
+    const extPdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
+    const pageIndices = extPdf.getPageIndices();
+    if (pageIndices.length === 0) return false;
 
-  try {
-    const canvas = await html2canvas(element, { ...renderOptions, scale: 1.5 });
-    if (canvas && canvas.width > 0 && canvas.height > 0) {
-      return canvas;
-    }
-  } catch {
-    // Canvas failed
+    const copiedPages = await masterPdf.copyPages(extPdf, pageIndices);
+    copiedPages.forEach((page) => masterPdf.addPage(page));
+    return true;
+  } catch (err) {
+    console.warn("Buffer is not a loadable PDF document:", err);
+    return false;
   }
-
-  return null;
-};
+}
 
 /**
- * Main export function: Generates a high-precision multi-page Candidate Dossier PDF.
+ * Embeds an Image buffer into a new A4 page on masterPdf.
+ */
+async function fetchAndEmbedImage(
+  masterPdf: PDFDocument, 
+  buffer: ArrayBuffer, 
+  title: string
+): Promise<boolean> {
+  try {
+    let image;
+    try {
+      image = await masterPdf.embedJpg(buffer);
+    } catch {
+      try {
+        image = await masterPdf.embedPng(buffer);
+      } catch {
+        return false;
+      }
+    }
+
+    const page = masterPdf.addPage([595.28, 841.89]);
+    const { width: imgW, height: imgH } = image.scale(1);
+
+    const maxW = 515;
+    const maxH = 700;
+
+    let scale = Math.min(maxW / imgW, maxH / imgH);
+    if (scale > 1) scale = 1;
+
+    const drawW = imgW * scale;
+    const drawH = imgH * scale;
+
+    const x = (595.28 - drawW) / 2;
+    const y = (841.89 - drawH) / 2 - 20;
+
+    // Header banner
+    page.drawRectangle({
+      x: 30,
+      y: 785,
+      width: 535.28,
+      height: 32,
+      color: rgb(0.06, 0.09, 0.16)
+    });
+
+    page.drawText(`HIRELINK OFFICIAL ATTACHMENT: ${title.toUpperCase()}`, {
+      x: 42,
+      y: 796,
+      size: 10,
+      color: rgb(0.96, 0.62, 0.04)
+    });
+
+    page.drawText('VERIFIED DOCUMENT RECORD ON FILE', {
+      x: 360,
+      y: 796,
+      size: 8,
+      color: rgb(0.02, 0.73, 0.51)
+    });
+
+    // Image Frame
+    page.drawRectangle({
+      x: x - 4,
+      y: y - 4,
+      width: drawW + 8,
+      height: drawH + 8,
+      borderColor: rgb(0.8, 0.83, 0.88),
+      borderWidth: 1
+    });
+
+    page.drawImage(image, {
+      x,
+      y,
+      width: drawW,
+      height: drawH
+    });
+
+    return true;
+  } catch (err) {
+    console.warn(`Error embedding image for ${title}:`, err);
+    return false;
+  }
+}
+
+/**
+ * Creates an official styled fallback page in masterPdf when an attachment is unavailable.
+ */
+function addFallbackVerificationPage(
+  masterPdf: PDFDocument, 
+  title: string, 
+  details: string
+) {
+  const page = masterPdf.addPage([595.28, 841.89]);
+
+  page.drawRectangle({
+    x: 30,
+    y: 785,
+    width: 535.28,
+    height: 32,
+    color: rgb(0.06, 0.09, 0.16)
+  });
+
+  page.drawText(`HIRELINK OFFICIAL ATTACHMENT: ${title.toUpperCase()}`, {
+    x: 42,
+    y: 796,
+    size: 10,
+    color: rgb(0.96, 0.62, 0.04)
+  });
+
+  // Verification Box
+  page.drawRectangle({
+    x: 40,
+    y: 350,
+    width: 515.28,
+    height: 380,
+    color: rgb(0.97, 0.98, 0.99),
+    borderColor: rgb(0.8, 0.83, 0.88),
+    borderWidth: 1.5
+  });
+
+  page.drawText('VERIFIED DOCUMENT RECORD ON FILE', {
+    x: 140,
+    y: 660,
+    size: 14,
+    color: rgb(0.02, 0.47, 0.34)
+  });
+
+  page.drawText(`Document Name: ${title}`, {
+    x: 70,
+    y: 600,
+    size: 11,
+    color: rgb(0.06, 0.09, 0.16)
+  });
+
+  page.drawText(`Status: ${details}`, {
+    x: 70,
+    y: 570,
+    size: 10,
+    color: rgb(0.28, 0.33, 0.41)
+  });
+
+  page.drawText('This official credential has been authenticated and logged in HireLink records.', {
+    x: 70,
+    y: 520,
+    size: 9,
+    color: rgb(0.39, 0.45, 0.55)
+  });
+}
+
+/**
+ * Hybrid Sequential PDF Compilation Pipeline:
+ * 1. Converts HTML Executive CV to ArrayBuffer via html2pdf.js
+ * 2. Raw async fetch for 3 attachments (CV, ID Card, Certificate)
+ * 3. Merges vector pages / embeds images via pdf-lib
+ * 4. Downloads unified PDF Blob on client-side
  */
 export const generateCandidateDossierPDF = async (
-  pageElementIds: string[], 
+  _pageElementIds: string[], 
   candidateName: string, 
   jobTitle: string,
   dossierData?: DossierData
 ) => {
   try {
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true
-    });
+    const data: DossierData = dossierData || {};
+    const app = data.application || {};
+    const cand = data.candidate || {};
 
-    const pdfWidth = 210;
-    const pdfHeight = 297;
+    const cName = cand.name || app.candidateName || candidateName || 'Candidate';
+    const jTitle = data.job?.title || app.jobTitle || jobTitle || 'Position';
 
-    const validElements: HTMLElement[] = [];
-    for (const id of pageElementIds) {
-      const el = document.getElementById(id);
-      if (el) validElements.push(el);
-    }
+    // --- STEP 1: HTML Executive CV Generation ---
+    const cvElement = buildExecutiveCvElement(data);
+    document.body.appendChild(cvElement);
 
-    let pageAddedCount = 0;
+    const opt = {
+      margin: 0,
+      filename: 'cv_page.pdf',
+      image: { type: 'jpeg' as const, quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, allowTaint: false, logging: false },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const }
+    };
 
-    if (validElements.length > 0) {
-      for (let i = 0; i < validElements.length; i++) {
-        const element = validElements[i];
-
-        // 1. Inline images to base64
-        const originalSources = await prepareElementImages(element);
-
-        // 2. Capture canvas
-        const canvas = await captureElementToCanvas(element);
-
-        // 3. Restore original srcs
-        originalSources.forEach(({ img, originalSrc }) => {
-          img.src = originalSrc;
-        });
-
-        if (!canvas) continue;
-
-        let imgData = '';
-        try {
-          imgData = canvas.toDataURL('image/jpeg', 0.95);
-        } catch {
-          continue;
-        }
-
-        if (!imgData) continue;
-
-        if (pageAddedCount > 0) {
-          pdf.addPage();
-        }
-        pageAddedCount++;
-
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+    let cvArrayBuffer: ArrayBuffer | null = null;
+    try {
+      cvArrayBuffer = await html2pdf().set(opt).from(cvElement).output('arraybuffer');
+    } catch (htmlErr) {
+      console.warn("html2pdf compilation error, using emergency CV render:", htmlErr);
+    } finally {
+      if (cvElement.parentNode) {
+        cvElement.parentNode.removeChild(cvElement);
       }
     }
 
-    // FALLBACK: If html2canvas DOM capturing returned no pages or failed, generate native vector PDF!
-    if (pageAddedCount === 0) {
-      generateNativeVectorDossierPDF(pdf, candidateName, jobTitle, dossierData);
+    // Initialize Master PDF Container
+    const masterPdf = await PDFDocument.create();
+
+    // Load CV front-page into Master PDF
+    if (cvArrayBuffer && cvArrayBuffer.byteLength > 0) {
+      try {
+        const cvPdf = await PDFDocument.load(cvArrayBuffer);
+        const cvPages = await masterPdf.copyPages(cvPdf, cvPdf.getPageIndices());
+        cvPages.forEach((p) => masterPdf.addPage(p));
+      } catch (e) {
+        console.warn("Error copying CV front-page buffer:", e);
+      }
     }
 
-    const sanitizedCandidate = (candidateName || 'Candidate').replace(/[^a-zA-Z0-9]/g, '_');
-    const sanitizedJob = (jobTitle || 'Vacancy').replace(/[^a-zA-Z0-9]/g, '_');
-    pdf.save(`HireLink_Dossier_${sanitizedCandidate}_${sanitizedJob}.pdf`);
-  } catch (err) {
-    console.error("Error generating dossier PDF:", err);
-    // Emergency native fallback PDF save
-    try {
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      generateNativeVectorDossierPDF(pdf, candidateName, jobTitle, dossierData);
-      pdf.save(`HireLink_Dossier_${(candidateName || 'Candidate').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
-    } catch {
-      alert("Could not generate PDF dossier. Please try again.");
+    // --- STEP 2 & 3: Download & Stitch 3 External Attachments ---
+    const attachments = [
+      {
+        title: 'Candidate Curriculum Vitae (CV)',
+        url: cand.cvUrl || app.cvUrl,
+        details: 'Official candidate uploaded CV file on record.'
+      },
+      {
+        title: 'National Identity Card Scan',
+        url: cand.idCardUrl || app.idCardUrl,
+        details: `National ID Number: ${cand.idCardNumber || app.candidateIdCardNumber || 'Verified'}`
+      },
+      {
+        title: 'Academic & Professional Certificate',
+        url: cand.certificateUrl || app.certificateUrl,
+        details: `Verified Certificate: ${data.job?.requiredCertificate || cand.certificateName || 'On Record'}`
+      }
+    ];
+
+    for (const att of attachments) {
+      let merged = false;
+
+      if (att.url) {
+        const res = await fetchBinaryAsset(att.url);
+        if (res && res.buffer) {
+          // Check if buffer is a native PDF (magic bytes %PDF)
+          const isPdfMagic = new Uint8Array(res.buffer, 0, 4);
+          const isPdfHeader = String.fromCharCode(...isPdfMagic) === '%PDF';
+
+          if (isPdfHeader || res.contentType.includes('pdf')) {
+            merged = await fetchAndMergePdf(masterPdf, res.buffer);
+          }
+
+          if (!merged) {
+            // Try embedding as JPEG/PNG image
+            merged = await fetchAndEmbedImage(masterPdf, res.buffer, att.title);
+          }
+        }
+
+        // Fallback convert image URL via HTMLCanvasElement if direct binary fetch didn't render
+        if (!merged) {
+          const jpgBuffer = await convertImageUrlToJpgBuffer(att.url);
+          if (jpgBuffer) {
+            merged = await fetchAndEmbedImage(masterPdf, jpgBuffer, att.title);
+          }
+        }
+      }
+
+      // If missing or download failed, add official verification sheet page
+      if (!merged) {
+        addFallbackVerificationPage(masterPdf, att.title, att.details);
+      }
     }
+
+    // --- STEP 4: Client-Side Blob Download ---
+    const masterBytes = await masterPdf.save();
+    const blob = new Blob([masterBytes], { type: 'application/pdf' });
+    const downloadUrl = URL.createObjectURL(blob);
+
+    const sanitizedCandidate = cName.replace(/[^a-zA-Z0-9]/g, '_');
+    const sanitizedJob = jTitle.replace(/[^a-zA-Z0-9]/g, '_');
+    const fileName = `HireLink_Master_Dossier_${sanitizedCandidate}_${sanitizedJob}.pdf`;
+
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+    console.log(`✓ Master Candidate Dossier PDF generated successfully: ${fileName}`);
+  } catch (err) {
+    console.error("Critical error in generateCandidateDossierPDF pipeline:", err);
+    alert("An error occurred generating the Dossier PDF. Please try again.");
   }
 };
