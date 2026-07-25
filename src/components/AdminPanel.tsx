@@ -44,7 +44,7 @@ import {
 import CandidateDossierManager from './CandidateDossierManager';
 
 export default function AdminPanel() {
-  const [activeTab, setActiveTab] = useState<'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams' | 'candidate_dossiers'>('monitor');
+  const [activeTab, setActiveTab] = useState<'candidate_dossiers' | 'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams'>('candidate_dossiers');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
@@ -583,6 +583,17 @@ export default function AdminPanel() {
       {/* GOD'S MODE NAVIGATION TABS */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         <button
+          onClick={() => setActiveTab('candidate_dossiers')}
+          className={`py-2.5 px-4.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 shadow-sm ${
+            activeTab === 'candidate_dossiers' 
+              ? 'bg-emerald-600 text-white ring-2 ring-emerald-400' 
+              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800'
+          }`}
+        >
+          <FolderArchive className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+          <span>Vacancies & ZIP Dossiers ({applications.length})</span>
+        </button>
+        <button
           onClick={() => setActiveTab('monitor')}
           className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'monitor' 
@@ -647,17 +658,6 @@ export default function AdminPanel() {
         >
           <Sparkles className="h-4 w-4 text-amber-500" />
           <span>Exam Master Overwrites ({exams.length})</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('candidate_dossiers')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-sm ${
-            activeTab === 'candidate_dossiers' 
-              ? 'bg-emerald-600 text-white ring-2 ring-emerald-400' 
-              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800'
-          }`}
-        >
-          <FolderArchive className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-          <span>Vacancies & ZIP Dossiers ({applications.length})</span>
         </button>
       </div>
 

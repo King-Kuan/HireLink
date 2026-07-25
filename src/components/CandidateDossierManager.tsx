@@ -218,6 +218,58 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     }
   };
 
+  // Export Candidates CSV Spreadsheet Summary Report
+  const handleDownloadCSV = (
+    items: { candidate: Candidate | any; application?: Application; job?: Job }[],
+    reportTitle: string
+  ) => {
+    if (!items || items.length === 0) {
+      alert("No candidate records available in this selection to export.");
+      return;
+    }
+
+    const headers = [
+      "Candidate Name",
+      "Email Address",
+      "Phone Number",
+      "National ID Number",
+      "Vacancy Position",
+      "Department",
+      "Application Status",
+      "Exam Score (%)",
+      "Applied Date"
+    ];
+
+    const csvRows = [headers.join(",")];
+
+    items.forEach(item => {
+      const name = `"${(item.candidate?.name || item.application?.candidateName || '').replace(/"/g, '""')}"`;
+      const email = `"${(item.candidate?.email || item.application?.candidateEmail || '').replace(/"/g, '""')}"`;
+      const phone = `"${(item.candidate?.phone || item.application?.candidatePhone || '').replace(/"/g, '""')}"`;
+      const idNum = `"${(item.candidate?.idCardNumber || item.application?.candidateIdCardNumber || '').replace(/"/g, '""')}"`;
+      const vacancy = `"${(item.job?.title || item.application?.jobTitle || 'General Pool').replace(/"/g, '""')}"`;
+      const dept = `"${((item.job as any)?.department || '').replace(/"/g, '""')}"`;
+      const status = `"${((item.application as any)?.status || item.application?.stage || 'Registered').replace(/"/g, '""')}"`;
+      const appScore = (item.application as any)?.score ?? item.application?.examScore ?? item.application?.psychometricScore;
+      const score = appScore !== undefined ? `${appScore}%` : 'N/A';
+      const appliedAt = item.application?.appliedAt ? new Date(item.application.appliedAt).toLocaleDateString() : 'N/A';
+
+      csvRows.push([name, email, phone, idNum, vacancy, dept, status, score, appliedAt].join(","));
+    });
+
+    const csvContent = csvRows.join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const sanitizedTitle = reportTitle.replace(/[^a-zA-Z0-9]/g, "_");
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `HireLink_Candidates_Summary_${sanitizedTitle}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
   // Toggle vacancy section expansion
   const toggleVacancyExpand = (vacancyId: string) => {
     setExpandedVacancyIds(prev => ({
@@ -377,7 +429,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
             </p>
           </div>
 
-          {/* Master Bulk ZIP Export Buttons */}
+          {/* Master Bulk ZIP & CSV Export Buttons */}
           <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <button
               onClick={() => handleDownloadBulkZIP(allSystemCandidateItems, "ALL_SYSTEM_CANDIDATES")}
@@ -395,6 +447,16 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
                   ? 'Compiling ZIP Folder...' 
                   : `Export ALL System Dossiers (${allSystemCandidateItems.length}) [.ZIP]`}
               </span>
+            </button>
+
+            <button
+              onClick={() => handleDownloadCSV(allSystemCandidateItems, "ALL_VACANCY_CANDIDATES")}
+              disabled={allSystemCandidateItems.length === 0}
+              className="bg-sky-600 hover:bg-sky-500 text-white text-xs font-black px-4 py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 border border-sky-400/30"
+              title="Download tabular CSV spreadsheet containing all candidate records and application details"
+            >
+              <FileText className="h-4 w-4 text-sky-200" />
+              <span>Export CSV Summary (.CSV)</span>
             </button>
 
             {filteredJobs.length > 0 && selectedVacancyId !== 'all' && (
@@ -620,6 +682,17 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
                   >
                     <FolderArchive className="h-3.5 w-3.5" />
                     <span>Download Vacancy Dossiers (.ZIP)</span>
+                  </button>
+
+                  {/* Download CSV Summary for this specific Vacancy */}
+                  <button
+                    onClick={() => handleDownloadCSV(jobCandidateItems, job.title)}
+                    disabled={rawApps.length === 0}
+                    className="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+                    title="Download candidate summary spreadsheet for this vacancy position (.CSV)"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-sky-200" />
+                    <span>Export CSV</span>
                   </button>
 
                   {/* Collapse / Expand Toggle Button */}
