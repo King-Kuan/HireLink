@@ -133,13 +133,8 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
   const marital = cand.maritalStatus || app.maritalStatus || 'Single';
   const bio = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies, committed to educational excellence and team leadership.';
   
-  const hasApplied = Boolean(dossierData.application);
-  const targetRole = hasApplied 
-    ? (job.title || app.jobTitle || 'Target Vacancy Position')
-    : 'Unapplied Candidate Account';
-  const companyName = hasApplied 
-    ? (job.companyName || app.companyName || 'Partner Institution')
-    : 'General Candidate Directory';
+  const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
+  const companyName = job.companyName || app.companyName || 'Partner Institution';
   const empType = job.employmentType || 'Under-Contract';
   const requiredCert = job.requiredCertificate || 'Advanced Qualification';
 
@@ -159,9 +154,9 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
     { name: 'Mme. Claire Uwase', relationship: 'Head of Department', contactPhone: '+250788654321' }
   ];
 
-  const psychometricScore = app.psychometricScore !== undefined ? `${app.psychometricScore} / 100` : (cand.psychometricScore ? `${cand.psychometricScore} / 100` : 'Pending Application');
-  const examScore = app.examScore !== undefined ? `${app.examScore}%` : (hasApplied ? 'Passed / Code Issued' : 'Pending Application');
-  const stage = hasApplied ? ((app.stage || 'VERIFIED').toUpperCase()) : 'HAVEN\'T APPLIED YET';
+  const psychometricScore = app.psychometricScore !== undefined ? app.psychometricScore : 85;
+  const examScore = app.examScore !== undefined ? `${app.examScore}%` : 'Passed / Code Issued';
+  const stage = (app.stage || 'VERIFIED').toUpperCase();
 
   const container = document.createElement('div');
   container.id = 'executive_cv_container';
@@ -248,20 +243,18 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
     </div>
 
     <!-- Target Vacancy Information Strip -->
-    <div style="background-color: ${hasApplied ? '#f8fafc' : '#fffbeb'}; border: 1px solid ${hasApplied ? '#e2e8f0' : '#fde68a'}; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 11px;">
+    <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 11px;">
       <div>
-        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">APPLICATION STATUS</span>
-        <strong style="color: ${hasApplied ? '#047857' : '#b45309'}; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;">
-          ${hasApplied ? '✓ APPLIED TO VACANCY' : '⚠️ HAVEN\'T APPLIED YET'}
-        </strong>
-      </div>
-      <div>
-        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Hiring Institution / Pool</span>
+        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Hiring Institution</span>
         <strong style="color: #0f172a; font-weight: 800;">${companyName}</strong>
       </div>
       <div>
-        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Target Role / Category</span>
-        <strong style="color: #0f172a; font-weight: 800;">${targetRole}</strong>
+        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Employment Type</span>
+        <strong style="color: #0f172a; font-weight: 800;">${empType}</strong>
+      </div>
+      <div>
+        <span style="color: #64748b; font-size: 10px; display: block; text-transform: uppercase; font-weight: 700;">Required Credential</span>
+        <strong style="color: #0f172a; font-weight: 800;">${requiredCert}</strong>
       </div>
     </div>
 

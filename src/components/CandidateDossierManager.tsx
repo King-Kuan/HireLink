@@ -156,7 +156,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     zipName: string
   ) => {
     if (!items || items.length === 0) {
-      alert("There are no unapplied candidates who didn't apply yet. All registered candidate accounts in the system have submitted applications to active vacancies.");
+      alert("No candidate profiles available in this selection.");
       return;
     }
 
@@ -169,10 +169,8 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
         completed++;
         const cName = item.candidate?.name || item.application?.candidateName || 'Candidate';
         const jTitle = item.job?.title || item.application?.jobTitle || 'General_Pool';
-        const hasApplied = Boolean(item.application);
-        const statusTag = hasApplied ? 'APPLIED' : 'HAVENT_APPLIED_YET';
 
-        setBulkProgressText(`Generating Dossier PDF ${completed} of ${items.length}: ${cName} [${hasApplied ? 'Applied' : 'Haven\'t Applied Yet'}]...`);
+        setBulkProgressText(`Generating Dossier PDF ${completed} of ${items.length}: ${cName}...`);
 
         const dossierData = buildDossierData(item.candidate, item.application, item.job);
         
@@ -188,7 +186,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
         if (pdfResult && pdfResult.bytes) {
           const sanitizedCand = cName.replace(/[^a-zA-Z0-9]/g, '_');
           const sanitizedJob = jTitle.replace(/[^a-zA-Z0-9]/g, '_');
-          const fileKey = `${sanitizedCand}_${statusTag}_${sanitizedJob}_${item.candidate?.id || completed}.pdf`;
+          const fileKey = `${sanitizedCand}_${sanitizedJob}_${item.candidate?.id || completed}.pdf`;
           zip.file(fileKey, pdfResult.bytes);
         }
       }
@@ -590,12 +588,6 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
 
                               {/* Candidate Meta Info */}
                               <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-[11px] space-y-1 text-slate-600">
-                                <div className="flex items-center justify-between pb-1 border-b border-slate-200/60 mb-1">
-                                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                                    ✓ APPLIED TO VACANCY
-                                  </span>
-                                  <span className="text-[10px] text-slate-500">{app.jobTitle || job.title}</span>
-                                </div>
                                 <p><strong>National ID:</strong> <span className="font-mono font-bold text-slate-800">{app.candidateIdCardNumber || cand.idCardNumber || 'N/A'}</span></p>
                                 <p><strong>Phone:</strong> {app.candidatePhone || cand.phone || 'N/A'}</p>
                                 <p><strong>Gender:</strong> {cand.gender || app.gender || 'Not specified'}</p>
@@ -637,146 +629,132 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
           );
         })}
 
-        {/* SECTION B: UNAPPLIED CANDIDATE DIRECTORY */}
-        {(selectedVacancyId === 'all' || selectedVacancyId === 'unapplied_pool') && (
-          unappliedCandidates.length > 0 ? (
-            <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
-              {/* Unapplied Pool Card Header */}
-              <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 text-white p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border border-amber-400/30">
-                      General Talent Pool
-                    </span>
-                    <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full">
-                      {unappliedCandidates.length} Candidates
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                    <Users className="h-5 w-5 text-amber-400" />
-                    <span>Unapplied Registered Candidates Directory</span>
-                  </h3>
-                  <p className="text-xs text-amber-100/80">
-                    Registered candidates in the platform who have completed or started their profiles but have not submitted applications to specific vacancies yet. Coordinators and Admins can view and download their complete profile dossiers prior to application submission.
-                  </p>
+        {/* SECTION B: UNAPPLIED CANDIDATE DIRECTORY (Allow Admin/Coordinator to download profile before applying!) */}
+        {(selectedVacancyId === 'all' || selectedVacancyId === 'unapplied_pool') && unappliedCandidates.length > 0 && (
+          <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
+            {/* Unapplied Pool Card Header */}
+            <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 text-white p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border border-amber-400/30">
+                    General Talent Pool
+                  </span>
+                  <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full">
+                    {unappliedCandidates.length} Candidates
+                  </span>
                 </div>
-
-                {/* Bulk Zip Download for Unapplied Candidates */}
-                <div className="shrink-0">
-                  <button
-                    onClick={() => {
-                      const unappliedItems = unappliedCandidates.map(c => ({
-                        candidate: c,
-                        application: undefined,
-                        job: { title: "General Talent Pool Candidate", department: "Unapplied Directory", companyId: "HireLink" } as unknown as Job
-                      }));
-                      handleDownloadBulkZIP(unappliedItems, "UNAPPLIED_REGISTERED_CANDIDATES");
-                    }}
-                    disabled={isBulkExporting}
-                    className="bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-black px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
-                  >
-                    <FolderArchive className="h-4 w-4" />
-                    <span>Bulk Download Unapplied Pool (.ZIP)</span>
-                  </button>
-                </div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Users className="h-5 w-5 text-amber-400" />
+                  <span>Unapplied Registered Candidates Directory</span>
+                </h3>
+                <p className="text-xs text-amber-100/80">
+                  Registered candidates in the platform who have completed or started their profiles but have not submitted applications to specific vacancies yet. Coordinators and Admins can view and download their complete profile dossiers prior to application submission.
+                </p>
               </div>
 
-              {/* Unapplied Candidates Grid */}
-              <div className="p-4 sm:p-5 bg-amber-50/20">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {unappliedCandidates.map((cand) => {
-                    const isDownloading = downloadingPdfForId === cand.id;
+              {/* Bulk Zip Download for Unapplied Candidates */}
+              <div className="shrink-0">
+                <button
+                  onClick={() => {
+                    const unappliedItems = unappliedCandidates.map(c => ({
+                      candidate: c,
+                      application: undefined,
+                      job: { title: "General Talent Pool Candidate", department: "Unapplied Directory", companyId: "HireLink" } as unknown as Job
+                    }));
+                    handleDownloadBulkZIP(unappliedItems, "UNAPPLIED_REGISTERED_CANDIDATES");
+                  }}
+                  disabled={isBulkExporting}
+                  className="bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-black px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  <FolderArchive className="h-4 w-4" />
+                  <span>Bulk Download Unapplied Pool (.ZIP)</span>
+                </button>
+              </div>
+            </div>
 
-                    return (
-                      <div 
-                        key={cand.id} 
-                        className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between space-y-3 hover:border-amber-300 transition-all"
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                              {cand.passportPhotoUrl ? (
-                                <img 
-                                  src={cand.passportPhotoUrl} 
-                                  alt={cand.name} 
-                                  className="h-10 w-10 object-cover rounded-full border border-amber-100 shadow-xs shrink-0"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <div className="h-10 w-10 rounded-full bg-amber-100 text-amber-800 font-black text-sm flex items-center justify-center border border-amber-200 shrink-0">
-                                  {cand.name?.charAt(0) || 'U'}
-                                </div>
-                              )}
-                              <div>
-                                <h4 className="font-bold text-slate-800 text-xs line-clamp-1" title={cand.name}>
-                                  {cand.name || 'Registered Candidate'}
-                                </h4>
-                                <p className="text-[10px] text-slate-500 truncate" title={cand.email}>
-                                  {cand.email}
-                                </p>
+            {/* Unapplied Candidates Grid */}
+            <div className="p-4 sm:p-5 bg-amber-50/20">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {unappliedCandidates.map((cand) => {
+                  const isDownloading = downloadingPdfForId === cand.id;
+
+                  return (
+                    <div 
+                      key={cand.id} 
+                      className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between space-y-3 hover:border-amber-300 transition-all"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            {cand.passportPhotoUrl ? (
+                              <img 
+                                src={cand.passportPhotoUrl} 
+                                alt={cand.name} 
+                                className="h-10 w-10 object-cover rounded-full border border-amber-100 shadow-xs shrink-0"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <div className="h-10 w-10 rounded-full bg-amber-100 text-amber-800 font-black text-sm flex items-center justify-center border border-amber-200 shrink-0">
+                                {cand.name?.charAt(0) || 'U'}
                               </div>
-                            </div>
-
-                            <div className="flex flex-col items-end gap-1 shrink-0">
-                              <span className="bg-amber-100 text-amber-900 text-[9px] font-black px-2 py-0.5 rounded-md border border-amber-200">
-                                ⚠️ Haven't Applied Yet
-                              </span>
-                              <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded-full ${
-                                cand.profileComplete ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
-                              }`}>
-                                {cand.profileComplete ? 'Profile Complete' : 'Incomplete'}
-                              </span>
+                            )}
+                            <div>
+                              <h4 className="font-bold text-slate-800 text-xs line-clamp-1" title={cand.name}>
+                                {cand.name || 'Registered Candidate'}
+                              </h4>
+                              <p className="text-[10px] text-slate-500 truncate" title={cand.email}>
+                                {cand.email}
+                              </p>
                             </div>
                           </div>
 
-                          {/* Candidate Details */}
-                          <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-[11px] space-y-1 text-slate-600">
-                            <p><strong>National ID:</strong> <span className="font-mono font-bold text-slate-800">{cand.idCardNumber || 'Not provided'}</span></p>
-                            <p><strong>Phone:</strong> {cand.phone || 'Not provided'}</p>
-                            <p><strong>Gender:</strong> {cand.gender || 'Not specified'}</p>
-                            <p><strong>Registered:</strong> {cand.createdAt ? new Date(cand.createdAt).toLocaleDateString() : 'N/A'}</p>
-                          </div>
+                          <span className={`text-[9px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                            cand.profileComplete ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {cand.profileComplete ? 'Profile Complete' : 'Incomplete Profile'}
+                          </span>
                         </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-                          <button
-                            onClick={() => handleDownloadSinglePDF(cand)}
-                            disabled={isDownloading}
-                            className="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            {isDownloading ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
-                            ) : (
-                              <Download className="h-3.5 w-3.5 text-amber-400" />
-                            )}
-                            <span>{isDownloading ? 'Generating...' : 'Download Dossier (PDF)'}</span>
-                          </button>
-
-                          <button
-                            onClick={() => setPreviewCandidate({ candidate: cand })}
-                            className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-lg transition-all cursor-pointer"
-                            title="Quick View Candidate Dossier Details"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
+                        {/* Candidate Details */}
+                        <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-[11px] space-y-1 text-slate-600">
+                          <p><strong>National ID:</strong> <span className="font-mono font-bold text-slate-800">{cand.idCardNumber || 'Not provided'}</span></p>
+                          <p><strong>Phone:</strong> {cand.phone || 'Not provided'}</p>
+                          <p><strong>Gender:</strong> {cand.gender || 'Not specified'}</p>
+                          <p><strong>Registered:</strong> {cand.createdAt ? new Date(cand.createdAt).toLocaleDateString() : 'N/A'}</p>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {/* Actions */}
+                      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          onClick={() => handleDownloadSinglePDF(cand)}
+                          disabled={isDownloading}
+                          className="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5 text-amber-400" />
+                          )}
+                          <span>{isDownloading ? 'Generating...' : 'Download Dossier (PDF)'}</span>
+                        </button>
+
+                        <button
+                          onClick={() => setPreviewCandidate({ candidate: cand })}
+                          className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-lg transition-all cursor-pointer"
+                          title="Quick View Candidate Dossier Details"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          ) : (
-            <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-6 text-slate-800 space-y-2 shadow-xs text-center">
-              <ShieldAlert className="h-8 w-8 text-amber-600 mx-auto" />
-              <h3 className="font-bold text-slate-900 text-sm">No Unapplied Candidates Found</h3>
-              <p className="text-xs text-slate-700 leading-relaxed max-w-lg mx-auto">
-                There are no unapplied candidates who didn't apply. All registered candidate accounts currently in the system have submitted applications to active vacancies.
-              </p>
-            </div>
-          )
+          </div>
         )}
+
       </div>
 
       {/* QUICK VIEW DOSSIER MODAL */}
@@ -813,22 +791,6 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
 
             {/* Modal Body */}
             <div className="space-y-4 text-xs">
-              {/* Application Status Banner */}
-              <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${
-                previewCandidate.application 
-                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200' 
-                  : 'bg-amber-50 text-amber-900 border-amber-200'
-              }`}>
-                <span className="text-[11px] font-bold text-slate-700">Application Status:</span>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                  previewCandidate.application ? 'bg-emerald-200 text-emerald-950' : 'bg-amber-200 text-amber-950'
-                }`}>
-                  {previewCandidate.application 
-                    ? `✓ APPLIED (${previewCandidate.job?.title || previewCandidate.application.jobTitle || 'Vacancy'})` 
-                    : '⚠️ HAVEN\'T APPLIED YET (Talent Pool Candidate)'}
-                </span>
-              </div>
-
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-2">
                 <p className="text-indigo-600 font-bold uppercase tracking-wider text-[10px]">Candidate Profile Snapshot</p>
                 <div className="grid grid-cols-2 gap-2 text-slate-700">
