@@ -295,7 +295,7 @@ export async function seedDatabaseIfEmpty() {
 
     const cSnapshot = await getDocs(collection(db, 'companies'));
     if (cSnapshot.empty) {
-      console.log("Seeding initial companies and jobs...");
+      console.log("Seeding initial company structure...");
       const mockCompanyId = "comp_kigali_tech";
       
       // Seed Company
@@ -320,67 +320,7 @@ export async function seedDatabaseIfEmpty() {
         recruiterId: "rec_001"
       });
 
-      // Seed Job 1
-      await setDoc(doc(db, 'companies', mockCompanyId, 'jobs', 'job_software_eng'), {
-        title: "Software Engineer",
-        description: "We are seeking a talented Software Engineer based in Kigali (or remote globally) to design, develop, and maintain our enterprise job boards and matching engines. The ideal candidate should be proficient in modern React, Node.js, and cloud systems.",
-        slug: "software-engineer-kigali-tech",
-        status: "published",
-        requirements: [
-          "Proficient in TypeScript, React, and Node.js",
-          "Understanding of Firebase and cloud databases",
-          "Excellent communication and teamwork skills"
-        ],
-        requiredCertificate: "Bachelor's Degree in Computer Science",
-        psychometricRequired: true,
-        psychometricConfig: {
-          distribution: "balanced",
-          passScore: 60,
-          categories: ["Cognitive Ability", "Work Ethic & Conscientiousness", "Emotional Stability & Stress Tolerance"]
-        },
-        examSiteUrl: "https://exams.kigalitech.rw/software-eng",
-        examDurationMinutes: 60,
-        examPassScore: 70,
-        seoMeta: {
-          title: "Software Engineer Job in Kigali, Rwanda | Kigali Tech Innovations",
-          description: "Apply now for the Software Engineer role at Kigali Tech Innovations. Required: Bachelor's Degree in Computer Science.",
-          keywords: ["software engineer", "kigali jobs", "rwanda developer", "tech careers"]
-        },
-        createdAt: new Date().toISOString(),
-        createdBy: "recruiter_claudine"
-      });
-
-      // Seed Job 2
-      await setDoc(doc(db, 'companies', mockCompanyId, 'jobs', 'job_ops_manager'), {
-        title: "Operations Manager",
-        description: "Seeking an experienced Operations Manager to streamline client recruitment, verify candidate backgrounds, and optimize logistics throughout East Africa. This role is based at our beautiful main office in Kigali, Rwanda.",
-        slug: "operations-manager-kigali",
-        status: "published",
-        requirements: [
-          "3+ years experience in business operations or logistics",
-          "Fluency in English and Kinyarwanda",
-          "Familiarity with HR systems and applicant flows"
-        ],
-        requiredCertificate: "Bachelor's Degree in Business Administration",
-        psychometricRequired: true,
-        psychometricConfig: {
-          distribution: "intermediate",
-          passScore: 60,
-          categories: ["Work Ethic & Conscientiousness", "Agreeableness & Team Fit", "Emotional Stability & Stress Tolerance"]
-        },
-        examSiteUrl: "https://exams.kigalitech.rw/ops-manager",
-        examDurationMinutes: 45,
-        examPassScore: 65,
-        seoMeta: {
-          title: "Operations Manager Job in Kigali | Kigali Tech Innovations",
-          description: "We are hiring an Operations Manager. Required degree: Bachelor's Degree in Business Administration.",
-          keywords: ["operations", "kigali management", "rwanda hiring", "business ops"]
-        },
-        createdAt: new Date().toISOString(),
-        createdBy: "recruiter_claudine"
-      });
-
-      // Seed a candidates document to start with
+      // Seed a candidate profile structure
       await setDoc(doc(db, 'candidates', 'candidate_demo_id'), {
         name: "Eric Gakwaya",
         email: "eric@gakwaya.rw",
@@ -392,6 +332,15 @@ export async function seedDatabaseIfEmpty() {
         profileComplete: true,
         createdAt: new Date().toISOString()
       });
+    }
+
+    // Clean up any previously seeded hardcoded mock vacancies so only real vacancies remain
+    try {
+      const { deleteDoc } = await import('firebase/firestore');
+      await deleteDoc(doc(db, 'companies', 'comp_kigali_tech', 'jobs', 'job_software_eng'));
+      await deleteDoc(doc(db, 'companies', 'comp_kigali_tech', 'jobs', 'job_ops_manager'));
+    } catch (cleanErr) {
+      // Ignore if documents were already removed
     }
   } catch (error) {
     console.error("Error during database seeding:", error);

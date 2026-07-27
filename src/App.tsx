@@ -575,6 +575,13 @@ export default function App() {
             <p>© 2026 HireLink Inc. Rwanda & Global Secure Recruitment Ecosystem.</p>
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3.5 text-[11px] text-indigo-500 font-bold">
               <button 
+                onClick={() => { setLegalTab('about'); setLegalOpen(true); }}
+                className="hover:text-indigo-600 transition-colors cursor-pointer focus:outline-none font-extrabold"
+              >
+                About System & Security
+              </button>
+              <span className="text-slate-300 dark:text-slate-800">•</span>
+              <button 
                 onClick={() => { setLegalTab('faq'); setLegalOpen(true); }}
                 className="hover:text-indigo-600 transition-colors cursor-pointer focus:outline-none"
               >

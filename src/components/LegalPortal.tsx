@@ -24,8 +24,8 @@ import {
 interface LegalPortalProps {
   isOpen: boolean;
   onClose: () => void;
-  activeTab: 'faq' | 'terms' | 'privacy';
-  setActiveTab: (tab: 'faq' | 'terms' | 'privacy') => void;
+  activeTab: 'about' | 'faq' | 'terms' | 'privacy';
+  setActiveTab: (tab: 'about' | 'faq' | 'terms' | 'privacy') => void;
 }
 
 export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }: LegalPortalProps) {
@@ -170,10 +170,22 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 p-2 gap-1.5 shrink-0">
+        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 p-2 gap-1.5 shrink-0 overflow-x-auto scrollbar-none">
+          <button
+            onClick={() => setActiveTab('about')}
+            className={`flex-1 min-w-[180px] flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'about' 
+                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-md border border-slate-200 dark:border-slate-700' 
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Fingerprint className="h-4 w-4 text-blue-500" />
+            <span>About & Verification Engine</span>
+          </button>
+
           <button
             onClick={() => setActiveTab('faq')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
+            className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
               activeTab === 'faq' 
                 ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-md border border-slate-200 dark:border-slate-700' 
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -188,7 +200,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
           
           <button
             onClick={() => setActiveTab('terms')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
+            className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
               activeTab === 'terms' 
                 ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-md border border-slate-200 dark:border-slate-700' 
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -200,7 +212,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
 
           <button
             onClick={() => setActiveTab('privacy')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
+            className={`flex-1 min-w-[180px] flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
               activeTab === 'privacy' 
                 ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-md border border-slate-200 dark:border-slate-700' 
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -214,6 +226,114 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto p-5 md:p-8 space-y-6 text-slate-700 dark:text-slate-300 text-xs leading-relaxed scrollbar-thin">
           
+          {/* ABOUT PAGE CONTENT - PROCTORED TALENT VERIFICATION */}
+          {activeTab === 'about' && (
+            <div className="space-y-6 animate-fade-in">
+              {/* Banner Hero */}
+              <div className="bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-purple-600/10 border border-indigo-200 dark:border-indigo-500/20 rounded-3xl p-6 shadow-sm space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-12 w-12 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-md shrink-0">
+                    <Fingerprint className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest">
+                      THE PALACE TECH HOUSE RECRUITMENT SECURE ENGINE
+                    </span>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                      Proctored Talent Verification & Ecosystem
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                  HireLink is an authoritative, meritocratic recruitment and proctored testing platform engineered by <strong>The Palace Tech House</strong>. We connect verified candidate talent directly with top enterprise vacancy opportunities through skill-matched credential verification, live anti-cheat proctoring, and automated candidate dossier archiving.
+                </p>
+              </div>
+
+              {/* Complete Core System Features Grid */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-indigo-500" />
+                  <span>Proctored Talent Verification Capabilities</span>
+                </h4>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  
+                  <div className="bg-white dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-xs">
+                      <Eye className="h-4 w-4" />
+                      <span>AI Anti-Cheat & Telemetry Tracking</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed font-normal">
+                      Monitors real-time window visibility, tab focus events, and time-per-question metrics during proctored cognitive and technical assessments. Calculates an overall cheating risk score for recruiter review without invasive video recording.
+                    </p>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+                      <Award className="h-4 w-4" />
+                      <span>Academic Diploma & Credential Verification</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed font-normal">
+                      Automated cross-checking of uploaded degree certificates, university transcripts, and national identity cards against vacancy requirements to prevent document forgery and guarantee meritocratic candidate qualification.
+                    </p>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-xs">
+                      <Lock className="h-4 w-4" />
+                      <span>HL Single-Use Attending Codes</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed font-normal">
+                      Station-level examiner authorization codes issued by recruiters at physical testing centers or verified remote sessions to unlock time-bound assessment suites.
+                    </p>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-xs">
+                      <Download className="h-4 w-4" />
+                      <span>Sealed ZIP Dossiers & CSV Analytics</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed font-normal">
+                      Recruiters and Coordinators can export candidate CVs, certificate documents, ID scans, and test telemetry into cryptographically sealed ZIP archives alongside CSV performance summaries.
+                    </p>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400 font-bold text-xs">
+                      <Building2 className="h-4 w-4" />
+                      <span>Out-of-Band Workspace Director Vetting</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed font-normal">
+                      All corporate Director profiles undergo manual executive phone screening by The Palace Tech House within 24–48 hours to prevent organizational impersonation and ensure corporate legitimacy.
+                    </p>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                    <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-xs">
+                      <BookOpen className="h-4 w-4" />
+                      <span>Levenshtein Anti-Duplication Question Pool</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed font-normal">
+                      Algorithmic string edit-distance analysis across global question pools prevents near-duplicate items, maintaining high assessment quality across all testing categories.
+                    </p>
+                  </div>
+
+                </div>
+              </div>
+
+              {/* Institutional Information & Contact */}
+              <div className="bg-slate-50 dark:bg-slate-950 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h5 className="font-extrabold text-slate-900 dark:text-slate-100 text-xs">The Palace Tech House</h5>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Kigali, Rwanda & Global Enterprise Operations • Email: support@palacetechhouse.rw</p>
+                </div>
+                <span className="px-3 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full text-[10px] font-extrabold uppercase">
+                  Verified Active System
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* FAQ CONTENT - EDGE OF THE DESIGN */}
           {activeTab === 'faq' && (
             <div className="space-y-6 animate-fade-in">
