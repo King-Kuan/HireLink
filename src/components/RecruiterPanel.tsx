@@ -14,6 +14,7 @@ import { db } from '../firebase';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
+import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import { 
   Job, 
   Application, 
@@ -2194,97 +2195,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
       {/* ===================== TAB 4: LIVE PROCTOR SURVEILLANCE ===================== */}
       {activeTab === 'proctoring' && !loading && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6">
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-lg font-bold text-slate-800">Live Exam Proctoring Center</h3>
-              <p className="text-xs text-slate-400 mt-1">Real-time surveillance monitors active testing terminals for cheating indicators.</p>
-            </div>
-            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-1 rounded-xl text-xs font-extrabold animate-pulse">
-              <span className="h-2 w-2 rounded-full bg-red-600 block" />
-              LIVE MONITOR ACTIVE
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            
-            {/* Left 2 Columns: Live Violations Stream */}
-            <div className="lg:col-span-2 space-y-4">
-              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Proctor Flag Alerts Stream</h4>
-              
-              {proctoringEvents.length === 0 ? (
-                <div className="text-center py-12 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-500">
-                  <ShieldCheck className="h-10 w-10 text-emerald-500 mx-auto mb-2" />
-                  <p className="text-sm font-semibold">Zero violations recorded.</p>
-                  <p className="text-xs text-slate-400">All candidate exam sessions are complying with secure anti-cheat rules.</p>
-                </div>
-              ) : (
-                <div className="space-y-4 max-h-[450px] overflow-y-auto pr-2 scrollbar-thin">
-                  {proctoringEvents.sort((a,b) => b.timestamp.localeCompare(a.timestamp)).map((e) => (
-                    <div key={e.id} className={`border rounded-xl p-4 flex gap-4 ${
-                      e.type === 'major' ? 'bg-rose-50/50 border-rose-200' : 'bg-amber-50/50 border-amber-200'
-                    }`}>
-                      <div className="shrink-0 h-10 w-10 bg-slate-100 rounded-xl border overflow-hidden flex items-center justify-center">
-                        <AlertTriangle className={`h-5 w-5 ${e.type === 'major' ? 'text-rose-600' : 'text-amber-600'}`} />
-                      </div>
-
-                      <div className="flex-1 space-y-1">
-                        <div className="flex justify-between items-start gap-4">
-                          <p className="text-xs font-bold text-slate-800">
-                            {e.type === 'major' ? '🚫 CRITICAL LOCKOUT TRIGGERED' : '⚠️ WARNING RECORDED'}
-                          </p>
-                          <span className="text-[9px] font-mono text-slate-400">
-                            {new Date(e.timestamp).toLocaleTimeString()}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-700 font-medium">{e.note}</p>
-                        <div className="flex justify-between items-center pt-1">
-                          <p className="text-[10px] text-slate-500 font-mono">Incident Category: "{e.category}"</p>
-                          <button
-                            onClick={() => {
-                              const matchingApp = applications.find(a => a.id === e.sessionId);
-                              const matchingJob = jobs.find(j => j.id === matchingApp?.jobId);
-                              const matchingCand = matchingApp ? candidates[matchingApp.candidateId] : null;
-                              setSelectedTelemetryApp({
-                                app: matchingApp || ({ id: e.sessionId, jobId: 'job_1', candidateId: 'cand_1', status: 'pending', appliedAt: e.timestamp } as unknown as Application),
-                                candidateName: matchingCand?.fullName || 'Candidate Candidate',
-                                jobTitle: matchingJob?.title || 'Psychometric Test Candidate'
-                              });
-                            }}
-                            className="text-[10px] bg-slate-900 hover:bg-slate-800 text-indigo-300 border border-slate-700 px-2.5 py-1 rounded-lg font-bold cursor-pointer transition-colors"
-                          >
-                            Inspect Telemetry Audit
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Right Column: Active exam sessions stats */}
-            <div className="space-y-4">
-              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Surveillance Overview</h4>
-              <div className="bg-slate-900 text-emerald-400 rounded-xl p-4 font-mono text-xs space-y-3 border border-slate-800">
-                <p className="text-slate-400 font-bold border-b border-slate-800 pb-1 uppercase tracking-wider text-[10px]">
-                  Engine Diagnostic
-                </p>
-                <p>Status: <span className="text-emerald-400">HEALTHY</span></p>
-                <p>Proctors: <span className="text-indigo-400">SYSTEM AUTHORITATIVE</span></p>
-                <p>Facial Vector Nodes: <span className="text-slate-200">ACTIVE (MediaPipe)</span></p>
-                <p>Audio Decibels: <span className="text-slate-200">MONITORED</span></p>
-                <p className="text-slate-400 pt-2 border-t border-slate-800 text-[10px]">
-                  Rwandan Anti-Cheat Directive
-                </p>
-                <p className="text-slate-300 leading-relaxed text-[10px]">
-                  All test nodes execute strict window visibility listeners. Unsanctioned page switching results in instant failure.
-                </p>
-              </div>
-            </div>
-
-          </div>
-        </div>
+        <SecurityProctoringDashboard userRole="recruiter" companyId={companyId} />
       )}
 
       {/* ===================== TAB 5: APPEALS MANAGEMENT ===================== */}

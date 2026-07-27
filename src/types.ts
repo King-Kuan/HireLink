@@ -339,16 +339,23 @@ export interface ExamSession {
 export interface ProctoringEvent {
   id: string;
   sessionId: string;
+  candidateId?: string;
+  candidateName?: string;
+  candidateEmail?: string;
+  jobId?: string;
+  jobTitle?: string;
+  companyId?: string;
   type: 'minor' | 'major';
   category: string;
   timestamp: any;
-  warningCount: number;
+  warningCount?: number;
   snapshotUrl?: string;
   videoClipUrl?: string;
   mediaType?: 'image' | 'video' | 'both';
   autoDeleteAt?: string;
   examEnvironmentMode?: 'psychometric_remote' | 'technical_hall';
   note: string;
+  details?: string;
 }
 
 export interface Appeal {

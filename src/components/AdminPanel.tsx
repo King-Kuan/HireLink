@@ -42,6 +42,7 @@ import {
   FolderArchive
 } from 'lucide-react';
 import CandidateDossierManager from './CandidateDossierManager';
+import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 
 export default function AdminPanel() {
   const [activeTab, setActiveTab] = useState<'candidate_dossiers' | 'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams'>('candidate_dossiers');
@@ -837,6 +838,9 @@ export default function AdminPanel() {
               </div>
             )}
           </div>
+
+          {/* VACANCY SECURITY & PROCTORING AUDIT ENGINE */}
+          <SecurityProctoringDashboard userRole="admin" />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Stage Breakdown & Cheating Analytics */}

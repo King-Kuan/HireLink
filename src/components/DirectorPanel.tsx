@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
+import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { 
   Users, 
@@ -46,6 +47,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [jobs, setJobs] = useState<Job[]>([]);
   const [company, setCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'overview' | 'security'>('overview');
 
   // Recruiter form states
   const [recruiterName, setRecruiterName] = useState('');
@@ -565,7 +567,38 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         </div>
       )}
 
+      {/* Navigation Sub-Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button
+          onClick={() => setActiveTab('overview')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'overview'
+              ? 'bg-indigo-600 text-white shadow-md'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>Institutional Overview & Staff</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('security')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'security'
+              ? 'bg-rose-600 text-white shadow-md'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <ShieldAlert className="h-4 w-4 text-amber-300" />
+          <span>Vacancy Security & Proctoring Audit</span>
+        </button>
+      </div>
+
+      {activeTab === 'security' && (
+        <SecurityProctoringDashboard userRole="director" companyId={companyId} />
+      )}
+
       {/* 2. Main content columns */}
+      {activeTab === 'overview' && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* Left 2 Columns: Recruiters list & adding form */}
@@ -1284,6 +1317,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
         </div>
       </div>
+      )}
 
       {/* Upgrade Request Application Modal */}
       {applyingForPlan && (

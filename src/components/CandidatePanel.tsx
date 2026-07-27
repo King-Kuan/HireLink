@@ -1243,9 +1243,16 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     try {
       const eId = `evt_${Date.now()}`;
       const autoDeleteDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(); // 30-day appeal window
+      const app = activeQuiz?.application || activeExamSession?.application;
       await setDoc(doc(db, 'proctoringEvents', eId), {
         id: eId,
-        sessionId: activeQuiz?.application.id || activeExamSession?.application.id || "unknown",
+        sessionId: app?.id || "unknown",
+        candidateId: app?.candidateId || candidateId || "",
+        candidateName: app?.candidateName || candidateName || "Candidate",
+        candidateEmail: app?.candidateEmail || candidateEmail || "",
+        jobId: app?.jobId || "",
+        jobTitle: app?.jobTitle || "",
+        companyId: app?.companyId || "",
         type: count >= 3 ? 'major' : 'minor',
         category: reason,
         timestamp: new Date().toISOString(),
@@ -1255,7 +1262,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         mediaType: videoClipUrl ? 'both' : 'image',
         autoDeleteAt: autoDeleteDate,
         examEnvironmentMode: examEnvironmentMode,
-        note: `Candidate deviated from test area: ${reason}. Mode: ${examEnvironmentMode}. Total strikes: ${count}`
+        note: `Candidate deviated from test area: ${reason}. Mode: ${examEnvironmentMode}. Total strikes: ${count}`,
+        details: `Candidate deviated from test area: ${reason}. Mode: ${examEnvironmentMode}. Total strikes: ${count}`
       });
     } catch (e) {
       console.error("Failed to log proctoring event:", e);
