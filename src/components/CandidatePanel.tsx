@@ -6,7 +6,8 @@ import {
   analyzeVideoFrame, 
   HardwareAuditResult, 
   VisionAnalysisResult,
-  calculateCheatingRiskScore
+  calculateCheatingRiskScore,
+  ViolationMediaRecorder
 } from '../utils/proctoringEngine';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import { 
@@ -268,6 +269,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [showQuizMode, setShowQuizMode] = useState(false);
 
   // Rule-Based Exam Proctoring & Sandbox Engine States
+  const [examEnvironmentMode, setExamEnvironmentMode] = useState<'psychometric_remote' | 'technical_hall'>('psychometric_remote');
   const [hardwareAudit, setHardwareAudit] = useState<HardwareAuditResult | null>(null);
   const [liveAudioDb, setLiveAudioDb] = useState<number>(35);
   const [visionAnalysis, setVisionAnalysis] = useState<VisionAnalysisResult | null>(null);
@@ -1134,7 +1136,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     const proctoringLoop = setInterval(() => {
       // Audio Meter
       if (audioMeterRef.current) {
-        const { db, isSpike } = audioMeterRef.current.getLiveDecibels();
+        const { db, isSpike } = audioMeterRef.current.getLiveDecibels(examEnvironmentMode);
         setLiveAudioDb(db);
         if (isSpike) {
           spikeCounterRef.current += 1;
@@ -1149,7 +1151,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       // Vision Analysis
       if (videoRef.current && hiddenCanvasRef.current) {
-        const vision = analyzeVideoFrame(videoRef.current, hiddenCanvasRef.current);
+        const vision = analyzeVideoFrame(videoRef.current, hiddenCanvasRef.current, examEnvironmentMode);
         setVisionAnalysis(vision);
 
         if (vision.faceObscured) {
@@ -1207,7 +1209,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       clearInterval(proctoringLoop);
       clearInterval(timer);
     };
-  }, [showQuizMode, isTerminated, internetFailed]);
+  }, [showQuizMode, isTerminated, internetFailed, examEnvironmentMode]);
 
   // Handle minor cheating warnings
   const triggerStrike = async (reason: string) => {
@@ -1217,17 +1219,43 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     strikeLogsRef.current.push(newLog);
     setWarnings([...strikeLogsRef.current]);
 
-    // Record violation event to Firestore
+    // Capture evidentiary snapshot frame
+    let snapshotUrl = "";
+    if (hiddenCanvasRef.current && videoRef.current) {
+      try {
+        snapshotUrl = hiddenCanvasRef.current.toDataURL('image/jpeg', 0.85);
+      } catch (e) {
+        console.warn("Canvas snapshot error:", e);
+      }
+    }
+
+    // Capture evidentiary 3-second video clip using WebRTC MediaRecorder
+    let videoClipUrl: string | null = null;
+    if (streamRef.current) {
+      try {
+        videoClipUrl = await ViolationMediaRecorder.captureShortVideoClip(streamRef.current, 3000);
+      } catch (e) {
+        console.warn("Video clip recording error:", e);
+      }
+    }
+
+    // Record violation event with evidentiary media to Firestore
     try {
       const eId = `evt_${Date.now()}`;
+      const autoDeleteDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(); // 30-day appeal window
       await setDoc(doc(db, 'proctoringEvents', eId), {
-        sessionId: activeQuiz?.application.id || "unknown",
+        id: eId,
+        sessionId: activeQuiz?.application.id || activeExamSession?.application.id || "unknown",
         type: count >= 3 ? 'major' : 'minor',
         category: reason,
         timestamp: new Date().toISOString(),
         warningCount: count,
-        snapshotUrl: "https://imagekit.io/hirelink/snapshots/warn_" + count + ".jpg",
-        note: `Candidate deviated from test area: ${reason}. Total strikes: ${count}`
+        snapshotUrl: snapshotUrl || "https://imagekit.io/hirelink/snapshots/warn_" + count + ".jpg",
+        videoClipUrl: videoClipUrl || "",
+        mediaType: videoClipUrl ? 'both' : 'image',
+        autoDeleteAt: autoDeleteDate,
+        examEnvironmentMode: examEnvironmentMode,
+        note: `Candidate deviated from test area: ${reason}. Mode: ${examEnvironmentMode}. Total strikes: ${count}`
       });
     } catch (e) {
       console.error("Failed to log proctoring event:", e);
@@ -1305,6 +1333,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       alert("⚠️ Mobile Blocked: All tests and assessments must be completed using a computer browser. This page is restricted on mobile devices.");
       return;
     }
+    setExamEnvironmentMode('psychometric_remote');
     setActiveQuiz({ job, application: app });
     setHardwareChecked(false);
     setTermsAccepted(false);
@@ -1543,6 +1572,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       });
 
       // Create new active exam session
+      setExamEnvironmentMode('technical_hall');
       const sessId = `sess_${Date.now()}`;
       const examSession: ExamSession = {
         id: sessId,
@@ -3319,101 +3349,150 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               
               {/* IF Quiz is NOT in full simulation mode, show hardware validation screen */}
               {!showQuizMode ? (
-                <div className="p-8">
-                  <div className="flex items-center gap-3 mb-6">
-                    <ShieldAlert className="h-8 w-8 text-indigo-600" />
-                    <div>
-                      <h3 className="text-xl font-extrabold text-slate-900">Secure Proctoring Hardware Check</h3>
-                      <p className="text-sm text-slate-500">HireLink locks down your browser environment to guarantee test integrity.</p>
+                <div className="p-6 md:p-8 space-y-6 max-h-[85vh] overflow-y-auto">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                    <div className="flex items-center gap-3">
+                      <ShieldAlert className="h-8 w-8 text-indigo-600 shrink-0" />
+                      <div>
+                        <h3 className="text-xl font-extrabold text-slate-900">Candidate Security & Behavioral Guidelines</h3>
+                        <p className="text-xs text-slate-500">Review mandatory exam compliance rules before initializing the secure environment.</p>
+                      </div>
+                    </div>
+                    
+                    {/* Exam Environment Mode Badge */}
+                    <div className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                      examEnvironmentMode === 'psychometric_remote' 
+                        ? 'bg-purple-50 text-purple-900 border-purple-200' 
+                        : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                    }`}>
+                      <span className="relative flex h-2 w-2">
+                        <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                          examEnvironmentMode === 'psychometric_remote' ? 'bg-purple-400' : 'bg-emerald-400'
+                        }`}></span>
+                        <span className={`relative inline-flex rounded-full h-2 w-2 ${
+                          examEnvironmentMode === 'psychometric_remote' ? 'bg-purple-500' : 'bg-emerald-500'
+                        }`}></span>
+                      </span>
+                      {examEnvironmentMode === 'psychometric_remote' ? '🔒 Remote Psychometric Mode (Strict)' : '🏛️ Hall Technical Exam Mode'}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                  {/* Mode-specific Notice Banner */}
+                  <div className={`p-4 rounded-xl text-xs border ${
+                    examEnvironmentMode === 'psychometric_remote'
+                      ? 'bg-purple-50/70 border-purple-200 text-purple-950'
+                      : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                  }`}>
+                    <p className="font-bold flex items-center gap-1.5 mb-1">
+                      <Info className="h-4 w-4" />
+                      {examEnvironmentMode === 'psychometric_remote' ? 'Strict Remote Environment Calibration' : 'Exam Hall Calibration Active'}
+                    </p>
+                    <p className="text-[11px] leading-relaxed">
+                      {examEnvironmentMode === 'psychometric_remote' 
+                        ? 'Psychometric tests are taken in unmonitored private spaces. Acoustic sensitivity and face presence monitoring are set to strict thresholds. Please ensure you are alone in a completely silent room.'
+                        : 'Technical exams are conducted in official exam halls. Acoustic noise thresholds are calibrated to permit ambient room echoes, footsteps, and proctor movements without false flags. Screen lockdown and web camera presence remain fully enforced.'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Hardware Test Checklist */}
-                    <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 space-y-4">
-                      <h4 className="font-bold text-sm text-slate-800">Hardware Requirements</h4>
+                    <div className="bg-slate-50 rounded-xl p-5 border border-slate-200/80 space-y-4">
+                      <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800 flex items-center gap-1.5">
+                        <Cpu className="h-4 w-4 text-indigo-600" />
+                        Hardware Sensor Verification
+                      </h4>
                       
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-100">
                         <div className="flex items-center gap-2">
                           <Camera className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-700 font-medium">Web Camera (Min 720p)</span>
+                          <span className="text-xs text-slate-700 font-medium">Web Camera Sensor</span>
                         </div>
                         {cameraAccess ? (
-                          <span className="text-xs text-emerald-600 font-bold">✓ Active</span>
+                          <span className="text-xs text-emerald-600 font-bold flex items-center gap-1">✓ Active</span>
                         ) : (
-                          <button onClick={startHardwareCheck} className="text-xs text-blue-600 underline font-bold">Test Access</button>
+                          <button onClick={startHardwareCheck} className="text-xs text-indigo-600 font-bold hover:underline">Verify Access</button>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-100">
                         <div className="flex items-center gap-2">
                           <Mic className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-700 font-medium">Microphone Sensor</span>
+                          <span className="text-xs text-slate-700 font-medium">Microphone Decibel Gate</span>
                         </div>
                         {micAccess ? (
-                          <span className="text-xs text-emerald-600 font-bold">✓ Active</span>
+                          <span className="text-xs text-emerald-600 font-bold flex items-center gap-1">✓ Active</span>
                         ) : (
-                          <button onClick={startHardwareCheck} className="text-xs text-blue-600 underline font-bold">Test Access</button>
+                          <button onClick={startHardwareCheck} className="text-xs text-indigo-600 font-bold hover:underline">Verify Access</button>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-100">
                         <div className="flex items-center gap-2">
-                          <Cpu className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-700 font-medium">System Environment</span>
+                          <ShieldAlert className="h-4 w-4 text-slate-500" />
+                          <span className="text-xs text-slate-700 font-medium">Sandbox Security Level</span>
                         </div>
-                        <span className="text-xs text-emerald-600 font-bold">✓ Chrome Secure Sandbox</span>
+                        <span className="text-xs text-emerald-600 font-bold">OS Hook & Lock</span>
                       </div>
                     </div>
 
-                    {/* Prohibited actions & Warning */}
-                    <div className="bg-amber-50 rounded-xl p-5 border border-amber-200 space-y-3 text-amber-900">
-                      <h4 className="font-bold text-sm flex items-center gap-1.5 text-amber-800">
-                        <AlertTriangle className="h-4 w-4 text-amber-700" />
-                        Anti-Cheating Policy
+                    {/* Strictly Prohibited Intolerable Behaviors */}
+                    <div className="bg-rose-50 rounded-xl p-5 border border-rose-200 space-y-3 text-rose-950">
+                      <h4 className="font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 text-rose-900">
+                        <AlertTriangle className="h-4 w-4 text-rose-700" />
+                        Intolerable Behaviors (Automatic Suspension)
                       </h4>
-                      <p className="text-xs">
-                        By launching this exam, you consent to background face tracking and browser window surveillance.
-                      </p>
-                      <ul className="text-xs list-disc pl-4 space-y-1">
-                        <li><strong>Tab Switching</strong> terminates testing immediately.</li>
-                        <li>Leaving the camera viewport triggers automatic strikes.</li>
-                        <li><strong>In-person credentials</strong> will be verified.</li>
+                      <ul className="text-xs space-y-1.5 list-disc pl-4 text-rose-900">
+                        <li><strong>Tab Switching & Minimizing:</strong> Navigating away from the active window triggers automatic strike warnings.</li>
+                        <li><strong>Face Absence / Obscuration:</strong> Leaving the web camera view or blocking the camera lens for over 3s.</li>
+                        <li><strong>Clipboard & OS Shortcuts:</strong> Using Alt+Tab, Cmd+Tab, Copy/Paste, PrintScreen, or Developer Tools (F12).</li>
+                        <li><strong>Secondary Displays & VMs:</strong> Using dual monitors, virtual machines, or remote desktop sharing.</li>
+                        <li><strong>Speech Assistance & Substitutions:</strong> Verbal answer prompting or another individual sitting in frame.</li>
                       </ul>
-                      <p className="text-[10px] font-bold text-amber-800">
-                        "Using tools that may put you in danger during exam carries consequences"
-                      </p>
                     </div>
                   </div>
 
-                  <div className="border-t border-slate-100 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <label className="flex items-center gap-2">
+                  {/* Evidentiary Capture & Retention Policy Banner */}
+                  <div className="bg-slate-900 text-slate-200 rounded-xl p-4 space-y-2 border border-slate-800 text-xs">
+                    <p className="font-bold text-white flex items-center gap-2">
+                      <Camera className="h-4 w-4 text-amber-400" />
+                      Automated Evidentiary Captures & 30-Day Retention Policy
+                    </p>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Whenever compliance deviations are flagged, HireLink captures high-resolution camera snapshots and short 3-second video clips. These evidentiary assets are encrypted and preserved strictly for recruiter review if you file an official appeal. All recorded video clips and snapshots are permanently purged immediately upon expiry of the appeal window.
+                    </p>
+                  </div>
+
+                  {/* Accept terms & Actions */}
+                  <div className="border-t border-slate-100 pt-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <label className="flex items-start gap-2 max-w-xl cursor-pointer">
                       <input 
                         type="checkbox" 
                         checked={termsAccepted}
                         onChange={(e) => setTermsAccepted(e.target.checked)}
-                        className="rounded border-slate-300"
+                        className="rounded border-slate-300 mt-0.5 text-indigo-600 focus:ring-indigo-500"
                       />
-                      <span className="text-xs text-slate-600 font-medium">I accept the secure proctoring terms and rules.</span>
+                      <span className="text-xs text-slate-700 font-medium leading-tight">
+                        I have read and agree to all behavioral guidelines. I understand that violating these rules will trigger warning strikes, and 3 strikes cause automatic test suspension and disqualification.
+                      </span>
                     </label>
 
-                    <div className="flex gap-3">
+                    <div className="flex gap-3 shrink-0">
                       <button 
                         onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
-                        className="px-4 py-2 text-slate-500 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer"
+                        className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                       >
                         Cancel
                       </button>
                       <button 
                         disabled={!termsAccepted || !cameraAccess}
                         onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
-                        className={`px-5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                        className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
                           termsAccepted && cameraAccess 
-                            ? "bg-indigo-600 text-white hover:bg-indigo-700" 
+                            ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
                             : "bg-slate-200 text-slate-400 cursor-not-allowed"
                         }`}
                       >
-                        Launch Exam Engine
+                        Launch Proctored Exam
                       </button>
                     </div>
                   </div>

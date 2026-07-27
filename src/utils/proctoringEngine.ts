@@ -132,6 +132,7 @@ export function runHardwareAudit(): HardwareAuditResult {
 /**
  * 2. AUDIO DECIBEL (dB) METER & RMS THRESHOLD GATE
  * Utilizes Web Audio API AnalyserNode to calculate real-time RMS amplitude and decibels.
+ * Differentiates between strict remote psychometric tests vs testing hall environments (footsteps, echoes).
  */
 export class AudioDbMeter {
   private audioCtx: AudioContext | null = null;
@@ -158,7 +159,7 @@ export class AudioDbMeter {
     }
   }
 
-  public getLiveDecibels(): { db: number; isSpike: boolean; baseline: number } {
+  public getLiveDecibels(examMode: 'psychometric_remote' | 'technical_hall' = 'psychometric_remote'): { db: number; isSpike: boolean; baseline: number } {
     if (!this.analyser || !this.dataArray) {
       return { db: 0, isSpike: false, baseline: this.baselineDb };
     }
@@ -183,8 +184,12 @@ export class AudioDbMeter {
       }
     }
 
-    // A noise spike occurs if dB exceeds baseline by +22dB or absolute level > 68dB
-    const isSpike = db > (this.baselineDb + 22) || db > 68;
+    // Acoustic Spike Threshold Rule:
+    // - Psychometric Remote (Strict unmonitored space): baseline + 18 dB or absolute > 62 dB
+    // - Technical Hall Mode (Physical testing hall with footsteps/proctor movement): baseline + 34 dB or absolute > 82 dB
+    const spikeMargin = examMode === 'technical_hall' ? 34 : 18;
+    const absoluteLimit = examMode === 'technical_hall' ? 82 : 62;
+    const isSpike = db > (this.baselineDb + spikeMargin) || db > absoluteLimit;
 
     return { db, isSpike, baseline: this.baselineDb };
   }
@@ -197,13 +202,60 @@ export class AudioDbMeter {
 }
 
 /**
- * 3. GEOMETRIC FACE & EDGE TRACKING (NON-AI COMPUTER VISION)
+ * 3. EVIDENTIARY SHORT VIDEO & SNAPSHOT CAPTURE ENGINE
+ * Captures 3-second WebM/MP4 video clips and high-res canvas frame snapshots when violations occur.
+ */
+export class ViolationMediaRecorder {
+  public static async captureShortVideoClip(stream: MediaStream | null, durationMs: number = 3000): Promise<string | null> {
+    if (!stream || !window.MediaRecorder) return null;
+    return new Promise((resolve) => {
+      try {
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+          ? 'video/webm;codecs=vp9'
+          : MediaRecorder.isTypeSupported('video/webm')
+          ? 'video/webm'
+          : 'video/mp4';
+
+        const recorder = new MediaRecorder(stream, { mimeType });
+        const chunks: Blob[] = [];
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: mimeType });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            resolve(reader.result as string);
+          };
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        };
+
+        recorder.start();
+        setTimeout(() => {
+          if (recorder.state === 'recording') {
+            recorder.stop();
+          }
+        }, durationMs);
+      } catch (err) {
+        console.warn("Evidentiary video recording fallback:", err);
+        resolve(null);
+      }
+    });
+  }
+}
+
+/**
+ * 4. GEOMETRIC FACE & EDGE TRACKING (NON-AI COMPUTER VISION)
  * Applies Sobel/Canny edge gradient analysis and YCbCr/HSV skin color clustering 
  * to detect face presence, head direction, obscuring, and ear region anomalies.
  */
 export function analyzeVideoFrame(
   videoEl: HTMLVideoElement,
-  canvasEl: HTMLCanvasElement
+  canvasEl: HTMLCanvasElement,
+  examMode: 'psychometric_remote' | 'technical_hall' = 'psychometric_remote'
 ): VisionAnalysisResult {
   const flags: string[] = [];
   const ctx = canvasEl.getContext('2d');
@@ -301,20 +353,23 @@ export function analyzeVideoFrame(
     flags.push('Face missing or obscured in viewport');
   }
 
-  // Head Turn / Gaze Shift (Centroid off-center by >25%)
+  // Head Turn / Gaze Shift bounds (tuned per mode)
   let isHeadTurned = false;
   let headTurnDirection: 'left' | 'right' | 'down' | 'up' | undefined = undefined;
 
+  const leftLimit = examMode === 'technical_hall' ? 0.20 : 0.28;
+  const rightLimit = examMode === 'technical_hall' ? 0.80 : 0.72;
+
   if (faceCentroid) {
-    if (faceCentroid.x < 0.28) {
+    if (faceCentroid.x < leftLimit) {
       isHeadTurned = true;
       headTurnDirection = 'left';
       flags.push('Head turned significantly to Left');
-    } else if (faceCentroid.x > 0.72) {
+    } else if (faceCentroid.x > rightLimit) {
       isHeadTurned = true;
       headTurnDirection = 'right';
       flags.push('Head turned significantly to Right');
-    } else if (faceCentroid.y > 0.75) {
+    } else if (faceCentroid.y > 0.78) {
       isHeadTurned = true;
       headTurnDirection = 'down';
       flags.push('Head turned downward off exam area');
@@ -324,10 +379,8 @@ export function analyzeVideoFrame(
   // Lateral Ear Region Anomaly (Earphones / Headsets)
   let earRegionAnomaly = false;
   if (boundingFrame) {
-    const leftEarX = Math.max(0, boundingFrame.x - 15);
-    const rightEarX = Math.min(width - 1, boundingFrame.x + boundingFrame.w + 10);
     // If high contrast edge density is unusually elevated at lateral ear margins
-    if (edgeDensity > 0.35 && faceCoveragePercent > 12) {
+    if (edgeDensity > 0.38 && faceCoveragePercent > 12) {
       earRegionAnomaly = true;
       flags.push('Lateral ear region high contrast anomaly (Potential Earphones/Headset)');
     }

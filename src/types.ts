@@ -344,6 +344,10 @@ export interface ProctoringEvent {
   timestamp: any;
   warningCount: number;
   snapshotUrl?: string;
+  videoClipUrl?: string;
+  mediaType?: 'image' | 'video' | 'both';
+  autoDeleteAt?: string;
+  examEnvironmentMode?: 'psychometric_remote' | 'technical_hall';
   note: string;
 }
 

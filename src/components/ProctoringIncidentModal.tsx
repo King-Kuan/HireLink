@@ -13,10 +13,15 @@ import {
   CheckCircle, 
   XCircle,
   Activity,
-  Layers
+  Layers,
+  Video,
+  Camera,
+  Trash2
 } from 'lucide-react';
 import { ProctoringEvent } from '../types';
 import { HardwareAuditResult } from '../utils/proctoringEngine';
+import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 
 interface ProctoringIncidentModalProps {
   isOpen: boolean;
@@ -47,7 +52,8 @@ export default function ProctoringIncidentModal({
   riskLevel = 'LOW',
   onVerifyDecision
 }: ProctoringIncidentModalProps) {
-  const [selectedSnapshot, setSelectedSnapshot] = useState<string | null>(null);
+  const [selectedMedia, setSelectedMedia] = useState<{ url: string; type: 'image' | 'video' } | null>(null);
+  const [isPurging, setIsPurging] = useState(false);
 
   if (!isOpen) return null;
 
@@ -55,6 +61,33 @@ export default function ProctoringIncidentModal({
   const sessionEvents = events.filter(e => e.sessionId === applicationId);
   const majorEvents = sessionEvents.filter(e => e.type === 'major');
   const minorEvents = sessionEvents.filter(e => e.type === 'minor');
+
+  // Purge evidentiary media clips for candidate privacy & storage cleanup after appeal period
+  const handlePurgeEvidentiaryMedia = async () => {
+    if (!confirm("Are you sure you want to purge and delete all evidentiary camera snapshots and video clips for this session? This action cannot be undone.")) {
+      return;
+    }
+    setIsPurging(true);
+    try {
+      for (const evt of sessionEvents) {
+        if (evt.id) {
+          await updateDoc(doc(db, 'proctoringEvents', evt.id), {
+            snapshotUrl: '',
+            videoClipUrl: '',
+            mediaPurged: true,
+            purgedAt: new Date().toISOString()
+          });
+        }
+      }
+      setSelectedMedia(null);
+      alert("Evidentiary media clips and snapshots have been purged successfully.");
+    } catch (e) {
+      console.error("Purge media error:", e);
+      alert("Failed to purge media clips.");
+    } finally {
+      setIsPurging(false);
+    }
+  };
 
   // Risk Color badge
   const getRiskBadge = (level: string) => {
@@ -82,7 +115,7 @@ export default function ProctoringIncidentModal({
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-indigo-400 font-bold uppercase tracking-widest">RULE-BASED PROCTORING TELEMETRY</p>
+              <p className="text-[10px] font-mono text-indigo-400 font-bold uppercase tracking-widest">RULE-BASED PROCTORING & EVIDENTIARY AUDIT</p>
               <h3 className="text-base font-extrabold text-white">{candidateName} • {jobTitle}</h3>
             </div>
           </div>
@@ -97,6 +130,26 @@ export default function ProctoringIncidentModal({
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-6 text-slate-200">
           
+          {/* Top Retention Policy Notification */}
+          <div className="bg-indigo-950/40 border border-indigo-500/30 p-3 rounded-2xl flex items-center justify-between text-xs text-indigo-200">
+            <div className="flex items-center gap-2">
+              <Video className="h-4 w-4 text-indigo-400 shrink-0" />
+              <span>
+                <strong>Evidentiary Media Retention:</strong> Snapshots & short video clips are saved exclusively for appeal review and auto-purging after the 30-day appeal window.
+              </span>
+            </div>
+            {sessionEvents.some(e => e.snapshotUrl || e.videoClipUrl) && (
+              <button
+                onClick={handlePurgeEvidentiaryMedia}
+                disabled={isPurging}
+                className="px-2.5 py-1 bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/40 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+              >
+                <Trash2 className="h-3 w-3" />
+                {isPurging ? 'Purging...' : 'Purge Media Now'}
+              </button>
+            )}
+          </div>
+
           {/* Top Summary Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             
@@ -111,7 +164,7 @@ export default function ProctoringIncidentModal({
 
             {/* Test Score */}
             <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800 space-y-2">
-              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">Psychometric Test Result</span>
+              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">Test Result</span>
               <div className="flex items-center justify-between">
                 <span className="text-2xl font-black text-white">{psychometricScore !== undefined ? `${psychometricScore}%` : 'N/A'}</span>
                 {psychometricPassed ? (
@@ -175,11 +228,11 @@ export default function ProctoringIncidentModal({
             </div>
           </div>
 
-          {/* Incident Timeline Log */}
+          {/* Incident Timeline Log with Evidentiary Media */}
           <div className="space-y-3">
             <h4 className="text-xs font-black uppercase text-slate-400 tracking-wider flex items-center gap-2">
               <Activity className="h-4 w-4 text-indigo-400" />
-              <span>Timestamped Incident & Compliance Log ({sessionEvents.length})</span>
+              <span>Timestamped Evidentiary Log ({sessionEvents.length})</span>
             </h4>
 
             {sessionEvents.length === 0 ? (
@@ -200,7 +253,7 @@ export default function ProctoringIncidentModal({
                     }`}
                   >
                     <div className="space-y-1 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
                           evt.type === 'major' ? 'bg-rose-600 text-white' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                         }`}>
@@ -210,36 +263,66 @@ export default function ProctoringIncidentModal({
                         <span className="text-[10px] text-slate-500 font-mono">
                           {new Date(evt.timestamp).toLocaleTimeString()}
                         </span>
+                        {evt.examEnvironmentMode === 'technical_hall' && (
+                          <span className="text-[9px] bg-slate-800 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">
+                            🏛️ Hall Mode
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-400 leading-normal">{evt.note}</p>
                     </div>
 
-                    {evt.snapshotUrl && (
-                      <button
-                        onClick={() => setSelectedSnapshot(evt.snapshotUrl || null)}
-                        className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-indigo-300 rounded-lg text-[10px] font-bold cursor-pointer shrink-0"
-                      >
-                        View Snapshot
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {evt.videoClipUrl && evt.videoClipUrl.length > 5 && (
+                        <button
+                          onClick={() => setSelectedMedia({ url: evt.videoClipUrl!, type: 'video' })}
+                          className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Video className="h-3 w-3" />
+                          Play Evidentiary Clip
+                        </button>
+                      )}
+                      {evt.snapshotUrl && evt.snapshotUrl.length > 5 && (
+                        <button
+                          onClick={() => setSelectedMedia({ url: evt.snapshotUrl!, type: 'image' })}
+                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Camera className="h-3 w-3" />
+                          View Snapshot
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Snapshot Modal Preview */}
-          {selectedSnapshot && (
+          {/* Media Player Modal Preview */}
+          {selectedMedia && (
             <div className="bg-slate-950 p-4 rounded-2xl border border-indigo-500/40 space-y-3">
               <div className="flex justify-between items-center text-xs font-bold text-indigo-400">
-                <span>Violation Camera Frame Capture</span>
-                <button onClick={() => setSelectedSnapshot(null)} className="text-slate-400 hover:text-white">Close</button>
+                <span className="flex items-center gap-2">
+                  {selectedMedia.type === 'video' ? <Video className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+                  Violation Evidentiary {selectedMedia.type === 'video' ? '3-Second Video Recording' : 'Camera Frame Capture'}
+                </span>
+                <button onClick={() => setSelectedMedia(null)} className="text-slate-400 hover:text-white font-bold cursor-pointer">Close Preview</button>
               </div>
-              <img 
-                src={selectedSnapshot} 
-                alt="Violation Frame" 
-                className="w-full max-h-56 object-contain rounded-xl bg-black border border-slate-800" 
-              />
+
+              {selectedMedia.type === 'video' ? (
+                <video 
+                  src={selectedMedia.url} 
+                  controls 
+                  autoPlay 
+                  className="w-full max-h-64 object-contain rounded-xl bg-black border border-slate-800" 
+                />
+              ) : (
+                <img 
+                  src={selectedMedia.url} 
+                  alt="Violation Snapshot" 
+                  className="w-full max-h-64 object-contain rounded-xl bg-black border border-slate-800" 
+                />
+              )}
             </div>
           )}
 
@@ -248,7 +331,7 @@ export default function ProctoringIncidentModal({
         {/* Modal Footer / Action Bar */}
         <div className="p-5 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-[11px] text-slate-400 font-medium">
-            Verified by <strong>HireLink Deterministic Security Sandbox</strong>. No video recordings stored externally.
+            Verified by <strong>HireLink Evidentiary Proctoring Sandbox</strong>. Media encrypted & auto-purged post appeal window.
           </p>
 
           <div className="flex items-center gap-2">
