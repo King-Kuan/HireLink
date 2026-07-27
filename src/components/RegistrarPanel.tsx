@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   collection, 
   doc, 
@@ -9,8 +9,10 @@ import {
   where,
   getDocs
 } from 'firebase/firestore';
-import { db } from '../firebase';
-import { Candidate, AllowedCertificate } from '../types';
+import { db, calculateSimpleHash, getSimilarity } from '../firebase';
+import { Candidate, AllowedCertificate, GlobalQuestion } from '../types';
+import PsychometricQuestionToolbar from './PsychometricQuestionToolbar';
+import FormattedQuestionText from './FormattedQuestionText';
 import { 
   Plus, 
   Award, 
@@ -27,12 +29,48 @@ import {
   ExternalLink,
   Layers,
   Sparkles,
-  ListPlus
+  ListPlus,
+  BrainCircuit,
+  HelpCircle,
+  Trash2,
+  Sliders,
+  AlertTriangle,
+  Zap,
+  Tag
 } from 'lucide-react';
 
 export default function RegistrarPanel() {
+  const [activeMainTab, setActiveMainTab] = useState<'questions' | 'certificates'>('questions');
   const [certificates, setCertificates] = useState<AllowedCertificate[]>([]);
+  const [globalQuestions, setGlobalQuestions] = useState<GlobalQuestion[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Question Form Target Field & Ref tracking
+  const [targetField, setTargetField] = useState<'question' | 'optionA' | 'optionB' | 'optionC' | 'optionD'>('question');
+  const questionInputRef = useRef<HTMLTextAreaElement>(null);
+  const optionARef = useRef<HTMLInputElement>(null);
+  const optionBRef = useRef<HTMLInputElement>(null);
+  const optionCRef = useRef<HTMLInputElement>(null);
+  const optionDRef = useRef<HTMLInputElement>(null);
+
+  // Psychometric Question Registration States
+  const [qCategory, setQCategory] = useState('Abstract Reasoning');
+  const [qDifficulty, setQDifficulty] = useState<1 | 2 | 3>(2);
+  const [qText, setQText] = useState('');
+  const [qOptionA, setQOptionA] = useState('');
+  const [qOptionB, setQOptionB] = useState('');
+  const [qOptionC, setQOptionC] = useState('');
+  const [qOptionD, setQOptionD] = useState('');
+  const [qCorrectAnswer, setQCorrectAnswer] = useState<number>(0);
+  const [qMarks, setQMarks] = useState<number>(2);
+
+  // Duplicate Check Alert State
+  const [qDuplicateMatched, setQDuplicateMatched] = useState<GlobalQuestion | null>(null);
+  const [qSuccessMessage, setQSuccessMessage] = useState<string | null>(null);
+
+  // Search/Filter for Registered Questions
+  const [qSearch, setQSearch] = useState('');
+  const [qCategoryFilter, setQCategoryFilter] = useState('all');
 
   // Search/Filter states
   const [certSearch, setCertSearch] = useState('');
@@ -73,7 +111,7 @@ export default function RegistrarPanel() {
   };
 
   useEffect(() => {
-    // Listen to allowed certificates
+    // 1. Listen to allowed certificates
     const unsubCerts = onSnapshot(collection(db, 'allowed_certificates'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AllowedCertificate));
       if (list.length === 0) {
@@ -84,12 +122,124 @@ export default function RegistrarPanel() {
       }
     });
 
+    // 2. Listen to global questions
+    const unsubQuestions = onSnapshot(collection(db, 'globalQuestions'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GlobalQuestion));
+      setGlobalQuestions(list);
+    });
+
     setLoading(false);
 
     return () => {
       unsubCerts();
+      unsubQuestions();
     };
   }, []);
+
+  // Handle Toolbar Insertion into active field
+  const handleInsertSnippet = (snippet: string) => {
+    if (targetField === 'question') {
+      setQText(prev => prev + (prev ? ' ' : '') + snippet);
+    } else if (targetField === 'optionA') {
+      setQOptionA(prev => prev + (prev ? ' ' : '') + snippet);
+    } else if (targetField === 'optionB') {
+      setQOptionB(prev => prev + (prev ? ' ' : '') + snippet);
+    } else if (targetField === 'optionC') {
+      setQOptionC(prev => prev + (prev ? ' ' : '') + snippet);
+    } else if (targetField === 'optionD') {
+      setQOptionD(prev => prev + (prev ? ' ' : '') + snippet);
+    }
+  };
+
+  // Handle Quick Template Auto-Fill
+  const handleApplyQuestionTemplate = (template: {
+    category: string;
+    question: string;
+    options: string[];
+    correctAnswer: number;
+    difficulty: 1 | 2 | 3;
+    marks: number;
+  }) => {
+    setQCategory(template.category);
+    setQDifficulty(template.difficulty);
+    setQMarks(template.marks);
+    setQText(template.question);
+    setQOptionA(template.options[0] || '');
+    setQOptionB(template.options[1] || '');
+    setQOptionC(template.options[2] || '');
+    setQOptionD(template.options[3] || '');
+    setQCorrectAnswer(template.correctAnswer);
+    setQDuplicateMatched(null);
+    setQSuccessMessage(`✓ Template applied: ${template.category}`);
+  };
+
+  // Handle Question Registration with Hash Duplicate Check
+  const handleRegisterQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQSuccessMessage(null);
+    setQDuplicateMatched(null);
+
+    if (!qText.trim() || !qOptionA.trim() || !qOptionB.trim() || !qOptionC.trim() || !qOptionD.trim()) {
+      alert("Please fill in the question statement and all 4 options.");
+      return;
+    }
+
+    const hash = calculateSimpleHash(qText);
+    
+    // Check duplicates against existing global questions
+    const duplicate = globalQuestions.find(q => {
+      const matchHash = q.duplicateCheckHash === hash;
+      const sim = getSimilarity(q.question.toLowerCase(), qText.toLowerCase());
+      return matchHash || sim > 0.82;
+    });
+
+    if (duplicate) {
+      setQDuplicateMatched(duplicate);
+      alert("⚠️ Duplicate Question Detected! A question with similar wording already exists in the global pool.");
+      return;
+    }
+
+    try {
+      const qId = `gq_${Date.now()}`;
+      const newQuestion: GlobalQuestion = {
+        id: qId,
+        category: qCategory,
+        difficulty: qDifficulty,
+        question: qText.trim(),
+        options: [qOptionA.trim(), qOptionB.trim(), qOptionC.trim(), qOptionD.trim()],
+        correctAnswer: qCorrectAnswer,
+        marks: qMarks,
+        duplicateCheckHash: hash,
+        createdAt: new Date().toISOString(),
+        createdBy: 'Registrar'
+      };
+
+      await setDoc(doc(db, 'globalQuestions', qId), newQuestion);
+      setQSuccessMessage(`✓ Question registered successfully by Registrar into ${qCategory}!`);
+      
+      // Reset form
+      setQText('');
+      setQOptionA('');
+      setQOptionB('');
+      setQOptionC('');
+      setQOptionD('');
+      setQCorrectAnswer(0);
+    } catch (err) {
+      console.error("Error registering question:", err);
+      alert("Failed to register question into database.");
+    }
+  };
+
+  // Delete Question
+  const handleDeleteQuestion = async (qId: string) => {
+    if (window.confirm("Are you sure you want to delete this question standard from the master question pool?")) {
+      try {
+        await deleteDoc(doc(db, 'globalQuestions', qId));
+      } catch (err) {
+        console.error("Error deleting question:", err);
+      }
+    }
+  };
 
   const seedDefaultCertificates = async () => {
     const defaults: AllowedCertificate[] = [
@@ -307,53 +457,436 @@ export default function RegistrarPanel() {
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Filtered Questions
+  const filteredQuestions = globalQuestions.filter(q => {
+    const matchesSearch = q.question.toLowerCase().includes(qSearch.toLowerCase()) || 
+                          q.category.toLowerCase().includes(qSearch.toLowerCase());
+    const matchesCategory = qCategoryFilter === 'all' || qCategoryFilter === q.category;
+    return matchesSearch && matchesCategory;
+  });
+
   return (
     <div className="space-y-8" id="registrar_panel_root">
       
-      {/* Metrics Header */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
+      {/* Top Header & Main Task Switcher Tabs */}
+      <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Registered System Standards</p>
-            <p className="text-2xl font-black text-indigo-400 mt-1">{certificates.length}</p>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                Official Registrar Desk
+              </span>
+              <span className="text-xs text-slate-400">• Institutional Quality & Standards Enforcement</span>
+            </div>
+            <h2 className="text-xl font-extrabold text-white mt-1">Registrar Task Management</h2>
+            <p className="text-xs text-slate-400">Register psychometric test standards, catalog exam questions with multi-discipline tools, and authorize accredited degree credentials.</p>
           </div>
-          <Award className="h-8 w-8 text-indigo-500 bg-slate-850 p-1.5 rounded-xl" />
-        </div>
-        <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Active Standards</p>
-            <p className="text-2xl font-black text-emerald-400 mt-1">
-              {certificates.filter(c => c.status === 'active').length}
-            </p>
+
+          <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+            <button
+              onClick={() => setActiveMainTab('questions')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                activeMainTab === 'questions'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-900'
+              }`}
+            >
+              <BrainCircuit className="h-4 w-4" />
+              <span>Psychometric Question Registry</span>
+              <span className="ml-1 px-1.5 py-0.2 bg-indigo-950 text-indigo-300 text-[10px] font-mono rounded-full border border-indigo-800">
+                {globalQuestions.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setActiveMainTab('certificates')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                activeMainTab === 'certificates'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-900'
+              }`}
+            >
+              <Award className="h-4 w-4" />
+              <span>Certificate Standards</span>
+              <span className="ml-1 px-1.5 py-0.2 bg-slate-800 text-slate-300 text-[10px] font-mono rounded-full">
+                {certificates.length}
+              </span>
+            </button>
           </div>
-          <CheckCircle className="h-8 w-8 text-emerald-500 bg-slate-850 p-1.5 rounded-xl" />
-        </div>
-        <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Deprecated Standards</p>
-            <p className="text-2xl font-black text-slate-400 mt-1">
-              {certificates.filter(c => c.status === 'deprecated').length}
-            </p>
-          </div>
-          <XCircle className="h-8 w-8 text-slate-400 bg-slate-850 p-1.5 rounded-xl" />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Left column: Manage allowed system certificates */}
-        <div className="space-y-6 lg:col-span-1">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5">
-            <div>
-              <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">
-                {editingCert ? "Edit System Standard" : "Register System Standards"}
-              </h3>
-              <p className="text-[11px] text-slate-400 mt-1">
-                {editingCert 
-                  ? "Modifying an established certified academic credential or certification standard."
-                  : "Establish single or bulk validated academic credentials and certifications."}
-              </p>
+      {/* TAB 1: PSYCHOMETRIC QUESTION REGISTRATION TASK */}
+      {activeMainTab === 'questions' && (
+        <div className="space-y-6">
+          
+          {/* Question Setting Toolbar */}
+          <PsychometricQuestionToolbar
+            onInsert={handleInsertSnippet}
+            targetFieldLabel={
+              targetField === 'question' ? 'Question Statement' :
+              targetField === 'optionA' ? 'Option A' :
+              targetField === 'optionB' ? 'Option B' :
+              targetField === 'optionC' ? 'Option C' : 'Option D'
+            }
+            onApplyTemplate={handleApplyQuestionTemplate}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            {/* Left Column: Register Question Form */}
+            <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-5">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                    <Plus className="h-4 w-4 text-indigo-600" />
+                    Register New Psychometric / Exam Question
+                  </h3>
+                  <p className="text-[11px] text-slate-400">Registrar task to catalog validated question items into the master pool.</p>
+                </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                  Registrar Authority
+                </span>
+              </div>
+
+              {qSuccessMessage && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-bold flex items-center justify-between">
+                  <span>{qSuccessMessage}</span>
+                  <button onClick={() => setQSuccessMessage(null)} className="text-emerald-700 hover:text-emerald-950 font-bold">✕</button>
+                </div>
+              )}
+
+              {qDuplicateMatched && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-950 rounded-xl text-xs space-y-1">
+                  <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" />
+                    Duplicate Match Found in Question Bank
+                  </div>
+                  <p className="text-[11px] text-amber-800">"{qDuplicateMatched.question}"</p>
+                </div>
+              )}
+
+              <form onSubmit={handleRegisterQuestion} className="space-y-4 text-xs">
+                
+                {/* Category & Difficulty */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300">Psychometric Discipline / Category</label>
+                    <select
+                      value={qCategory}
+                      onChange={(e) => setQCategory(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-xs font-bold focus:ring-1 focus:ring-indigo-500"
+                    >
+                      <option value="Abstract Reasoning">Abstract Reasoning (Matrix & Spatial)</option>
+                      <option value="Numerical Reasoning">Numerical Reasoning (Data & Ratios)</option>
+                      <option value="Verbal Logic">Verbal Logic & Syllogism</option>
+                      <option value="Situational Judgement">Situational Judgement (SJR)</option>
+                      <option value="Cognitive Speed">Cognitive Speed & Attention</option>
+                      <option value="General Technical">General Technical / Domain Knowledge</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300">Difficulty Rating</label>
+                    <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
+                      {[
+                        { level: 1, label: 'Basic' },
+                        { level: 2, label: 'Moderate' },
+                        { level: 3, label: 'Advanced' }
+                      ].map((item) => (
+                        <button
+                          key={item.level}
+                          type="button"
+                          onClick={() => setQDifficulty(item.level as any)}
+                          className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            qDifficulty === item.level 
+                              ? 'bg-indigo-600 text-white shadow-sm' 
+                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          L{item.level} {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Question Statement Field */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300">
+                      Question Statement / Scenario
+                    </label>
+                    <span className="text-[10px] text-indigo-600 font-mono font-bold">Focus: Statement</span>
+                  </div>
+                  <textarea
+                    ref={questionInputRef}
+                    value={qText}
+                    onChange={(e) => setQText(e.target.value)}
+                    onFocus={() => setTargetField('question')}
+                    rows={3}
+                    placeholder="Type or use the Psychometric Designer Toolbar above to insert symbols, formatting tags, or formula snippets..."
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs focus:ring-1 focus:ring-indigo-500 font-mono"
+                    required
+                  />
+                </div>
+
+                {/* Live Formatted Question Preview */}
+                {qText.trim() && (
+                  <div className="p-3 bg-indigo-50/60 dark:bg-slate-950 rounded-xl border border-indigo-200 dark:border-indigo-900 space-y-1">
+                    <div className="flex justify-between items-center text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider">
+                      <span className="flex items-center gap-1">
+                        <Sparkles className="h-3 w-3" />
+                        Live Formatted Preview
+                      </span>
+                      <span className="font-mono text-slate-400 font-normal">Candidate view</span>
+                    </div>
+                    <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200">
+                      <FormattedQuestionText text={qText} />
+                    </div>
+                  </div>
+                )}
+
+                {/* Options Input Stack */}
+                <div className="space-y-3 pt-2">
+                  <label className="block font-bold text-slate-700 dark:text-slate-300">
+                    Option Choices (Select radio button for Correct Answer)
+                  </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { idx: 0, label: 'Option A', val: qOptionA, setVal: setQOptionA, fieldName: 'optionA' as const, ref: optionARef },
+                      { idx: 1, label: 'Option B', val: qOptionB, setVal: setQOptionB, fieldName: 'optionB' as const, ref: optionBRef },
+                      { idx: 2, label: 'Option C', val: qOptionC, setVal: setQOptionC, fieldName: 'optionC' as const, ref: optionCRef },
+                      { idx: 3, label: 'Option D', val: qOptionD, setVal: setQOptionD, fieldName: 'optionD' as const, ref: optionDRef },
+                    ].map((opt) => (
+                      <div 
+                        key={opt.idx} 
+                        className={`p-2.5 rounded-xl border transition-all flex items-center gap-2 ${
+                          qCorrectAnswer === opt.idx 
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' 
+                            : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="registrar_correct_answer"
+                          checked={qCorrectAnswer === opt.idx}
+                          onChange={() => setQCorrectAnswer(opt.idx)}
+                          className="h-4 w-4 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <div className="flex-1 space-y-0.5">
+                          <div className="flex justify-between text-[10px] font-bold text-slate-500">
+                            <span>{opt.label}</span>
+                            {qCorrectAnswer === opt.idx && <span className="text-emerald-600 font-bold">✓ Correct Answer</span>}
+                          </div>
+                          <input
+                            ref={opt.ref}
+                            type="text"
+                            value={opt.val}
+                            onChange={(e) => opt.setVal(e.target.value)}
+                            onFocus={() => setTargetField(opt.fieldName)}
+                            placeholder={`Enter choice ${opt.idx + 1}...`}
+                            className="w-full bg-transparent border-0 p-0 text-xs text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:ring-0"
+                            required
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Marks & Submit Button */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    <label className="font-bold text-slate-600 dark:text-slate-400">Awarded Marks:</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={qMarks}
+                      onChange={(e) => setQMarks(parseInt(e.target.value) || 2)}
+                      className="w-16 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-1.5 text-center font-bold text-xs"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer flex items-center gap-2"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Register Question Standard</span>
+                  </button>
+                </div>
+
+              </form>
             </div>
+
+            {/* Right Column: Registered Master Question Bank Table */}
+            <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                    <BrainCircuit className="h-4 w-4 text-indigo-600" />
+                    Master Question Pool
+                  </h3>
+                  <p className="text-[11px] text-slate-400">Total {globalQuestions.length} registered question items in standard catalog.</p>
+                </div>
+
+                {/* Search Input */}
+                <div className="relative w-full sm:w-48">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder="Search question pool..."
+                    value={qSearch}
+                    onChange={(e) => setQSearch(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Category Filter Pills */}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'all',
+                  'Abstract Reasoning',
+                  'Numerical Reasoning',
+                  'Verbal Logic',
+                  'Situational Judgement',
+                  'Cognitive Speed',
+                  'General Technical'
+                ].map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setQCategoryFilter(cat)}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                      qCategoryFilter === cat 
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-sm' 
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat === 'all' ? 'All Disciplines' : cat}
+                  </button>
+                ))}
+              </div>
+
+              {/* Question List Grid */}
+              <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                {filteredQuestions.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl space-y-1">
+                    <p className="font-bold text-xs">No registered questions found</p>
+                    <p className="text-[10px]">Use the Registrar form on the left to register new psychometric standards.</p>
+                  </div>
+                ) : (
+                  filteredQuestions.map((q) => (
+                    <div 
+                      key={q.id} 
+                      className="p-4 bg-slate-50/70 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-850 space-y-2.5 text-xs relative group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-300">
+                            {q.category}
+                          </span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300">
+                            L{q.difficulty} • {q.marks} Marks
+                          </span>
+                          {q.createdBy && (
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              By: {q.createdBy}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          onClick={() => handleDeleteQuestion(q.id)}
+                          className="text-rose-500 hover:text-rose-700 font-bold text-[11px] p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          title="Delete from Master Pool"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                        <FormattedQuestionText text={q.question} />
+                      </div>
+
+                      {/* Options Grid */}
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        {q.options.map((opt, oIdx) => (
+                          <div 
+                            key={oIdx}
+                            className={`p-1.5 rounded-lg border font-mono ${
+                              q.correctAnswer === oIdx 
+                                ? 'bg-emerald-100/70 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-bold' 
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            <span className="font-bold mr-1">{String.fromCharCode(65 + oIdx)}:</span> {opt}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+      )}
+
+      {/* TAB 2: CERTIFICATE STANDARDS TASK */}
+      {activeMainTab === 'certificates' && (
+        <div className="space-y-8">
+          
+          {/* Metrics Header */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
+              <div>
+                <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Registered System Standards</p>
+                <p className="text-2xl font-black text-indigo-400 mt-1">{certificates.length}</p>
+              </div>
+              <Award className="h-8 w-8 text-indigo-500 bg-slate-850 p-1.5 rounded-xl" />
+            </div>
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
+              <div>
+                <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Active Standards</p>
+                <p className="text-2xl font-black text-emerald-400 mt-1">
+                  {certificates.filter(c => c.status === 'active').length}
+                </p>
+              </div>
+              <CheckCircle className="h-8 w-8 text-emerald-500 bg-slate-850 p-1.5 rounded-xl" />
+            </div>
+            <div className="bg-slate-900 border border-slate-800 text-slate-100 p-5 rounded-2xl flex items-center justify-between shadow-sm">
+              <div>
+                <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase">Deprecated Standards</p>
+                <p className="text-2xl font-black text-slate-400 mt-1">
+                  {certificates.filter(c => c.status === 'deprecated').length}
+                </p>
+              </div>
+              <XCircle className="h-8 w-8 text-slate-400 bg-slate-850 p-1.5 rounded-xl" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            {/* Left column: Manage allowed system certificates */}
+            <div className="space-y-6 lg:col-span-1">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5">
+                <div>
+                  <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                    {editingCert ? "Edit System Standard" : "Register System Standards"}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    {editingCert 
+                      ? "Modifying an established certified academic credential or certification standard."
+                      : "Establish single or bulk validated academic credentials and certifications."}
+                  </p>
+                </div>
 
             {/* Mode Switcher Switch (when not editing an existing cert) */}
             {!editingCert && (
@@ -656,6 +1189,8 @@ export default function RegistrarPanel() {
         </div>
 
       </div>
+      </div>
+      )}
 
     </div>
   );

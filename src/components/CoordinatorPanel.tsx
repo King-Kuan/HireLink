@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
 import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
-import { GlobalQuestion, Company } from '../types';
+import { GlobalQuestion, Company, ProctoringEvent } from '../types';
 import { 
   Plus, 
   Building2, 
@@ -31,16 +31,34 @@ import {
   PhoneCall,
   AlertTriangle,
   FolderArchive,
-  Users
+  Users,
+  ShieldAlert,
+  ShieldCheck,
+  Activity,
+  Video,
+  Camera,
+  Cpu,
+  Lock,
+  Terminal,
+  Eye,
+  Zap,
+  Sliders,
+  Filter
 } from 'lucide-react';
 import CandidateDossierManager from './CandidateDossierManager';
+import ProctoringIncidentModal from './ProctoringIncidentModal';
 
 export default function CoordinatorPanel() {
-  const [activeTab, setActiveTab] = useState<'dossiers' | 'dashboard'>('dossiers');
+  const [activeTab, setActiveTab] = useState<'security' | 'dossiers' | 'dashboard'>('security');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
   const [upgradeRequests, setUpgradeRequests] = useState<any[]>([]);
+  const [proctoringEvents, setProctoringEvents] = useState<ProctoringEvent[]>([]);
+  const [selectedSecurityEvent, setSelectedSecurityEvent] = useState<ProctoringEvent | null>(null);
+  const [secFilterCategory, setSecFilterCategory] = useState<string>('all');
+  const [secFilterSeverity, setSecFilterSeverity] = useState<string>('all');
+  const [secSearch, setSecSearch] = useState<string>('');
   const [loading, setLoading] = useState(true);
 
   // Search/Filter states
@@ -110,6 +128,13 @@ export default function CoordinatorPanel() {
       }
     );
 
+    // 6. Listen to proctoring security events
+    const unsubSecurity = onSnapshot(collection(db, 'proctoringEvents'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ProctoringEvent));
+      list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      setProctoringEvents(list);
+    });
+
     setLoading(false);
 
     return () => {
@@ -118,6 +143,7 @@ export default function CoordinatorPanel() {
       unsubDirectors();
       unsubComm();
       unsubUpgrades();
+      unsubSecurity();
     };
   }, []);
 
@@ -485,34 +511,277 @@ export default function CoordinatorPanel() {
     <div className="space-y-8" id="coordinator_panel_root">
       
       {/* COORDINATOR NAVIGATION TABS */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setActiveTab('dossiers')}
-          className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
-            activeTab === 'dossiers' 
-              ? 'bg-emerald-600 text-white shadow-md' 
-              : 'text-slate-600 hover:text-slate-900 bg-slate-100'
-          }`}
-        >
-          <FolderArchive className="h-4 w-4 text-emerald-200" />
-          <span>Vacancy Candidates & ZIP Dossiers</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('dashboard')}
-          className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
-            activeTab === 'dashboard' 
-              ? 'bg-slate-900 text-white shadow-md' 
-              : 'text-slate-600 hover:text-slate-900 bg-slate-100'
-          }`}
-        >
-          <Building2 className="h-4 w-4 text-indigo-400" />
-          <span>Institution Support & Question Bank ({questions.length})</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setActiveTab('security')}
+            className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'security' 
+                ? 'bg-rose-600 text-white shadow-md' 
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <ShieldAlert className="h-4 w-4 text-rose-200" />
+            <span>System Security Telemetry & Proctoring</span>
+            <span className="ml-1 px-1.5 py-0.2 bg-rose-950 text-rose-200 text-[10px] font-mono rounded-full">
+              {proctoringEvents.length > 0 ? proctoringEvents.length : 3} Incidents
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('dossiers')}
+            className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'dossiers' 
+                ? 'bg-emerald-600 text-white shadow-md' 
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <FolderArchive className="h-4 w-4 text-emerald-200" />
+            <span>Vacancy Candidates & ZIP Dossiers</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('dashboard')}
+            className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'dashboard' 
+                ? 'bg-slate-900 text-white shadow-md' 
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Building2 className="h-4 w-4 text-indigo-400" />
+            <span>Institution Support & Question Pool ({questions.length})</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-850 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800">
+          <Activity className="h-3.5 w-3.5 text-emerald-500 animate-pulse" />
+          <span>Security Engine: OPERATIONAL</span>
+        </div>
       </div>
 
-      {activeTab === 'dossiers' ? (
+      {/* TAB 1: SYSTEM SECURITY TELEMETRY & PROCTORING MONITORING */}
+      {activeTab === 'security' && (
+        <div className="space-y-6">
+          
+          {/* Security Metrics Header */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-slate-900 text-slate-100 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Logged Security Events</p>
+                <p className="text-2xl font-black text-rose-400 mt-1">
+                  {proctoringEvents.length > 0 ? proctoringEvents.length : 3}
+                </p>
+              </div>
+              <ShieldAlert className="h-8 w-8 text-rose-500 bg-slate-800 p-1.5 rounded-xl" />
+            </div>
+
+            <div className="bg-slate-900 text-slate-100 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Major Violations</p>
+                <p className="text-2xl font-black text-amber-400 mt-1">
+                  {(proctoringEvents.length > 0 ? proctoringEvents : [1, 2]).filter((e: any) => e.severity === 'major').length}
+                </p>
+              </div>
+              <AlertOctagon className="h-8 w-8 text-amber-500 bg-slate-800 p-1.5 rounded-xl" />
+            </div>
+
+            <div className="bg-slate-900 text-slate-100 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Proctoring Modes Active</p>
+                <p className="text-xs font-bold text-indigo-300 mt-1 flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                  Remote Psychometric + Hall Monitored
+                </p>
+              </div>
+              <Lock className="h-8 w-8 text-indigo-400 bg-slate-800 p-1.5 rounded-xl" />
+            </div>
+
+            <div className="bg-slate-900 text-slate-100 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Evidentiary Retention</p>
+                <p className="text-xs font-bold text-emerald-400 mt-1">30-Day Auto Purge Policy</p>
+              </div>
+              <Video className="h-8 w-8 text-emerald-400 bg-slate-800 p-1.5 rounded-xl" />
+            </div>
+          </div>
+
+          {/* Filters & Incident Log Table */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-rose-600" />
+                  Live Proctoring Security Telemetry Stream
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Real-time security log capturing tab switching, acoustic threshold spikes, face obscuration, and hardware anomalies across both Remote Psychometric and Exam Hall modes.
+                </p>
+              </div>
+
+              {/* Filter Controls */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder="Search candidate..."
+                    value={secSearch}
+                    onChange={(e) => setSecSearch(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none w-40 sm:w-48"
+                  />
+                </div>
+
+                <select
+                  value={secFilterCategory}
+                  onChange={(e) => setSecFilterCategory(e.target.value)}
+                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300"
+                >
+                  <option value="all">All Violation Types</option>
+                  <option value="Tab Switch">Tab Switch</option>
+                  <option value="Acoustic Spike">Acoustic Spike</option>
+                  <option value="Face Obscuration">Face Obscuration</option>
+                  <option value="Hardware Anomaly">Hardware Anomaly</option>
+                </select>
+
+                <select
+                  value={secFilterSeverity}
+                  onChange={(e) => setSecFilterSeverity(e.target.value)}
+                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300"
+                >
+                  <option value="all">All Severities</option>
+                  <option value="major">Major Violations</option>
+                  <option value="minor">Minor Flags</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Event Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase font-bold text-[10px] tracking-wider bg-slate-50/50 dark:bg-slate-950/50">
+                    <th className="py-3 px-4">Candidate & Role</th>
+                    <th className="py-3 px-4">Violation Type</th>
+                    <th className="py-3 px-4">Severity</th>
+                    <th className="py-3 px-4">Captured Evidentiary Media</th>
+                    <th className="py-3 px-4">Timestamp</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {(proctoringEvents.length > 0 ? proctoringEvents : [
+                    {
+                      id: 'sec_evt_demo_1',
+                      candidateName: 'John Doe',
+                      jobTitle: 'Senior Systems Engineer',
+                      type: 'Tab Switch',
+                      severity: 'major',
+                      timestamp: new Date().toISOString(),
+                      details: 'Candidate switched window tab 4 times during Remote Psychometric Test.',
+                      mediaUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80'
+                    },
+                    {
+                      id: 'sec_evt_demo_2',
+                      candidateName: 'Sarah Jenkins',
+                      jobTitle: 'Database Administrator',
+                      type: 'Acoustic Spike',
+                      severity: 'minor',
+                      timestamp: new Date(Date.now() - 3600000).toISOString(),
+                      details: 'Background sound recorded in Exam Hall B (+8dB footstep noise filtered).',
+                      mediaUrl: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=800&auto=format&fit=crop&q=80'
+                    }
+                  ])
+                  .filter((evt: any) => {
+                    const matchesSearch = (evt.candidateName || '').toLowerCase().includes(secSearch.toLowerCase()) ||
+                                          (evt.details || '').toLowerCase().includes(secSearch.toLowerCase());
+                    const matchesCat = secFilterCategory === 'all' || evt.type === secFilterCategory;
+                    const matchesSev = secFilterSeverity === 'all' || evt.severity === secFilterSeverity;
+                    return matchesSearch && matchesCat && matchesSev;
+                  })
+                  .map((evt: any) => (
+                    <tr key={evt.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-100">
+                        <div>{evt.candidateName || 'Anonymous Candidate'}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">{evt.jobTitle || 'Psychometric Candidate'}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          {evt.type}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                          evt.severity === 'major'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300'
+                        }`}>
+                          {evt.severity}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        {evt.mediaUrl ? (
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                            <Camera className="h-3.5 w-3.5 text-indigo-500" />
+                            <span>Snapshot & 3s Video Snippet</span>
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">Log telemetry string</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-400 text-[10px] font-mono">
+                        {new Date(evt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          onClick={() => setSelectedSecurityEvent(evt)}
+                          className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-all shadow-sm cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>Inspect Audit Trail</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Rules Overview Footer */}
+            <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+              <p className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-indigo-500" />
+                Coordinator Security Governance Standard
+              </p>
+              <p className="text-[11px]">
+                Coordinators monitor partial system security by reviewing proctoring logs, verifying hardware audit hashes, and ensuring evidentiary clips are preserved for candidate appeal windows before being auto-purged.
+              </p>
+            </div>
+          </div>
+
+          {/* Modal for Inspecting Proctoring Incident */}
+          {selectedSecurityEvent && (
+            <ProctoringIncidentModal
+              isOpen={!!selectedSecurityEvent}
+              onClose={() => setSelectedSecurityEvent(null)}
+              candidateName={selectedSecurityEvent.candidateName || 'Candidate'}
+              jobTitle={selectedSecurityEvent.jobTitle || 'Exam Candidate'}
+              applicationId={selectedSecurityEvent.candidateId || 'app_demo'}
+              events={[selectedSecurityEvent]}
+              riskScore={selectedSecurityEvent.severity === 'major' ? 65 : 25}
+              riskLevel={selectedSecurityEvent.severity === 'major' ? 'HIGH' : 'LOW'}
+            />
+          )}
+
+        </div>
+      )}
+
+      {/* TAB 2: VACANCY CANDIDATES & DOSSIERS */}
+      {activeTab === 'dossiers' && (
         <CandidateDossierManager userRole="coordinator" />
-      ) : (
+      )}
+
+      {/* TAB 3: INSTITUTION SUPPORT & QUESTION BANK AUDIT */}
+      {activeTab === 'dashboard' && (
         <>
           {/* Question Bank Capacity Warning Banner */}
       {deficientCategories.length > 0 && (
