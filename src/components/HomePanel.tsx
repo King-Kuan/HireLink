@@ -30,6 +30,7 @@ import {
   ListRestart
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { JobRoleCartoonGraphic, HeroCartoonScene } from './HomePanelCartoonAnimations';
 
 interface HomePanelProps {
   currentUser: any | null;
@@ -250,8 +251,13 @@ export default function HomePanel({
     }
   };
 
-  // Filter logic
+  // Filter logic - Expired vacancies are filtered out from the public homepage, but remain in the candidate's dashboard for application tracking
   const filteredJobs = jobs.filter(job => {
+    // 0. Exclude expired vacancies from public homepage directory
+    if (job.deadline && new Date() > new Date(job.deadline)) {
+      return false;
+    }
+
     const matchesSearch = 
       job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -279,39 +285,61 @@ export default function HomePanel({
   return (
     <div className="space-y-8" id="public_home_panel">
       
-      {/* GORGEOUS HERO HEADER */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 rounded-3xl p-8 md:p-12 border border-slate-800 shadow-xl text-white">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,_var(--tw-gradient-stops))] from-blue-500/10 via-transparent to-transparent pointer-events-none" />
+      {/* HERO HEADER WITH CARTOON ANIMATED SCENE */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 rounded-3xl p-6 sm:p-8 md:p-10 border border-indigo-500/20 shadow-2xl text-white">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,_var(--tw-gradient-stops))] from-indigo-500/15 via-transparent to-transparent pointer-events-none" />
         
-        <div className="max-w-3xl space-y-4 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/10 border border-indigo-500/25 rounded-full text-xs font-bold text-indigo-300 uppercase tracking-widest">
-            <Sparkles className="h-3.5 w-3.5 animate-pulse text-indigo-400" />
-            <span>Active Vacancy Pool</span>
-          </div>
+        <div className="flex flex-col lg:flex-row items-center justify-between gap-8 relative z-10">
           
-          <h1 className="text-3xl md:text-4xl font-black tracking-tight leading-tight">
-            Explore Elite Tech & Management Vacancies
-          </h1>
-          <p className="text-sm md:text-base text-slate-300 leading-relaxed max-w-2xl">
-            HireLink connects qualified applicants with proctored evaluation workspaces. Search current openings, verify certificate requirements, and complete secure psychometric assessments.
-          </p>
-
-          {!currentUser && (
-            <div className="pt-4 flex flex-wrap gap-3">
-              <button
-                onClick={() => onNavigateToAuth('register')}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-5 py-3 rounded-xl transition-all shadow-lg shadow-indigo-950/40 hover:-translate-y-0.5 cursor-pointer"
-              >
-                Create Candidate Account
-              </button>
-              <button
-                onClick={() => onNavigateToAuth('login')}
-                className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs px-5 py-3 rounded-xl transition-all hover:-translate-y-0.5 cursor-pointer"
-              >
-                Sign In to Apply
-              </button>
+          {/* Left Text Block */}
+          <div className="max-w-2xl space-y-4">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 bg-indigo-500/15 border border-indigo-400/30 rounded-full text-[11px] font-black text-indigo-300 uppercase tracking-widest shadow-sm">
+              <Sparkles className="h-3.5 w-3.5 animate-pulse text-indigo-400" />
+              <span>Meritocratic AI & Proctored Evaluation</span>
             </div>
-          )}
+            
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight">
+              Transparent, Proctored Hiring Built for Pure Merit
+            </h1>
+            
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-normal">
+              HireLink connects top talent directly with verified vacancy opportunities. Our platform enforces skill-matched credential verification, live AI anti-cheat proctoring, and instant candidate dossier archiving — ensuring fair, transparent, and fraud-free recruitment for every candidate and organization.
+            </p>
+
+            {/* System Highlights Pills */}
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-bold text-slate-200 flex items-center gap-1.5">
+                🛡️ AI Anti-Cheat
+              </span>
+              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-bold text-slate-200 flex items-center gap-1.5">
+                📜 Verified Diplomas
+              </span>
+              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-bold text-slate-200 flex items-center gap-1.5">
+                📁 Sealed ZIP Dossiers
+              </span>
+            </div>
+
+            {!currentUser && (
+              <div className="pt-3 flex flex-wrap gap-3">
+                <button
+                  onClick={() => onNavigateToAuth('register')}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs px-5 py-3 rounded-xl transition-all shadow-lg shadow-indigo-950/40 hover:-translate-y-0.5 cursor-pointer"
+                >
+                  Create Candidate Account
+                </button>
+                <button
+                  onClick={() => onNavigateToAuth('login')}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs px-5 py-3 rounded-xl transition-all hover:-translate-y-0.5 cursor-pointer"
+                >
+                  Sign In to Apply
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Right Cartoon Animated Hero Graphic */}
+          <HeroCartoonScene />
+
         </div>
       </div>
 
@@ -444,6 +472,9 @@ export default function HomePanel({
                     {(job as any).companyCategory || 'Growth'} Tenant
                   </span>
                 </div>
+
+                {/* Animated Role-Specific Cartoon Illustration Banner */}
+                <JobRoleCartoonGraphic jobTitle={job.title} requiredCertificate={job.requiredCertificate} />
 
                 <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">
                   {job.description}
