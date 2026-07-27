@@ -24,7 +24,10 @@ import {
   FileText,
   Clock,
   ShieldCheck,
-  ExternalLink
+  ExternalLink,
+  Layers,
+  Sparkles,
+  ListPlus
 } from 'lucide-react';
 
 export default function RegistrarPanel() {
@@ -35,13 +38,39 @@ export default function RegistrarPanel() {
   const [certSearch, setCertSearch] = useState('');
   const [certCategoryFilter, setCertCategoryFilter] = useState('all');
 
-  // New Certificate Form states
+  // Mode: 'single' | 'bulk'
+  const [registerMode, setRegisterMode] = useState<'single' | 'bulk'>('single');
+
+  // Single Certificate Form states
   const [certName, setCertName] = useState('');
   const [certCategory, setCertCategory] = useState<'Academic' | 'Professional' | 'Technical' | 'Other'>('Academic');
   const [certIssuer, setCertIssuer] = useState('');
   const [certDescription, setCertDescription] = useState('');
-  const [certSuccess, setCertSuccess] = useState(false);
+  const [certSuccess, setCertSuccess] = useState<string | null>(null);
   const [editingCert, setEditingCert] = useState<AllowedCertificate | null>(null);
+
+  // Bulk Certificate Form states
+  const [bulkIssuer, setBulkIssuer] = useState('');
+  const [bulkCategory, setBulkCategory] = useState<'Academic' | 'Professional' | 'Technical' | 'Other'>('Academic');
+  const [bulkTitlesRaw, setBulkTitlesRaw] = useState('');
+
+  // Helper function to auto-generate description based on category, title, and issuing body
+  const generateAutoDescription = (title: string, issuer: string, category: 'Academic' | 'Professional' | 'Technical' | 'Other'): string => {
+    const cleanTitle = title.trim();
+    const cleanIssuer = issuer.trim();
+
+    switch (category) {
+      case 'Academic':
+        return `Standard academic degree and credential program in ${cleanTitle} conferred by ${cleanIssuer}, validating comprehensive higher education coursework, theoretical mastery, and institutional accreditation.`;
+      case 'Professional':
+        return `Official professional certification for ${cleanTitle} issued by ${cleanIssuer}, demonstrating industry competency, strategic expertise, and verified executive standards.`;
+      case 'Technical':
+        return `Specialized technical skills badge in ${cleanTitle} certified by ${cleanIssuer}, verifying hands-on technical proficiency, domain aptitude, and applied practical capability.`;
+      case 'Other':
+      default:
+        return `Accredited qualification in ${cleanTitle} awarded by ${cleanIssuer}, confirming verified qualifications and adherence to institutional standards.`;
+    }
+  };
 
   useEffect(() => {
     // Listen to allowed certificates
@@ -110,7 +139,7 @@ export default function RegistrarPanel() {
   // Register a new Certificate or Edit an existing one
   const handleRegisterCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setCertSuccess(false);
+    setCertSuccess(null);
 
     if (!certName.trim() || !certIssuer.trim()) {
       alert("Please fill in all required fields.");
@@ -134,11 +163,11 @@ export default function RegistrarPanel() {
           name: certName.trim(),
           category: certCategory,
           issuer: certIssuer.trim(),
-          description: certDescription.trim() || 'No description provided.'
+          description: certDescription.trim() || generateAutoDescription(certName, certIssuer, certCategory)
         };
         await setDoc(doc(db, 'allowed_certificates', editingCert.id), updatedCert);
         setEditingCert(null);
-        setCertSuccess(true);
+        setCertSuccess("✓ Certificate standard successfully updated!");
       } else {
         const certId = `cert_${Date.now()}`;
         const newCert: AllowedCertificate = {
@@ -147,17 +176,83 @@ export default function RegistrarPanel() {
           category: certCategory,
           issuer: certIssuer.trim(),
           status: 'active',
-          description: certDescription.trim() || 'No description provided.',
+          description: certDescription.trim() || generateAutoDescription(certName, certIssuer, certCategory),
           createdAt: new Date().toISOString()
         };
         await setDoc(doc(db, 'allowed_certificates', certId), newCert);
-        setCertSuccess(true);
+        setCertSuccess("✓ Certificate standard successfully registered!");
       }
       setCertName('');
       setCertIssuer('');
       setCertDescription('');
     } catch (err) {
       console.error("Error saving certificate:", err);
+    }
+  };
+
+  // Register Bulk Certificates from single issuing body & category
+  const handleRegisterBulkCertificates = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCertSuccess(null);
+
+    if (!bulkIssuer.trim()) {
+      alert("Please specify the Issuing Body / School.");
+      return;
+    }
+
+    // Split raw titles by newline or comma
+    const rawLines = bulkTitlesRaw
+      .split(/[\n,]/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0);
+
+    // Deduplicate within the input list
+    const uniqueInputTitles: string[] = Array.from(new Set<string>(rawLines));
+
+    if (uniqueInputTitles.length === 0) {
+      alert("Please enter at least one certificate title.");
+      return;
+    }
+
+    let addedCount = 0;
+    let skippedCount = 0;
+
+    try {
+      for (const title of uniqueInputTitles) {
+        const titleStr = String(title).trim();
+        // Check duplicate in existing pool
+        const exists = certificates.some(c => c.name.toLowerCase().trim() === titleStr.toLowerCase());
+        if (exists) {
+          skippedCount++;
+          continue;
+        }
+
+        const certId = `cert_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const autoDesc = generateAutoDescription(titleStr, bulkIssuer, bulkCategory);
+
+        const newCert: AllowedCertificate = {
+          id: certId,
+          name: titleStr,
+          category: bulkCategory,
+          issuer: bulkIssuer.trim(),
+          status: 'active',
+          description: autoDesc,
+          createdAt: new Date().toISOString()
+        };
+
+        await setDoc(doc(db, 'allowed_certificates', certId), newCert);
+        addedCount++;
+      }
+
+      setBulkTitlesRaw('');
+      if (addedCount > 0) {
+        setCertSuccess(`✓ Successfully registered ${addedCount} certificate(s) for ${bulkIssuer.trim()} under ${bulkCategory} category with auto-generated descriptions!${skippedCount > 0 ? ` (${skippedCount} existing duplicate(s) skipped)` : ''}`);
+      } else if (skippedCount > 0) {
+        alert(`All ${skippedCount} entered certificate(s) already exist in the system standards pool.`);
+      }
+    } catch (err) {
+      console.error("Error bulk registering certificates:", err);
+      alert("An error occurred during bulk registration.");
     }
   };
 
@@ -251,101 +346,233 @@ export default function RegistrarPanel() {
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5">
             <div>
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">
-                {editingCert ? "Edit System Standard" : "Register System Standard"}
+                {editingCert ? "Edit System Standard" : "Register System Standards"}
               </h3>
               <p className="text-[11px] text-slate-400 mt-1">
                 {editingCert 
                   ? "Modifying an established certified academic credential or certification standard."
-                  : "Establish new validated academic credentials or certifications allowed in system filters."}
+                  : "Establish single or bulk validated academic credentials and certifications."}
               </p>
             </div>
 
-            {certSuccess && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold">
-                ✓ Certificate standard successfully {editingCert ? "updated" : "registered"}!
+            {/* Mode Switcher Switch (when not editing an existing cert) */}
+            {!editingCert && (
+              <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+                <button
+                  type="button"
+                  onClick={() => { setRegisterMode('single'); setCertSuccess(null); }}
+                  className={`py-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    registerMode === 'single'
+                      ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  <span>Single Entry</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setRegisterMode('bulk'); setCertSuccess(null); }}
+                  className={`py-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    registerMode === 'bulk'
+                      ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Bulk Batch Entry</span>
+                </button>
               </div>
             )}
 
-            <form onSubmit={handleRegisterCertificate} className="space-y-4 text-xs">
-              {editingCert && (
-                <div className="p-2.5 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/40 rounded-xl text-amber-800 dark:text-amber-400 flex items-center justify-between font-medium">
-                  <span>Currently Editing Standard</span>
-                  <button 
-                    type="button" 
-                    onClick={cancelEditingCert} 
-                    className="text-xs underline hover:text-amber-600 font-bold cursor-pointer"
+            {certSuccess && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold leading-relaxed">
+                {certSuccess}
+              </div>
+            )}
+
+            {/* SINGLE REGISTRATION OR EDIT FORM */}
+            {(registerMode === 'single' || editingCert) && (
+              <form onSubmit={handleRegisterCertificate} className="space-y-4 text-xs">
+                {editingCert && (
+                  <div className="p-2.5 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/40 rounded-xl text-amber-800 dark:text-amber-400 flex items-center justify-between font-medium">
+                    <span>Currently Editing Standard</span>
+                    <button 
+                      type="button" 
+                      onClick={cancelEditingCert} 
+                      className="text-xs underline hover:text-amber-600 font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Certificate Standard Name *</label>
+                  <input 
+                    type="text" 
+                    value={certName}
+                    onChange={(e) => setCertName(e.target.value)}
+                    placeholder="AWS Certified Solutions Architect"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Issuing Body / School *</label>
+                  <input 
+                    type="text" 
+                    value={certIssuer}
+                    onChange={(e) => setCertIssuer(e.target.value)}
+                    placeholder="Amazon Web Services"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Standard Category *</label>
+                  <select
+                    value={certCategory}
+                    onChange={(e) => setCertCategory(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                   >
-                    Cancel
+                    <option value="Academic">Academic (University/School)</option>
+                    <option value="Professional">Professional (Corporate/Org)</option>
+                    <option value="Technical">Technical Skills Badge</option>
+                    <option value="Other">Other / Vocational</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">Description</label>
+                    <span className="text-[10px] text-indigo-500 font-semibold">Leave empty to auto-generate</span>
+                  </div>
+                  <textarea 
+                    value={certDescription}
+                    onChange={(e) => setCertDescription(e.target.value)}
+                    rows={3}
+                    placeholder="Details regarding course duration, syllabus focus, and validation methodologies..."
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  {editingCert && (
+                    <button
+                      type="button"
+                      onClick={cancelEditingCert}
+                      className="flex-1 bg-slate-150 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer text-center"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="flex-1 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+                  >
+                    {editingCert ? "Update Standard" : "Register Standard"}
                   </button>
                 </div>
-              )}
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Certificate Standard Name *</label>
-                <input 
-                  type="text" 
-                  value={certName}
-                  onChange={(e) => setCertName(e.target.value)}
-                  placeholder="AWS Certified Solutions Architect"
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                  required
-                />
-              </div>
+              </form>
+            )}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Issuing Body / School *</label>
-                <input 
-                  type="text" 
-                  value={certIssuer}
-                  onChange={(e) => setCertIssuer(e.target.value)}
-                  placeholder="Amazon Web Services"
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                  required
-                />
-              </div>
+            {/* BULK REGISTRATION FORM */}
+            {registerMode === 'bulk' && !editingCert && (
+              <form onSubmit={handleRegisterBulkCertificates} className="space-y-4 text-xs">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Issuing Body / School (Common) *</label>
+                  <input 
+                    type="text" 
+                    value={bulkIssuer}
+                    onChange={(e) => setBulkIssuer(e.target.value)}
+                    placeholder="University of Rwanda / Cisco Systems / Harvard"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Standard Category *</label>
-                <select
-                  value={certCategory}
-                  onChange={(e) => setCertCategory(e.target.value as any)}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                >
-                  <option value="Academic">Academic (University/School)</option>
-                  <option value="Professional">Professional (Corporate/Org)</option>
-                  <option value="Technical">Technical Skills Badge</option>
-                  <option value="Other">Other / Vocational</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Description</label>
-                <textarea 
-                  value={certDescription}
-                  onChange={(e) => setCertDescription(e.target.value)}
-                  rows={3}
-                  placeholder="Details regarding course duration, syllabus focus, and validation methodologies..."
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="flex gap-2">
-                {editingCert && (
-                  <button
-                    type="button"
-                    onClick={cancelEditingCert}
-                    className="flex-1 bg-slate-150 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer text-center"
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Standard Category (Common) *</label>
+                  <select
+                    value={bulkCategory}
+                    onChange={(e) => setBulkCategory(e.target.value as any)}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                   >
-                    Cancel
-                  </button>
+                    <option value="Academic">Academic (University/School)</option>
+                    <option value="Professional">Professional (Corporate/Org)</option>
+                    <option value="Technical">Technical Skills Badge</option>
+                    <option value="Other">Other / Vocational</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Certificate Standard Titles *
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-mono">One per line or comma-separated</span>
+                  </div>
+                  <textarea 
+                    value={bulkTitlesRaw}
+                    onChange={(e) => setBulkTitlesRaw(e.target.value)}
+                    rows={4}
+                    placeholder={"Bachelor's Degree in Civil Engineering\nBachelor's Degree in Mechanical Engineering\nBachelor's Degree in Electrical Engineering"}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono"
+                    required
+                  />
+                </div>
+
+                {/* Auto Description Engine Badge */}
+                <div className="bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/50 p-3 rounded-xl space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 font-bold text-[11px]">
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                    <span>Automatic Description Generation</span>
+                  </div>
+                  <p className="text-[10px] text-indigo-900/80 dark:text-indigo-300/80 leading-relaxed">
+                    The system will automatically craft accredited, standardized descriptions for every registered certificate using its category, title, and issuing body.
+                  </p>
+                </div>
+
+                {/* Live Preview List if user entered titles */}
+                {bulkTitlesRaw.trim() && bulkIssuer.trim() && (
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                      <span>Auto-Description Live Preview</span>
+                      <span className="text-indigo-600 font-mono">
+                        {bulkTitlesRaw.split(/[\n,]/).map(t => t.trim()).filter(Boolean).length} Certificate(s)
+                      </span>
+                    </p>
+                    <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1 text-[10px]">
+                      {bulkTitlesRaw.split(/[\n,]/).map(t => t.trim()).filter(Boolean).slice(0, 3).map((title, idx) => (
+                        <div key={idx} className="bg-slate-50 dark:bg-slate-950 p-2 rounded-lg border border-slate-200 dark:border-slate-800">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">{title}</span>
+                          <p className="text-[9px] text-slate-500 italic mt-0.5 line-clamp-2">
+                            "{generateAutoDescription(title, bulkIssuer, bulkCategory)}"
+                          </p>
+                        </div>
+                      ))}
+                      {bulkTitlesRaw.split(/[\n,]/).map(t => t.trim()).filter(Boolean).length > 3 && (
+                        <p className="text-[9px] text-slate-400 italic text-center">
+                          + {bulkTitlesRaw.split(/[\n,]/).map(t => t.trim()).filter(Boolean).length - 3} more items...
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 )}
+
                 <button
                   type="submit"
-                  className="flex-1 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-2.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                 >
-                  {editingCert ? "Update Standard" : "Register Standard"}
+                  <ListPlus className="h-4 w-4" />
+                  <span>
+                    Register {bulkTitlesRaw.trim() ? bulkTitlesRaw.split(/[\n,]/).map(t => t.trim()).filter(Boolean).length : ''} Certificates in Bulk
+                  </span>
                 </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
 
