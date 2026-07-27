@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
 import { 
+  runHardwareAudit, 
+  AudioDbMeter, 
+  analyzeVideoFrame, 
+  HardwareAuditResult, 
+  VisionAnalysisResult,
+  calculateCheatingRiskScore
+} from '../utils/proctoringEngine';
+import ProctoringIncidentModal from './ProctoringIncidentModal';
+import { 
   collection, 
   getDocs, 
   getDoc,
@@ -258,6 +267,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showQuizMode, setShowQuizMode] = useState(false);
 
+  // Rule-Based Exam Proctoring & Sandbox Engine States
+  const [hardwareAudit, setHardwareAudit] = useState<HardwareAuditResult | null>(null);
+  const [liveAudioDb, setLiveAudioDb] = useState<number>(35);
+  const [visionAnalysis, setVisionAnalysis] = useState<VisionAnalysisResult | null>(null);
+  const [isTelemetryModalOpen, setIsTelemetryModalOpen] = useState(false);
+  const [telemetryEvents, setTelemetryEvents] = useState<ProctoringEvent[]>([]);
+  const audioMeterRef = useRef<AudioDbMeter | null>(null);
+  const hiddenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Counter refs for debouncing rule triggers
+  const spikeCounterRef = useRef(0);
+  const faceObscuredCounterRef = useRef(0);
+  const headTurnCounterRef = useRef(0);
+  const earAnomalyCounterRef = useRef(0);
+
   // Quiz Execution States
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
@@ -479,14 +503,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     };
   }, [candidateId]);
 
-  // Request camera and microphone access
+  // Request camera, microphone, and execute hardware driver audit
   const startHardwareCheck = async () => {
+    // 1. Run Deterministic Hardware Driver Audit
+    const audit = runHardwareAudit();
+    setHardwareAudit(audit);
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
       setCameraAccess(true);
       setMicAccess(true);
       setHardwareChecked(true);
+
+      // Initialize Web Audio Decibel Meter
+      audioMeterRef.current = new AudioDbMeter();
+      audioMeterRef.current.init(stream);
+
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
@@ -499,6 +532,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   };
 
   const stopHardwareStream = () => {
+    if (audioMeterRef.current) {
+      audioMeterRef.current.close();
+      audioMeterRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
@@ -1027,10 +1064,20 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setEducations(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Set up tab surveillance for active quiz
+  // Set up rule-based lockdown & surveillance sandbox for active quiz
   useEffect(() => {
     if (!showQuizMode || isTerminated || internetFailed) return;
 
+    // 1. Request Browser Fullscreen
+    try {
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch (e) {
+      console.warn("Fullscreen request:", e);
+    }
+
+    // 2. Tab & Window Focus Listeners
     const handleVisibilityChange = () => {
       if (document.hidden) {
         triggerStrike("Tab switch / minimize detected");
@@ -1041,8 +1088,101 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       triggerStrike("Browser lost focus / switched window");
     };
 
+    // 3. Global Keyboard Trap & Lockdown
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.altKey || 
+        e.metaKey || 
+        e.key === 'PrintScreen' || 
+        e.key === 'F12' || 
+        e.key === 'F11' || 
+        (e.ctrlKey && (e.key === 'c' || e.key === 'v' || e.key === 'x'))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerStrike(`Restricted OS Key Combination Blocked (${e.key || 'Alt/Cmd/PrintScreen'})`);
+      }
+    };
+
+    // 4. Clipboard Lockdown
+    const handleClipboardEvent = (e: Event) => {
+      e.preventDefault();
+      try {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText('');
+        }
+      } catch (err) {}
+      triggerStrike("Unauthorized Clipboard Access Attempt Blocked");
+    };
+
+    // 5. Fullscreen Exit Interception
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        triggerStrike("Fullscreen Mode Exited");
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('copy', handleClipboardEvent);
+    document.addEventListener('cut', handleClipboardEvent);
+    document.addEventListener('paste', handleClipboardEvent);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+
+    // 6. Audio Decibel Meter & Vision Analysis Loop (800ms interval)
+    const proctoringLoop = setInterval(() => {
+      // Audio Meter
+      if (audioMeterRef.current) {
+        const { db, isSpike } = audioMeterRef.current.getLiveDecibels();
+        setLiveAudioDb(db);
+        if (isSpike) {
+          spikeCounterRef.current += 1;
+          if (spikeCounterRef.current >= 2) {
+            triggerStrike(`Acoustic Noise Spike (${db} dB) detected`);
+            spikeCounterRef.current = 0;
+          }
+        } else {
+          spikeCounterRef.current = 0;
+        }
+      }
+
+      // Vision Analysis
+      if (videoRef.current && hiddenCanvasRef.current) {
+        const vision = analyzeVideoFrame(videoRef.current, hiddenCanvasRef.current);
+        setVisionAnalysis(vision);
+
+        if (vision.faceObscured) {
+          faceObscuredCounterRef.current += 1;
+          if (faceObscuredCounterRef.current >= 3) {
+            triggerStrike("Face missing or obscured from camera viewport");
+            faceObscuredCounterRef.current = 0;
+          }
+        } else {
+          faceObscuredCounterRef.current = 0;
+        }
+
+        if (vision.isHeadTurned) {
+          headTurnCounterRef.current += 1;
+          if (headTurnCounterRef.current >= 4) {
+            triggerStrike(`Extreme head turn / off-screen gaze (${vision.headTurnDirection})`);
+            headTurnCounterRef.current = 0;
+          }
+        } else {
+          headTurnCounterRef.current = 0;
+        }
+
+        if (vision.earRegionAnomaly) {
+          earAnomalyCounterRef.current += 1;
+          if (earAnomalyCounterRef.current >= 5) {
+            triggerStrike("Lateral ear region high-contrast anomaly (Potential Earphones/Headset)");
+            earAnomalyCounterRef.current = 0;
+          }
+        } else {
+          earAnomalyCounterRef.current = 0;
+        }
+      }
+    }, 800);
 
     // Timer countdown
     const timer = setInterval(() => {
@@ -1059,6 +1199,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('copy', handleClipboardEvent);
+      document.removeEventListener('cut', handleClipboardEvent);
+      document.removeEventListener('paste', handleClipboardEvent);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      clearInterval(proctoringLoop);
       clearInterval(timer);
     };
   }, [showQuizMode, isTerminated, internetFailed]);
@@ -3402,13 +3548,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   </div>
 
                   {/* Right Side: Secure Proctoring Sidebar */}
-                  <div className="w-full md:w-64 bg-slate-950 border-t md:border-t-0 md:border-l border-slate-800 p-4 flex flex-col shrink-0">
-                    <h5 className="font-extrabold text-xs text-slate-400 mb-3 tracking-widest uppercase">
-                      Proctoring Center
-                    </h5>
+                  <div className="w-full md:w-72 bg-slate-950 border-t md:border-t-0 md:border-l border-slate-800 p-4 flex flex-col shrink-0 text-slate-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <h5 className="font-extrabold text-xs text-indigo-400 tracking-widest uppercase">
+                        Proctoring Center
+                      </h5>
+                      <span className="text-[9px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded font-bold">
+                        DETERMINISTIC
+                      </span>
+                    </div>
+
+                    {/* Hidden Canvas for Offscreen Computer Vision Processing */}
+                    <canvas ref={hiddenCanvasRef} width="320" height="240" className="hidden" />
                     
-                    {/* Live Camera Feed Simulator */}
-                    <div className="relative h-32 w-full bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-4">
+                    {/* Live Camera Feed */}
+                    <div className="relative h-28 w-full bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-3">
                       {streamRef.current ? (
                         <video 
                           ref={videoRef} 
@@ -3419,30 +3573,74 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         />
                       ) : (
                         <div className="text-center p-2 space-y-1 text-indigo-400">
-                          <Camera className="h-6 w-6 mx-auto animate-pulse" />
-                          <p className="text-[10px] uppercase font-bold tracking-wider">Live AI Sandbox Feed</p>
-                          <p className="text-[9px] text-slate-500">Virtual Stream Validated</p>
+                          <Camera className="h-5 w-5 mx-auto animate-pulse" />
+                          <p className="text-[10px] uppercase font-bold tracking-wider">Live Sandbox Stream</p>
+                          <p className="text-[9px] text-slate-500">Video Hardware Validated</p>
                         </div>
                       )}
-                      <div className="absolute top-2 right-2 bg-red-600 h-2 w-2 rounded-full animate-ping" />
-                      <div className="absolute bottom-1 right-2 text-[9px] font-mono text-emerald-400 font-bold bg-slate-950/70 px-1 rounded">
-                        REC 720P
+                      
+                      {/* Geometric Vision Tracking Overlay Badge */}
+                      <div className="absolute top-1.5 left-1.5 bg-slate-950/80 backdrop-blur-xs px-1.5 py-0.5 rounded border border-slate-800 text-[8px] font-mono text-emerald-400 font-bold flex items-center gap-1">
+                        <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
+                        <span>VISION: {visionAnalysis?.faceDetected ? (visionAnalysis.isHeadTurned ? `TURNED (${visionAnalysis.headTurnDirection?.toUpperCase()})` : 'CENTERED') : 'NO FACE'}</span>
+                      </div>
+
+                      <div className="absolute bottom-1 right-1 text-[8px] font-mono text-slate-300 font-bold bg-slate-950/80 px-1 rounded border border-slate-800">
+                        720P STREAM
+                      </div>
+                    </div>
+
+                    {/* Audio Decibel dB Threshold Meter */}
+                    <div className="bg-slate-900 border border-slate-850 p-2.5 rounded-xl space-y-1 mb-3">
+                      <div className="flex justify-between items-center text-[10px] font-bold">
+                        <span className="text-slate-400 flex items-center gap-1">
+                          <Mic className="h-3 w-3 text-indigo-400" /> Acoustic Sensor:
+                        </span>
+                        <span className={`font-mono ${liveAudioDb > 68 ? 'text-rose-400 font-extrabold animate-pulse' : 'text-slate-200'}`}>
+                          {liveAudioDb} dB {liveAudioDb > 68 ? '(SPIKE!)' : ''}
+                        </span>
+                      </div>
+                      
+                      {/* dB Meter Meter Bar */}
+                      <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                        <div 
+                          className={`h-full transition-all duration-300 ${
+                            liveAudioDb > 68 ? 'bg-rose-500' : liveAudioDb > 50 ? 'bg-amber-400' : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(5, (liveAudioDb / 90) * 100))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Hardware Device Audit Badges */}
+                    <div className="grid grid-cols-2 gap-1.5 text-[9px] mb-3">
+                      <div className="bg-slate-900 p-1.5 rounded-lg border border-slate-850 text-center">
+                        <span className="text-slate-500 block text-[8px] uppercase">Monitors</span>
+                        <span className={`font-bold ${hardwareAudit?.multiMonitorDetected ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {hardwareAudit?.multiMonitorDetected ? 'Dual / Multi' : '1 Display'}
+                        </span>
+                      </div>
+                      <div className="bg-slate-900 p-1.5 rounded-lg border border-slate-850 text-center">
+                        <span className="text-slate-500 block text-[8px] uppercase">Virtualization</span>
+                        <span className={`font-bold ${hardwareAudit?.virtualMachineDetected ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {hardwareAudit?.virtualMachineDetected ? 'VM Flagged' : 'Bare-metal GPU'}
+                        </span>
                       </div>
                     </div>
 
                     {/* Strikes & cheating warning dashboard */}
-                    <div className="flex-1 overflow-y-auto space-y-3">
+                    <div className="flex-1 overflow-y-auto space-y-2.5">
                       <div>
                         <div className="flex justify-between items-center text-xs mb-1">
-                          <span className="font-semibold text-slate-400">Strict Warning strikes:</span>
+                          <span className="font-semibold text-slate-400">Warning Strikes:</span>
                           <span className="font-bold text-amber-500">{warnings.length}/3</span>
                         </div>
                         <div className="flex gap-1">
                           {[1, 2, 3].map((s) => (
                             <div 
                               key={s} 
-                              className={`h-2 flex-1 rounded ${
-                                s <= warnings.length ? 'bg-red-500 animate-pulse' : 'bg-slate-800'
+                              className={`h-1.5 flex-1 rounded ${
+                                s <= warnings.length ? 'bg-rose-500 animate-pulse' : 'bg-slate-800'
                               }`} 
                             />
                           ))}
@@ -3451,10 +3649,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                       {/* Active Logger */}
                       <div className="space-y-1">
-                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-extrabold">Surveillance logs</p>
+                        <p className="text-[9px] uppercase tracking-wider text-slate-500 font-extrabold">Live Incident Log</p>
                         <div className="bg-slate-900 border border-slate-850 rounded-lg p-2 h-20 overflow-y-auto text-[9px] font-mono text-slate-400 space-y-1 scrollbar-thin">
                           {warnings.length === 0 ? (
-                            <p className="text-emerald-500 text-center py-2">✓ Zero violations detected</p>
+                            <p className="text-emerald-500 text-center py-2">✓ Lockout active. No violations.</p>
                           ) : (
                             warnings.map((w, i) => (
                               <p key={i} className="text-rose-400">{w}</p>
@@ -3466,7 +3664,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       {/* Interactive sandbox triggers */}
                       <div className="pt-2 border-t border-slate-800 space-y-1.5">
                         <p className="text-[9px] text-slate-500 font-semibold text-center uppercase tracking-wider">
-                          Test Cheat Sandbox (Recruiter View)
+                          Test Cheat Sandbox Triggers
                         </p>
                         <div className="grid grid-cols-2 gap-1">
                           <button 

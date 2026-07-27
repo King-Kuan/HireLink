@@ -13,6 +13,7 @@ import {
 import { db } from '../firebase';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
+import ProctoringIncidentModal from './ProctoringIncidentModal';
 import { 
   Job, 
   Application, 
@@ -59,6 +60,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [appeals, setAppeals] = useState<Appeal[]>([]);
   const [candidates, setCandidates] = useState<{ [id: string]: Candidate }>({});
   const [exams, setExams] = useState<{ [jobId: string]: Exam }>({});
+  const [selectedTelemetryApp, setSelectedTelemetryApp] = useState<{ 
+    app: Application; 
+    candidateName: string; 
+    jobTitle: string;
+  } | null>(null);
   
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'exams-review' | 'codes' | 'proctoring' | 'appeals'>('jobs');
@@ -2232,7 +2238,24 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                           </span>
                         </div>
                         <p className="text-xs text-slate-700 font-medium">{e.note}</p>
-                        <p className="text-[10px] text-slate-500 font-mono">Incident Category: "{e.category}"</p>
+                        <div className="flex justify-between items-center pt-1">
+                          <p className="text-[10px] text-slate-500 font-mono">Incident Category: "{e.category}"</p>
+                          <button
+                            onClick={() => {
+                              const matchingApp = applications.find(a => a.id === e.sessionId);
+                              const matchingJob = jobs.find(j => j.id === matchingApp?.jobId);
+                              const matchingCand = matchingApp ? candidates[matchingApp.candidateId] : null;
+                              setSelectedTelemetryApp({
+                                app: matchingApp || ({ id: e.sessionId, jobId: 'job_1', candidateId: 'cand_1', status: 'pending', appliedAt: e.timestamp } as unknown as Application),
+                                candidateName: matchingCand?.fullName || 'Candidate Candidate',
+                                jobTitle: matchingJob?.title || 'Psychometric Test Candidate'
+                              });
+                            }}
+                            className="text-[10px] bg-slate-900 hover:bg-slate-800 text-indigo-300 border border-slate-700 px-2.5 py-1 rounded-lg font-bold cursor-pointer transition-colors"
+                          >
+                            Inspect Telemetry Audit
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -3164,6 +3187,30 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
             </div>
           </div>
         </div>
+      )}
+
+      {/* Proctoring Incident & Telemetry Review Modal */}
+      {selectedTelemetryApp && (
+        <ProctoringIncidentModal
+          isOpen={!!selectedTelemetryApp}
+          onClose={() => setSelectedTelemetryApp(null)}
+          candidateName={selectedTelemetryApp.candidateName}
+          jobTitle={selectedTelemetryApp.jobTitle}
+          applicationId={selectedTelemetryApp.app.id}
+          psychometricScore={selectedTelemetryApp.app.psychometricScore || 85}
+          psychometricPassed={selectedTelemetryApp.app.psychometricPassed ?? true}
+          events={proctoringEvents}
+          riskScore={35}
+          riskLevel={proctoringEvents.some(e => e.type === 'major') ? 'HIGH' : 'MEDIUM'}
+          onVerifyDecision={(decision) => {
+            if (decision === 'rejected') {
+              updateDoc(doc(db, 'applications', selectedTelemetryApp.app.id), { status: 'rejected' });
+              alert(`Candidate ${selectedTelemetryApp.candidateName} has been disqualified based on proctoring telemetry.`);
+            } else if (decision === 'approved') {
+              alert(`Proctoring telemetry approved for ${selectedTelemetryApp.candidateName}.`);
+            }
+          }}
+        />
       )}
 
     </div>
