@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
+import { isCategoryMatch } from '../utils/categoryUtils';
 import { 
   runHardwareAudit, 
   AudioDbMeter, 
@@ -1387,7 +1388,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
         targetCategories.forEach((cat, cIdx) => {
           const catPool = dbQuestions
-            .filter(q => q.category === cat)
+            .filter(q => isCategoryMatch(q.category, cat))
             .sort((a, b) => (a.timesUsed || 0) - (b.timesUsed || 0) || Math.random() - 0.5);
           
           const countNeeded = perCategoryQuota + (cIdx < remainder ? 1 : 0);
@@ -1398,7 +1399,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         if (chosenQuestions.length < 50) {
           const selectedIds = new Set(chosenQuestions.map(q => q.id || q.question));
           const remainingPool = dbQuestions
-            .filter(q => targetCategories.includes(q.category) && !selectedIds.has(q.id || q.question))
+            .filter(q => targetCategories.some(tc => isCategoryMatch(q.category, tc)) && !selectedIds.has(q.id || q.question))
             .sort((a, b) => (a.timesUsed || 0) - (b.timesUsed || 0) || Math.random() - 0.5);
           
           chosenQuestions.push(...remainingPool.slice(0, 50 - chosenQuestions.length));

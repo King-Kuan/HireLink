@@ -14,6 +14,7 @@ import {
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
 import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { GlobalQuestion, Company, ProctoringEvent } from '../types';
+import { isCategoryMatch, normalizeCategory } from '../utils/categoryUtils';
 import { 
   Plus, 
   Building2, 
@@ -423,7 +424,7 @@ export default function CoordinatorPanel() {
       const hash = calculateSimpleHash(questionText);
       const newQuestion: GlobalQuestion = {
         id: qId,
-        category,
+        category: normalizeCategory(category),
         difficulty,
         question: questionText,
         options: [optionA, optionB, optionC, optionD],
@@ -486,7 +487,7 @@ export default function CoordinatorPanel() {
   const filteredQuestions = questions.filter(q => {
     const matchesSearch = q.question.toLowerCase().includes(qSearch.toLowerCase()) || 
                           q.category.toLowerCase().includes(qSearch.toLowerCase());
-    const matchesCategory = qCategoryFilter === 'all' || q.category === qCategoryFilter;
+    const matchesCategory = isCategoryMatch(q.category, qCategoryFilter);
     return matchesSearch && matchesCategory;
   });
 
@@ -502,7 +503,7 @@ export default function CoordinatorPanel() {
 
   const currentPool = questions.length > 0 ? questions : (seedQuestions as any[]);
   const categoryCounts = REQUIRED_CATEGORIES.map(cat => {
-    const count = currentPool.filter(q => q.category === cat).length;
+    const count = currentPool.filter(q => isCategoryMatch(q.category, cat)).length;
     return { category: cat, count, isDeficient: count < 100 };
   });
   const deficientCategories = categoryCounts.filter(c => c.isDeficient);

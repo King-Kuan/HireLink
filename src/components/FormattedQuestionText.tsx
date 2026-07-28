@@ -42,15 +42,18 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       .replace(/\[underline\]/gi, '<u>').replace(/\[\/underline\]/gi, '</u>')
       .replace(/\[u\]/gi, '<u>').replace(/\[\/u\]/gi, '</u>')
       .replace(/\[code\]/gi, '<code>').replace(/\[\/code\]/gi, '</code>')
-      .replace(/\[highlight\]/gi, '<mark>').replace(/\[\/highlight\]/gi, '</mark>');
+      .replace(/\[highlight\]/gi, '<mark>').replace(/\[\/highlight\]/gi, '</mark>')
+      .replace(/\[hl\]/gi, '<mark>').replace(/\[\/hl\]/gi, '</mark>')
+      .replace(/\[mark\]/gi, '<mark>').replace(/\[\/mark\]/gi, '</mark>')
+      .replace(/<highlight>/gi, '<mark>').replace(/<\/highlight>/gi, '</mark>');
   };
 
   const parseInline = (rawStr: string) => {
     if (!rawStr) return null;
     const str = normalizeTags(rawStr);
 
-    // Regex to split by formatting tokens: **bold**, *italic*, <u>underline</u>, <code>code</code>, <mark>highlight</mark>, `code`, or specific scenario badges
-    const regex = /(\*\*.*?\*\*|\*.*?\*|<u>.*?<\/u>|<code>.*?<\/code>|<mark>.*?<\/mark>|`.*?`|\[(?:Scenario|Primary Objective|Stakeholder Conflict|Ethical Constraint|High Priority|Client Risk|Target Set|Distractor Set|Match Check|Sequence Speed|Action Option [A-D])\])/g;
+    // Regex to split by formatting tokens: **bold**, *italic*, <u>underline</u>, <code>code</code>, <mark>highlight</mark>, `code`, or any bracketed badge like [Scenario], [Matrix Completion], etc.
+    const regex = /(\*\*.*?\*\*|\*.*?\*|<u>.*?<\/u>|<code>.*?<\/code>|<mark>.*?<\/mark>|`.*?`|\[[^/\]]+\])/g;
     const parts = str.split(regex);
 
     return parts.map((part, i) => {
@@ -59,7 +62,7 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       // Bold: **text**
       if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
         return (
-          <strong key={i} className="font-extrabold text-indigo-950 dark:text-indigo-200 bg-indigo-50/80 dark:bg-indigo-950/70 px-1 rounded border border-indigo-200/60 dark:border-indigo-800/60">
+          <strong key={i} className="font-extrabold text-indigo-950 dark:text-indigo-100 bg-indigo-50/90 dark:bg-indigo-950/80 px-1 rounded border border-indigo-200/80 dark:border-indigo-700/80">
             {part.slice(2, -2)}
           </strong>
         );
@@ -92,13 +95,13 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       // Mark / Highlight: <mark>text</mark>
       if (part.startsWith('<mark>') && part.endsWith('</mark>')) {
         return (
-          <mark key={i} className="bg-amber-200 text-amber-950 px-1 py-0.5 rounded font-bold dark:bg-amber-500/40 dark:text-amber-100 border border-amber-300 dark:border-amber-700">
+          <mark key={i} className="bg-amber-300 dark:bg-amber-400 text-amber-950 font-black px-1.5 py-0.5 rounded shadow-xs border border-amber-400 dark:border-amber-300">
             {part.slice(6, -7)}
           </mark>
         );
       }
-      // Scenario / Badge Chips: [Scenario], [High Priority], etc.
-      if (part.startsWith('[') && part.endsWith(']') && part.length > 2) {
+      // Scenario / Subcategory / Badge Chips: [Scenario], [Matrix Completion], [High Priority], etc.
+      if (part.startsWith('[') && part.endsWith(']') && part.length > 2 && !part.startsWith('[/')) {
         const badgeText = part.slice(1, -1);
         return (
           <span key={i} className="inline-flex items-center gap-1 mx-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-2xs">

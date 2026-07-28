@@ -16,6 +16,7 @@ import {
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
 import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { GlobalQuestion, Company, Exam } from '../types';
+import { normalizeCategory } from '../utils/categoryUtils';
 import { 
   ShieldAlert, 
   Plus, 
@@ -497,7 +498,7 @@ export default function AdminPanel() {
       const hash = calculateSimpleHash(questionText);
       const newQuestion: GlobalQuestion = {
         id: qId,
-        category,
+        category: normalizeCategory(category),
         difficulty,
         question: questionText,
         options: [optionA, optionB, optionC, optionD],

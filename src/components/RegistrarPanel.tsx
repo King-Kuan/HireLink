@@ -13,6 +13,7 @@ import { db, calculateSimpleHash, getSimilarity } from '../firebase';
 import { Candidate, AllowedCertificate, GlobalQuestion } from '../types';
 import PsychometricQuestionToolbar from './PsychometricQuestionToolbar';
 import FormattedQuestionText from './FormattedQuestionText';
+import { normalizeCategory, isCategoryMatch } from '../utils/categoryUtils';
 import { 
   Plus, 
   Award, 
@@ -292,7 +293,8 @@ export default function RegistrarPanel() {
             }
           }
 
-          const category = String(item.category || item.discipline || defaultCategory).trim() || defaultCategory;
+          const rawCategory = String(item.category || item.discipline || defaultCategory).trim() || defaultCategory;
+          const category = normalizeCategory(rawCategory);
           const diffVal = parseInt(item.difficulty || item.level || defaultDifficulty);
           const difficulty = (diffVal === 1 || diffVal === 2 || diffVal === 3) ? (diffVal as 1 | 2 | 3) : defaultDifficulty;
           const marks = parseInt(item.marks || item.score || defaultMarks) || defaultMarks;
@@ -478,7 +480,7 @@ export default function RegistrarPanel() {
 
       results.push({
         id: `csv_${idx}_${Date.now()}`,
-        category: cat.trim() || defaultCategory,
+        category: normalizeCategory(cat.trim() || defaultCategory),
         difficulty,
         marks,
         question: qStr.trim(),
@@ -723,7 +725,7 @@ export default function RegistrarPanel() {
       const qId = `gq_${Date.now()}`;
       const newQuestion: GlobalQuestion = {
         id: qId,
-        category: qCategory,
+        category: normalizeCategory(qCategory),
         difficulty: qDifficulty,
         question: qText.trim(),
         options: [qOptionA.trim(), qOptionB.trim(), qOptionC.trim(), qOptionD.trim()],
@@ -981,7 +983,7 @@ export default function RegistrarPanel() {
   const filteredQuestions = globalQuestions.filter(q => {
     const matchesSearch = q.question.toLowerCase().includes(qSearch.toLowerCase()) || 
                           q.category.toLowerCase().includes(qSearch.toLowerCase());
-    const matchesCategory = qCategoryFilter === 'all' || qCategoryFilter === q.category;
+    const matchesCategory = isCategoryMatch(q.category, qCategoryFilter);
     return matchesSearch && matchesCategory;
   });
 
@@ -1125,6 +1127,15 @@ export default function RegistrarPanel() {
                       className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-xs font-bold focus:ring-1 focus:ring-indigo-500"
                     >
                       <option value="Abstract Reasoning">Abstract Reasoning (Matrix & Spatial)</option>
+                      <option value="Matrix Completion">└ Matrix Completion (Abstract)</option>
+                      <option value="Pattern Progression">└ Pattern Progression (Abstract)</option>
+                      <option value="Shape Rotation">└ Shape Rotation (Abstract)</option>
+                      <option value="Reflection & Mirror">└ Reflection & Mirror (Abstract)</option>
+                      <option value="Shape Analogy">└ Shape Analogy (Abstract)</option>
+                      <option value="Hidden Rule Discovery">└ Hidden Rule Discovery (Abstract)</option>
+                      <option value="Spatial Orientation">└ Spatial Orientation (Abstract)</option>
+                      <option value="Odd-One-Out">└ Odd-One-Out (Abstract)</option>
+                      <option value="Multi-Rule / Mixed Reasoning">└ Multi-Rule / Mixed Reasoning (Abstract)</option>
                       <option value="Numerical Reasoning">Numerical Reasoning (Data & Ratios)</option>
                       <option value="Verbal Logic">Verbal Logic & Syllogism</option>
                       <option value="Situational Judgement">Situational Judgement (SJR)</option>
@@ -1347,6 +1358,15 @@ export default function RegistrarPanel() {
                         className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-xs font-bold"
                       >
                         <option value="Abstract Reasoning">Abstract Reasoning</option>
+                        <option value="Matrix Completion">└ Matrix Completion</option>
+                        <option value="Pattern Progression">└ Pattern Progression</option>
+                        <option value="Shape Rotation">└ Shape Rotation</option>
+                        <option value="Reflection & Mirror">└ Reflection & Mirror</option>
+                        <option value="Shape Analogy">└ Shape Analogy</option>
+                        <option value="Hidden Rule Discovery">└ Hidden Rule Discovery</option>
+                        <option value="Spatial Orientation">└ Spatial Orientation</option>
+                        <option value="Odd-One-Out">└ Odd-One-Out</option>
+                        <option value="Multi-Rule / Mixed Reasoning">└ Multi-Rule / Mixed Reasoning</option>
                         <option value="Numerical Reasoning">Numerical Reasoning</option>
                         <option value="Verbal Logic">Verbal Logic</option>
                         <option value="Situational Judgement">Situational Judgement</option>
