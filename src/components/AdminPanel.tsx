@@ -39,6 +39,7 @@ import {
   Eye,
   Check,
   X,
+  Search,
   FolderArchive
 } from 'lucide-react';
 import CandidateDossierManager from './CandidateDossierManager';
@@ -87,6 +88,7 @@ export default function AdminPanel() {
   const [certCategory, setCertCategory] = useState('Academic');
   const [certIssuer, setCertIssuer] = useState('');
   const [certDesc, setCertDesc] = useState('');
+  const [certSearchFilter, setCertSearchFilter] = useState('');
 
   // Duplicate Check Alert states
   const [isDuplicateDetected, setIsDuplicateDetected] = useState(false);
@@ -1351,23 +1353,45 @@ export default function AdminPanel() {
             </form>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-3 text-xs">
-            <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Registered Standard Credentials Pool</h3>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-4 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Registered Standard Credentials Pool ({certificates.length})</h3>
+              
+              {/* Dynamic Certificate Search Input */}
+              <div className="relative w-full sm:w-64">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search certificate standard..."
+                  value={certSearchFilter}
+                  onChange={(e) => setCertSearchFilter(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
             <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-              {certificates.map(c => (
-                <div key={c.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl flex justify-between items-center">
-                  <div>
-                    <p className="font-bold text-slate-800 dark:text-white">{c.name}</p>
-                    <p className="text-[10px] text-slate-400">Issuer: {c.issuer} | Category: {c.category}</p>
+              {certificates
+                .filter(c => (c.name || '').toLowerCase().includes(certSearchFilter.toLowerCase()) || (c.issuer || '').toLowerCase().includes(certSearchFilter.toLowerCase()))
+                .map(c => (
+                  <div key={c.id} className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-slate-800 dark:text-white break-words whitespace-normal leading-snug">{c.name}</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Issuer: {c.issuer || 'Standard'} | Category: {c.category || 'Academic'}</p>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteCertificate(c.id)}
+                      className="text-rose-500 hover:text-rose-600 font-bold shrink-0 cursor-pointer"
+                    >
+                      Delete
+                    </button>
                   </div>
-                  <button
-                    onClick={() => handleDeleteCertificate(c.id)}
-                    className="text-rose-500 hover:text-rose-600 font-bold"
-                  >
-                    Delete
-                  </button>
+                ))}
+              {certificates.filter(c => (c.name || '').toLowerCase().includes(certSearchFilter.toLowerCase()) || (c.issuer || '').toLowerCase().includes(certSearchFilter.toLowerCase())).length === 0 && (
+                <div className="p-8 text-center text-slate-400 text-xs font-semibold">
+                  No matching certificate standards found for "{certSearchFilter}".
                 </div>
-              ))}
+              )}
             </div>
           </div>
         </div>

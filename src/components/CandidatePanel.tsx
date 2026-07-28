@@ -10,6 +10,7 @@ import {
   ViolationMediaRecorder
 } from '../utils/proctoringEngine';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
+import SearchableCertificateSelect from './SearchableCertificateSelect';
 import { 
   collection, 
   getDocs, 
@@ -2602,39 +2603,22 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 <div className="bg-slate-50/55 p-3 rounded-xl border border-slate-100 space-y-2">
                   <p className="text-[10px] font-bold text-slate-700">Add a Certificate</p>
                   <div>
-                    <label className="block text-[9px] font-semibold text-slate-500 mb-1">Select Category</label>
-                    <select
+                    <SearchableCertificateSelect
+                      label="Select Certificate Degree Standard"
+                      options={[...dbCertificates].sort((a, b) => a.name.localeCompare(b.name)).map(c => c.name)}
                       value={newCertInputName}
-                      onChange={(e) => {
-                        setNewCertInputName(e.target.value);
-                        if (e.target.value !== 'Custom') {
+                      onChange={(val) => {
+                        setNewCertInputName(val);
+                        if (val !== 'Custom') {
                           setCustomCertName('');
                         }
                       }}
-                      className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                    >
-                      <option value="">-- Select Certificate --</option>
-                      {[...dbCertificates]
-                        .sort((a, b) => a.name.localeCompare(b.name))
-                        .map(c => (
-                          <option key={c.id} value={c.name}>{c.name}</option>
-                        ))}
-                      <option value="Custom">-- Custom Certificate Name --</option>
-                    </select>
+                      allowCustom={true}
+                      customValue={customCertName}
+                      onCustomChange={(customVal) => setCustomCertName(customVal)}
+                      placeholder="Type or search certificate standard..."
+                    />
                   </div>
-
-                  {newCertInputName === 'Custom' && (
-                    <div>
-                      <label className="block text-[9px] font-semibold text-slate-500 mb-1">Custom Name</label>
-                      <input 
-                        type="text" 
-                        placeholder="e.g. Certified Scrum Master (CSM)" 
-                        value={customCertName} 
-                        onChange={(e) => setCustomCertName(e.target.value)} 
-                        className="w-full text-[11px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
-                      />
-                    </div>
-                  )}
 
                   <div>
                     <label className="block text-[9px] font-semibold text-slate-500 mb-1">Upload File (PDF/Image)</label>

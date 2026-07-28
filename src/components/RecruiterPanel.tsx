@@ -15,6 +15,7 @@ import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
+import SearchableCertificateSelect from './SearchableCertificateSelect';
 import { 
   Job, 
   Application, 
@@ -998,22 +999,15 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree (Loaded from Database)</label>
-                  <select
+                  <SearchableCertificateSelect
+                    label="Required Certificate Degree (Loaded from Database)"
+                    options={dbCertificates.filter(c => c.status === 'active').map(c => c.name).sort((a, b) => a.localeCompare(b))}
                     value={requiredCertificate}
-                    onChange={(e) => setRequiredCertificate(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
-                  >
-                    {Array.from(new Set([
-                      "None / No Certificate Required",
-                      ...dbCertificates
-                        .filter(c => c.status === 'active')
-                        .map(c => c.name)
-                        .sort((a, b) => a.localeCompare(b))
-                    ])).map((certName) => (
-                      <option key={certName} value={certName}>{certName}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setRequiredCertificate(val)}
+                    allowNone={true}
+                    noneLabel="None / No Certificate Required"
+                    placeholder="Search certificate degree requirement..."
+                  />
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-bold text-slate-600 mb-1">Job Description</label>
@@ -2273,22 +2267,15 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
             <form onSubmit={handleUpdateJob} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Required Certificate Degree</label>
-                  <select
+                  <SearchableCertificateSelect
+                    label="Required Certificate Degree"
+                    options={dbCertificates.filter(c => c.status === 'active').map(c => c.name).sort((a, b) => a.localeCompare(b))}
                     value={editRequiredCertificate}
-                    onChange={(e) => setEditRequiredCertificate(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-blue-500"
-                  >
-                    {Array.from(new Set([
-                      "None / No Certificate Required",
-                      ...dbCertificates
-                        .filter(c => c.status === 'active')
-                        .map(c => c.name)
-                        .sort((a, b) => a.localeCompare(b))
-                    ])).map((certName) => (
-                      <option key={certName} value={certName}>{certName}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditRequiredCertificate(val)}
+                    allowNone={true}
+                    noneLabel="None / No Certificate Required"
+                    placeholder="Search certificate degree..."
+                  />
                 </div>
 
                 <div>

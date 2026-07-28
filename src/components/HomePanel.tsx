@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Job, Application, Candidate } from '../types';
+import SearchableCertificateSelect from './SearchableCertificateSelect';
 import { 
   Briefcase, 
   Search, 
@@ -280,7 +281,7 @@ export default function HomePanel({
   });
 
   // Unique certificates for filter dropdown
-  const uniqueCertificates = Array.from(new Set(jobs.map(j => j.requiredCertificate)));
+  const uniqueCertificates: string[] = Array.from(new Set(jobs.map(j => j.requiredCertificate).filter((c): c is string => Boolean(c))));
 
   return (
     <div className="space-y-8" id="public_home_panel">
@@ -363,18 +364,16 @@ export default function HomePanel({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full lg:w-auto">
             
             {/* Certificate filter */}
-            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-850">
-              <GraduationCap className="h-4 w-4 text-indigo-500 shrink-0" />
-              <select
+            <div className="w-full sm:w-64">
+              <SearchableCertificateSelect
+                options={uniqueCertificates}
                 value={selectedCertificate}
-                onChange={(e) => setSelectedCertificate(e.target.value)}
-                className="bg-transparent border-0 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none py-1 w-full cursor-pointer"
-              >
-                <option value="all">All Certificates</option>
-                {uniqueCertificates.map((cert, idx) => (
-                  <option key={idx} value={cert}>{cert}</option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedCertificate(val)}
+                allowAll={true}
+                allLabel="All Certificates"
+                placeholder="Filter by Certificate..."
+                darkTheme={true}
+              />
             </div>
 
             {/* Proctor required filter */}

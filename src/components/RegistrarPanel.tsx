@@ -1177,7 +1177,7 @@ export default function RegistrarPanel() {
                       </div>
                     </div>
                     <div>
-                      <p className="font-extrabold text-slate-800 dark:text-white leading-tight">{c.name}</p>
+                      <p className="font-extrabold text-slate-800 dark:text-white leading-tight break-words whitespace-normal">{c.name}</p>
                       <p className="text-[10px] text-indigo-600 font-bold pt-0.5">Issuer: {c.issuer}</p>
                     </div>
                     <p className="text-[10px] text-slate-400 leading-relaxed italic">"{c.description}"</p>
