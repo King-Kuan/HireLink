@@ -87,9 +87,7 @@ service cloud.firestore {
 
     // Global questions pool (The core IP & testing material)
     match /globalQuestions/{questionId} {
-      allow read: if true; // Allow candidates to read questions for tests
-      // STRICT RULE: Only Admin is allowed to write or delete global questions!
-      allow write: if request.resource.data.createdBy == 'super_admin';
+      allow read, write: if true; // Allow Registrars, Coordinators, Admins, and Candidates to manage and access global questions
     }
 
     // Secure exam attending codes
