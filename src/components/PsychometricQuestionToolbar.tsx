@@ -174,6 +174,81 @@ export default function PsychometricQuestionToolbar({
         </div>
       </div>
 
+      {/* Quick Text Formatting Action Buttons */}
+      <div className="flex flex-wrap items-center gap-1.5 p-2 bg-slate-950/80 rounded-xl border border-slate-800">
+        <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider mr-1">Formatting:</span>
+        
+        <button
+          type="button"
+          onClick={() => onInsert('[bold]bold text[/bold]')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-white border border-slate-700 hover:border-indigo-500 rounded-lg text-xs font-black transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Bold formatting tag"
+        >
+          <span className="font-extrabold text-indigo-300 group-hover:text-white">B</span>
+          <span className="text-[10px] text-slate-300">Bold</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[italic]italic text[/italic]')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-white border border-slate-700 hover:border-indigo-500 rounded-lg text-xs italic transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Italic formatting tag"
+        >
+          <span className="font-serif font-bold text-indigo-300">I</span>
+          <span className="text-[10px] text-slate-300">Italic</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[underline]underlined text[/underline]')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-white border border-slate-700 hover:border-indigo-500 rounded-lg text-xs transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Underline formatting tag"
+        >
+          <u className="font-bold text-indigo-300">U</u>
+          <span className="text-[10px] text-slate-300">Underline</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[code]code_snippet()[/code]')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-purple-600 text-white border border-slate-700 hover:border-purple-500 rounded-lg text-xs font-mono transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Code snippet tag"
+        >
+          <FileCode className="h-3.5 w-3.5 text-purple-300" />
+          <span className="text-[10px] text-slate-300">Code</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[highlight]important detail[/highlight]')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-amber-600 text-white border border-slate-700 hover:border-amber-500 rounded-lg text-xs transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Highlight mark tag"
+        >
+          <span className="bg-amber-300 text-amber-950 font-bold px-1 rounded text-[10px]">H</span>
+          <span className="text-[10px] text-slate-300">Highlight</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[Passage]: Enter reading comprehension text here...')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-amber-700 text-amber-200 border border-slate-700 hover:border-amber-500 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Comprehension Reading Passage callout box"
+        >
+          <Type className="h-3.5 w-3.5 text-amber-400" />
+          <span className="text-[10px]">Passage Block</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[Scenario]')}
+          className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-700 text-indigo-200 border border-slate-700 hover:border-indigo-500 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Scenario Badge chip"
+        >
+          <Zap className="h-3.5 w-3.5 text-indigo-400" />
+          <span className="text-[10px]">Scenario Tag</span>
+        </button>
+      </div>
+
       {/* Discipline Tabs */}
       <div className="flex flex-wrap gap-1.5">
         {[

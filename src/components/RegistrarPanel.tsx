@@ -36,7 +36,12 @@ import {
   Sliders,
   AlertTriangle,
   Zap,
-  Tag
+  Tag,
+  Upload,
+  Download,
+  AlertCircle,
+  CheckCircle2,
+  FileCode
 } from 'lucide-react';
 
 export default function RegistrarPanel() {
@@ -76,8 +81,29 @@ export default function RegistrarPanel() {
   const [certSearch, setCertSearch] = useState('');
   const [certCategoryFilter, setCertCategoryFilter] = useState('all');
 
-  // Mode: 'single' | 'bulk'
-  const [registerMode, setRegisterMode] = useState<'single' | 'bulk'>('single');
+  // Question Entry Mode: 'single' | 'bulk'
+  const [qRegisterMode, setQRegisterMode] = useState<'single' | 'bulk'>('single');
+
+  // Bulk Question Upload States
+  const [bulkQRawText, setBulkQRawText] = useState('');
+  const [bulkQDefaultCategory, setBulkQDefaultCategory] = useState('Abstract Reasoning');
+  const [bulkQDefaultDifficulty, setBulkQDefaultDifficulty] = useState<1 | 2 | 3>(2);
+  const [bulkQDefaultMarks, setBulkQDefaultMarks] = useState<number>(2);
+  const [parsedBulkQuestions, setParsedBulkQuestions] = useState<{
+    id: string;
+    category: string;
+    difficulty: 1 | 2 | 3;
+    marks: number;
+    question: string;
+    options: string[];
+    correctAnswer: number;
+    isValid: boolean;
+    error?: string;
+    isDuplicate?: boolean;
+  }[]>([]);
+  const [bulkQIsUploading, setBulkQIsUploading] = useState(false);
+  const [bulkQSuccessMsg, setBulkQSuccessMsg] = useState<string | null>(null);
+  const [bulkQErrorMsg, setBulkQErrorMsg] = useState<string | null>(null);
 
   // Single Certificate Form states
   const [certName, setCertName] = useState('');
@@ -136,18 +162,377 @@ export default function RegistrarPanel() {
     };
   }, []);
 
-  // Handle Toolbar Insertion into active field
+  // Handle Toolbar Insertion into active field (with smart text selection wrapping)
   const handleInsertSnippet = (snippet: string) => {
+    let targetEl: HTMLInputElement | HTMLTextAreaElement | null = null;
+    let currentVal = '';
+    let setVal: (val: string) => void = () => {};
+
     if (targetField === 'question') {
-      setQText(prev => prev + (prev ? ' ' : '') + snippet);
+      targetEl = questionInputRef.current;
+      currentVal = qText;
+      setVal = (v) => setQText(v);
     } else if (targetField === 'optionA') {
-      setQOptionA(prev => prev + (prev ? ' ' : '') + snippet);
+      targetEl = optionARef.current;
+      currentVal = qOptionA;
+      setVal = (v) => setQOptionA(v);
     } else if (targetField === 'optionB') {
-      setQOptionB(prev => prev + (prev ? ' ' : '') + snippet);
+      targetEl = optionBRef.current;
+      currentVal = qOptionB;
+      setVal = (v) => setQOptionB(v);
     } else if (targetField === 'optionC') {
-      setQOptionC(prev => prev + (prev ? ' ' : '') + snippet);
+      targetEl = optionCRef.current;
+      currentVal = qOptionC;
+      setVal = (v) => setQOptionC(v);
     } else if (targetField === 'optionD') {
-      setQOptionD(prev => prev + (prev ? ' ' : '') + snippet);
+      targetEl = optionDRef.current;
+      currentVal = qOptionD;
+      setVal = (v) => setQOptionD(v);
+    }
+
+    if (targetEl && targetEl.selectionStart !== null && targetEl.selectionEnd !== null) {
+      const start = targetEl.selectionStart;
+      const end = targetEl.selectionEnd;
+      const selectedText = currentVal.substring(start, end);
+
+      if (selectedText) {
+        let wrappedSnippet = snippet;
+        if (snippet.includes('bold text')) wrappedSnippet = snippet.replace('bold text', selectedText);
+        else if (snippet.includes('italic text')) wrappedSnippet = snippet.replace('italic text', selectedText);
+        else if (snippet.includes('underlined text')) wrappedSnippet = snippet.replace('underlined text', selectedText);
+        else if (snippet.includes('code_snippet()')) wrappedSnippet = snippet.replace('code_snippet()', selectedText);
+        else if (snippet.includes('important detail')) wrappedSnippet = snippet.replace('important detail', selectedText);
+
+        const newVal = currentVal.substring(0, start) + wrappedSnippet + currentVal.substring(end);
+        setVal(newVal);
+        setTimeout(() => {
+          targetEl?.focus();
+          targetEl?.setSelectionRange(start, start + wrappedSnippet.length);
+        }, 50);
+        return;
+      }
+    }
+
+    setVal(currentVal + (currentVal && !currentVal.endsWith(' ') ? ' ' : '') + snippet);
+  };
+
+  // Helper Parser for Bulk Question Upload
+  const parseBulkQuestions = (
+    rawText: string,
+    defaultCategory: string,
+    defaultDifficulty: 1 | 2 | 3,
+    defaultMarks: number
+  ) => {
+    if (!rawText.trim()) return [];
+
+    const results: {
+      id: string;
+      category: string;
+      difficulty: 1 | 2 | 3;
+      marks: number;
+      question: string;
+      options: string[];
+      correctAnswer: number;
+      isValid: boolean;
+      error?: string;
+      isDuplicate?: boolean;
+    }[] = [];
+
+    const trimmed = rawText.trim();
+
+    // 1. Try JSON Array parsing
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsedArray = JSON.parse(trimmed);
+        if (Array.isArray(parsedArray)) {
+          parsedArray.forEach((item, idx) => {
+            const qText = item.question || item.q || item.Question || '';
+            let opts: string[] = [];
+            if (Array.isArray(item.options)) {
+              opts = item.options.map((o: any) => String(o).trim());
+            } else if (item.optionA || item.OptionA) {
+              opts = [
+                String(item.optionA || item.OptionA || '').trim(),
+                String(item.optionB || item.OptionB || '').trim(),
+                String(item.optionC || item.OptionC || '').trim(),
+                String(item.optionD || item.OptionD || '').trim(),
+              ];
+            }
+
+            let correctIdx = 0;
+            if (typeof item.correctAnswer === 'number') {
+              correctIdx = item.correctAnswer;
+            } else if (typeof item.correctAnswer === 'string') {
+              const ca = item.correctAnswer.trim().toUpperCase();
+              if (ca === 'A' || ca === '0') correctIdx = 0;
+              else if (ca === 'B' || ca === '1') correctIdx = 1;
+              else if (ca === 'C' || ca === '2') correctIdx = 2;
+              else if (ca === 'D' || ca === '3') correctIdx = 3;
+            }
+
+            const category = item.category || defaultCategory;
+            const difficulty = (item.difficulty === 1 || item.difficulty === 2 || item.difficulty === 3) ? item.difficulty : defaultDifficulty;
+            const marks = typeof item.marks === 'number' ? item.marks : defaultMarks;
+
+            const isValid = qText.length > 3 && opts.length >= 4 && opts.every(o => o.length > 0);
+            results.push({
+              id: `parse_json_${idx}_${Date.now()}`,
+              category,
+              difficulty,
+              marks,
+              question: qText.trim(),
+              options: opts.slice(0, 4),
+              correctAnswer: Math.min(Math.max(correctIdx, 0), 3),
+              isValid,
+              error: isValid ? undefined : 'Requires question statement and 4 non-empty option choices.'
+            });
+          });
+
+          return results;
+        }
+      } catch (e) {
+        // Fallback to CSV / Plaintext
+      }
+    }
+
+    // 2. CSV / Line-by-Line parsing
+    const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+    // Check header
+    const isCSVHeader = lines[0] && (lines[0].toLowerCase().includes('question') || lines[0].toLowerCase().includes('option'));
+    const dataLines = isCSVHeader ? lines.slice(1) : lines;
+
+    const parseCSVLine = (line: string): string[] => {
+      const result: string[] = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"' || char === "'") {
+          inQuotes = !inQuotes;
+        } else if (char === ',' && !inQuotes) {
+          result.push(current.trim().replace(/^["']|["']$/g, ''));
+          current = '';
+        } else {
+          current += char;
+        }
+      }
+      result.push(current.trim().replace(/^["']|["']$/g, ''));
+      return result;
+    };
+
+    dataLines.forEach((line, idx) => {
+      if (!line) return;
+      const cols = parseCSVLine(line);
+
+      if (cols.length >= 6) {
+        let cat = cols[0];
+        let qStr = cols[1];
+        let optA = cols[2];
+        let optB = cols[3];
+        let optC = cols[4];
+        let optD = cols[5];
+        let correctRaw = cols[6];
+        let diffRaw = cols[7];
+        let marksRaw = cols[8];
+
+        // Shift if no category column was provided
+        if (cols.length < 9 && !['Abstract Reasoning', 'Numerical Reasoning', 'Verbal Logic', 'Situational Judgement', 'Cognitive Speed', 'General Technical'].includes(cols[0])) {
+          cat = defaultCategory;
+          qStr = cols[0];
+          optA = cols[1];
+          optB = cols[2];
+          optC = cols[3];
+          optD = cols[4];
+          correctRaw = cols[5];
+          diffRaw = cols[6];
+        }
+
+        let correctIdx = 0;
+        if (correctRaw) {
+          const ca = correctRaw.trim().toUpperCase();
+          if (ca === 'A' || ca === '0') correctIdx = 0;
+          else if (ca === 'B' || ca === '1') correctIdx = 1;
+          else if (ca === 'C' || ca === '2') correctIdx = 2;
+          else if (ca === 'D' || ca === '3') correctIdx = 3;
+        }
+
+        const difficulty = diffRaw ? (parseInt(diffRaw) as 1 | 2 | 3) || defaultDifficulty : defaultDifficulty;
+        const marks = marksRaw ? parseInt(marksRaw) || defaultMarks : defaultMarks;
+
+        const opts = [optA || '', optB || '', optC || '', optD || ''];
+        const isValid = qStr.length > 2 && opts.every(o => o.trim().length > 0);
+
+        results.push({
+          id: `csv_${idx}_${Date.now()}`,
+          category: cat || defaultCategory,
+          difficulty: (difficulty >= 1 && difficulty <= 3) ? difficulty : defaultDifficulty,
+          marks,
+          question: qStr.trim(),
+          options: opts,
+          correctAnswer: correctIdx,
+          isValid,
+          error: isValid ? undefined : 'Missing question text or one of 4 options.'
+        });
+      }
+    });
+
+    return results;
+  };
+
+  const handleDownloadSampleCSV = () => {
+    const csvHeader = "Category,Question,OptionA,OptionB,OptionC,OptionD,CorrectAnswer,Difficulty,Marks\n";
+    const sampleRows = [
+      `"Numerical Reasoning","Complete the sequence: 4, 9, 19, 39, [bold]79[/bold], __. What is the next number?","159","158","160","149","A",2,3`,
+      `"Verbal Logic","Premise 1: All cybersecurity auditors hold CISA certifications. Premise 2: Some software engineers are auditors. What conclusion [underline]must[/underline] be valid?","All software engineers hold CISA certifications","Some software engineers hold CISA certifications","No software engineer holds a CISA certification","CISA certifications are restricted to auditors","B",2,2`,
+      `"Abstract Reasoning","Given matrix Row 1 [⬡ → ⬢ → ▲], Row 2 [◆ → ◈ → ▼], Row 3 [◼ → ◻ → __]. Which geometric shape completes the pattern?","◯","△","⬤","⬕","B",3,4`,
+      `"Situational Judgement","[Scenario]: A database migration fails in production. What is your immediate action?","Trigger rollback and notify team","Ignore failure","Blame junior developer","Delete log files","A",2,5`
+    ].join("\n");
+
+    const blob = new Blob([csvHeader + sampleRows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'HireLink_Psychometric_Questions_Template.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDownloadSampleJSON = () => {
+    const sampleData = [
+      {
+        category: "Numerical Reasoning",
+        difficulty: 2,
+        marks: 3,
+        question: "Complete the sequence: 4, 9, 19, 39, [bold]79[/bold], __. What is the next number?",
+        options: ["159", "158", "160", "149"],
+        correctAnswer: 0
+      },
+      {
+        category: "Verbal Logic",
+        difficulty: 1,
+        marks: 2,
+        question: "Premise 1: All cybersecurity auditors hold CISA certifications. Premise 2: Some software engineers are auditors. What conclusion [underline]must[/underline] be valid?",
+        options: ["All software engineers hold CISA certifications", "Some software engineers hold CISA certifications", "No software engineer holds a CISA certification", "CISA certifications are restricted to auditors"],
+        correctAnswer: 1
+      },
+      {
+        category: "Abstract Reasoning",
+        difficulty: 3,
+        marks: 4,
+        question: "Given matrix Row 1 [⬡ → ⬢ → ▲], Row 2 [◆ → ◈ → ▼], Row 3 [◼ → ◻ → __]. Which geometric shape completes the pattern?",
+        options: ["◯", "△", "⬤", "⬕"],
+        correctAnswer: 1
+      }
+    ];
+
+    const blob = new Blob([JSON.stringify(sampleData, null, 2)], { type: "application/json;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'HireLink_Psychometric_Questions_Template.json');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleParseBulkQuestions = () => {
+    if (!bulkQRawText.trim()) {
+      setBulkQErrorMsg("Please paste CSV/JSON question text or upload a file first.");
+      return;
+    }
+
+    setBulkQErrorMsg(null);
+    setBulkQSuccessMsg(null);
+
+    const parsed = parseBulkQuestions(bulkQRawText, bulkQDefaultCategory, bulkQDefaultDifficulty, bulkQDefaultMarks);
+    
+    // Duplicate check against existing globalQuestions
+    const checked = parsed.map(p => {
+      const isDup = globalQuestions.some(existing => 
+        getSimilarity(existing.question.toLowerCase(), p.question.toLowerCase()) > 0.80
+      );
+      return { ...p, isDuplicate: isDup };
+    });
+
+    setParsedBulkQuestions(checked);
+
+    if (checked.length === 0) {
+      setBulkQErrorMsg("Unable to parse any question records from input. Please check the CSV/JSON format.");
+    } else {
+      setBulkQSuccessMsg(`Parsed ${checked.length} questions. ${checked.filter(q => q.isValid).length} valid, ${checked.filter(q => q.isDuplicate).length} duplicates detected.`);
+    }
+  };
+
+  const handleFileUploadForBulkQuestions = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        setBulkQRawText(content);
+        const parsed = parseBulkQuestions(content, bulkQDefaultCategory, bulkQDefaultDifficulty, bulkQDefaultMarks);
+        const checked = parsed.map(p => {
+          const isDup = globalQuestions.some(existing => 
+            getSimilarity(existing.question.toLowerCase(), p.question.toLowerCase()) > 0.80
+          );
+          return { ...p, isDuplicate: isDup };
+        });
+        setParsedBulkQuestions(checked);
+        setBulkQSuccessMsg(`✓ File loaded: "${file.name}". Parsed ${checked.length} questions.`);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleRemoveParsedQuestion = (id: string) => {
+    setParsedBulkQuestions(prev => prev.filter(q => q.id !== id));
+  };
+
+  const handleConfirmUploadBulkQuestions = async () => {
+    const validQuestions = parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate);
+    if (validQuestions.length === 0) {
+      alert("No valid, non-duplicate questions available to upload. Please review parsed items.");
+      return;
+    }
+
+    setBulkQIsUploading(true);
+    setBulkQErrorMsg(null);
+    setBulkQSuccessMsg(null);
+
+    try {
+      let uploadedCount = 0;
+      for (const q of validQuestions) {
+        const hash = calculateSimpleHash(q.question);
+        const qId = `gq_bulk_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+        const newQuestion: GlobalQuestion = {
+          id: qId,
+          category: q.category,
+          difficulty: q.difficulty,
+          question: q.question.trim(),
+          options: q.options.map(o => o.trim()),
+          correctAnswer: q.correctAnswer,
+          marks: q.marks,
+          duplicateCheckHash: hash,
+          createdAt: new Date().toISOString(),
+          createdBy: 'Registrar (Bulk Upload)'
+        };
+
+        await setDoc(doc(db, 'globalQuestions', qId), newQuestion);
+        uploadedCount++;
+      }
+
+      setBulkQSuccessMsg(`🎉 Successfully batch registered ${uploadedCount} psychometric question items into the Master Question Pool!`);
+      setParsedBulkQuestions([]);
+      setBulkQRawText('');
+    } catch (err) {
+      console.error("Error bulk uploading questions:", err);
+      setBulkQErrorMsg("Failed to upload questions to database. Please try again.");
+    } finally {
+      setBulkQIsUploading(false);
     }
   };
 
@@ -534,19 +919,44 @@ export default function RegistrarPanel() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             
-            {/* Left Column: Register Question Form */}
+            {/* Left Column: Register Question Form or Bulk Upload */}
             <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                    <Plus className="h-4 w-4 text-indigo-600" />
-                    Register New Psychometric / Exam Question
+                    <BrainCircuit className="h-4 w-4 text-indigo-600" />
+                    Psychometric Question Registration
                   </h3>
                   <p className="text-[11px] text-slate-400">Registrar task to catalog validated question items into the master pool.</p>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                  Registrar Authority
-                </span>
+
+                {/* Entry Mode Switcher */}
+                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setQRegisterMode('single')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      qRegisterMode === 'single'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Single</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQRegisterMode('bulk')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      qRegisterMode === 'bulk'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Bulk Upload</span>
+                  </button>
+                </div>
               </div>
 
               {qSuccessMessage && (
@@ -566,6 +976,8 @@ export default function RegistrarPanel() {
                 </div>
               )}
 
+              {/* SINGLE QUESTION REGISTRATION FORM */}
+              {qRegisterMode === 'single' && (
               <form onSubmit={handleRegisterQuestion} className="space-y-4 text-xs">
                 
                 {/* Category & Difficulty */}
@@ -720,6 +1132,271 @@ export default function RegistrarPanel() {
                 </div>
 
               </form>
+              )}
+
+              {/* BULK UPLOAD QUESTIONS & ANSWERS MODE */}
+              {qRegisterMode === 'bulk' && (
+                <div className="space-y-5 text-xs">
+                  {/* Top Banner & Sample Downloads */}
+                  <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-slate-800 dark:text-white text-xs flex items-center gap-1.5">
+                          <Upload className="h-4 w-4 text-indigo-600" />
+                          Upload Questions & Answers in Bulk
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Upload CSV file, JSON file, or paste multi-line question data directly below.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDownloadSampleCSV}
+                          className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-indigo-600 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                        >
+                          <Download className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Sample CSV</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadSampleJSON}
+                          className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-indigo-600 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                        >
+                          <Download className="h-3.5 w-3.5 text-amber-600" />
+                          <span>Sample JSON</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* File Drag & Drop / Input Picker */}
+                    <div className="border-2 border-dashed border-slate-300 dark:border-slate-800 hover:border-indigo-500 rounded-xl p-4 text-center bg-white dark:bg-slate-900 transition-all">
+                      <input
+                        type="file"
+                        accept=".csv,.json,.txt"
+                        onChange={handleFileUploadForBulkQuestions}
+                        className="hidden"
+                        id="bulk_q_file_input"
+                      />
+                      <label htmlFor="bulk_q_file_input" className="cursor-pointer space-y-1 block">
+                        <div className="mx-auto w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                          <Upload className="h-5 w-5" />
+                        </div>
+                        <p className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                          Click to select or drag & drop .CSV or .JSON file
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Supports CSV with headers (Category, Question, OptionA, OptionB, OptionC, OptionD, CorrectAnswer, Difficulty, Marks) or JSON array.
+                        </p>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Default Parameters for items missing category/difficulty/marks */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">Default Discipline</label>
+                      <select
+                        value={bulkQDefaultCategory}
+                        onChange={(e) => setBulkQDefaultCategory(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-xs font-bold"
+                      >
+                        <option value="Abstract Reasoning">Abstract Reasoning</option>
+                        <option value="Numerical Reasoning">Numerical Reasoning</option>
+                        <option value="Verbal Logic">Verbal Logic</option>
+                        <option value="Situational Judgement">Situational Judgement</option>
+                        <option value="Cognitive Speed">Cognitive Speed</option>
+                        <option value="General Technical">General Technical</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">Default Difficulty</label>
+                      <select
+                        value={bulkQDefaultDifficulty}
+                        onChange={(e) => setBulkQDefaultDifficulty(parseInt(e.target.value) as 1 | 2 | 3)}
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-xs font-bold"
+                      >
+                        <option value={1}>L1 Basic</option>
+                        <option value={2}>L2 Moderate</option>
+                        <option value={3}>L3 Advanced</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">Default Marks</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={bulkQDefaultMarks}
+                        onChange={(e) => setBulkQDefaultMarks(parseInt(e.target.value) || 2)}
+                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Raw Text Input / Paste Box */}
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 text-[11px]">
+                      Direct CSV or JSON Raw Text
+                    </label>
+                    <textarea
+                      value={bulkQRawText}
+                      onChange={(e) => setBulkQRawText(e.target.value)}
+                      rows={5}
+                      placeholder={`Paste CSV or JSON questions here...\n\nExample CSV:\nCategory,Question,OptionA,OptionB,OptionC,OptionD,CorrectAnswer,Difficulty,Marks\n"Numerical Reasoning","What is 15% of 200?","20","30","40","50","B",2,3`}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 font-mono text-[11px] leading-relaxed focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      Click below to parse and validate items before storing.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleParseBulkQuestions}
+                      className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Parse & Validate Input</span>
+                    </button>
+                  </div>
+
+                  {/* Error / Success Notifications */}
+                  {bulkQSuccessMsg && (
+                    <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded-xl text-xs font-bold flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        {bulkQSuccessMsg}
+                      </span>
+                      <button onClick={() => setBulkQSuccessMsg(null)} className="text-emerald-700 hover:text-emerald-950 font-bold">✕</button>
+                    </div>
+                  )}
+
+                  {bulkQErrorMsg && (
+                    <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 rounded-xl text-xs font-bold flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+                        {bulkQErrorMsg}
+                      </span>
+                      <button onClick={() => setBulkQErrorMsg(null)} className="text-red-700 hover:text-red-950 font-bold">✕</button>
+                    </div>
+                  )}
+
+                  {/* Parsed Preview Table */}
+                  {parsedBulkQuestions.length > 0 && (
+                    <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center justify-between">
+                        <h5 className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                          <FileCode className="h-4 w-4 text-indigo-600" />
+                          Parsed Question Queue ({parsedBulkQuestions.length} Items)
+                        </h5>
+
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                          Ready to Upload: {parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length}
+                        </span>
+                      </div>
+
+                      <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                        {parsedBulkQuestions.map((pq, pIdx) => (
+                          <div 
+                            key={pq.id || pIdx} 
+                            className={`p-3 rounded-xl border text-xs space-y-1.5 transition-all ${
+                              !pq.isValid 
+                                ? 'bg-red-50/60 dark:bg-red-950/30 border-red-200 dark:border-red-800'
+                                : pq.isDuplicate 
+                                ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+                                : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                  {pq.category}
+                                </span>
+                                <span className="text-[10px] font-mono font-bold text-slate-500">
+                                  L{pq.difficulty} • {pq.marks} Marks
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {!pq.isValid && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-800 border border-red-200">
+                                    Invalid Format
+                                  </span>
+                                )}
+                                {pq.isDuplicate && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
+                                    <AlertTriangle className="h-3 w-3" /> Duplicate
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveParsedQuestion(pq.id)}
+                                  className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer p-0.5"
+                                  title="Remove from batch"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                              <FormattedQuestionText text={pq.question} />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-1 text-[11px] text-slate-600 dark:text-slate-400 font-mono">
+                              {pq.options.map((opt, oIdx) => (
+                                <div 
+                                  key={oIdx} 
+                                  className={`px-2 py-1 rounded border truncate ${
+                                    pq.correctAnswer === oIdx 
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 font-bold text-emerald-900 dark:text-emerald-200' 
+                                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                                  }`}
+                                >
+                                  <span>{String.fromCharCode(65 + oIdx)}. {opt}</span>
+                                  {pq.correctAnswer === oIdx && <span className="ml-1 text-emerald-600">✓</span>}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="pt-2 flex items-center justify-between">
+                        <span className="text-[11px] font-mono text-slate-400">
+                          Only valid, non-duplicate questions will be saved.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleConfirmUploadBulkQuestions}
+                          disabled={bulkQIsUploading || parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length === 0}
+                          className={`px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer ${
+                            bulkQIsUploading || parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length === 0
+                              ? 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          }`}
+                        >
+                          {bulkQIsUploading ? (
+                            <span>Registering Batch...</span>
+                          ) : (
+                            <>
+                              <CheckCircle className="h-4 w-4" />
+                              <span>
+                                Upload {parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length} Questions to Master Pool
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Right Column: Registered Master Question Bank Table */}
