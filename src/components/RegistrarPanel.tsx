@@ -104,6 +104,8 @@ export default function RegistrarPanel() {
   const [bulkQIsUploading, setBulkQIsUploading] = useState(false);
   const [bulkQSuccessMsg, setBulkQSuccessMsg] = useState<string | null>(null);
   const [bulkQErrorMsg, setBulkQErrorMsg] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [allowDuplicateUpload, setAllowDuplicateUpload] = useState(false);
 
   // Single Certificate Form states
   const [certName, setCertName] = useState('');
@@ -112,6 +114,7 @@ export default function RegistrarPanel() {
   const [certDescription, setCertDescription] = useState('');
   const [certSuccess, setCertSuccess] = useState<string | null>(null);
   const [editingCert, setEditingCert] = useState<AllowedCertificate | null>(null);
+  const [registerMode, setRegisterMode] = useState<'single' | 'bulk'>('single');
 
   // Bulk Certificate Form states
   const [bulkIssuer, setBulkIssuer] = useState('');
@@ -216,7 +219,7 @@ export default function RegistrarPanel() {
     setVal(currentVal + (currentVal && !currentVal.endsWith(' ') ? ' ' : '') + snippet);
   };
 
-  // Helper Parser for Bulk Question Upload
+  // Helper Parser for Bulk Question Upload (JSON, CSV, Delimited, Multiline)
   const parseBulkQuestions = (
     rawText: string,
     defaultCategory: string,
@@ -240,141 +243,250 @@ export default function RegistrarPanel() {
 
     const trimmed = rawText.trim();
 
-    // 1. Try JSON Array parsing
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      try {
-        const parsedArray = JSON.parse(trimmed);
-        if (Array.isArray(parsedArray)) {
-          parsedArray.forEach((item, idx) => {
-            const qText = item.question || item.q || item.Question || '';
-            let opts: string[] = [];
-            if (Array.isArray(item.options)) {
-              opts = item.options.map((o: any) => String(o).trim());
-            } else if (item.optionA || item.OptionA) {
-              opts = [
-                String(item.optionA || item.OptionA || '').trim(),
-                String(item.optionB || item.OptionB || '').trim(),
-                String(item.optionC || item.OptionC || '').trim(),
-                String(item.optionD || item.OptionD || '').trim(),
-              ];
-            }
-
-            let correctIdx = 0;
-            if (typeof item.correctAnswer === 'number') {
-              correctIdx = item.correctAnswer;
-            } else if (typeof item.correctAnswer === 'string') {
-              const ca = item.correctAnswer.trim().toUpperCase();
-              if (ca === 'A' || ca === '0') correctIdx = 0;
-              else if (ca === 'B' || ca === '1') correctIdx = 1;
-              else if (ca === 'C' || ca === '2') correctIdx = 2;
-              else if (ca === 'D' || ca === '3') correctIdx = 3;
-            }
-
-            const category = item.category || defaultCategory;
-            const difficulty = (item.difficulty === 1 || item.difficulty === 2 || item.difficulty === 3) ? item.difficulty : defaultDifficulty;
-            const marks = typeof item.marks === 'number' ? item.marks : defaultMarks;
-
-            const isValid = qText.length > 3 && opts.length >= 4 && opts.every(o => o.length > 0);
-            results.push({
-              id: `parse_json_${idx}_${Date.now()}`,
-              category,
-              difficulty,
-              marks,
-              question: qText.trim(),
-              options: opts.slice(0, 4),
-              correctAnswer: Math.min(Math.max(correctIdx, 0), 3),
-              isValid,
-              error: isValid ? undefined : 'Requires question statement and 4 non-empty option choices.'
-            });
-          });
-
-          return results;
-        }
-      } catch (e) {
-        // Fallback to CSV / Plaintext
+    // 1. Try JSON Parsing (Array or Wrapped Object like { questions: [...] })
+    try {
+      let parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        parsed = parsed.questions || parsed.data || parsed.items || parsed.questionList || parsed.results || [];
       }
+
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        parsed.forEach((item, idx) => {
+          if (!item || typeof item !== 'object') return;
+
+          const qText = String(item.question || item.q || item.Question || item.questionText || item.title || item.stem || '').trim();
+          let opts: string[] = [];
+
+          if (Array.isArray(item.options)) {
+            opts = item.options.map((o: any) => String(o).trim());
+          } else if (Array.isArray(item.choices)) {
+            opts = item.choices.map((o: any) => String(o).trim());
+          } else if (Array.isArray(item.answers)) {
+            opts = item.answers.map((o: any) => String(o).trim());
+          } else {
+            const optA = item.optionA || item.OptionA || item.a || item.A || '';
+            const optB = item.optionB || item.OptionB || item.b || item.B || '';
+            const optC = item.optionC || item.OptionC || item.c || item.C || '';
+            const optD = item.optionD || item.OptionD || item.d || item.D || '';
+            if (optA || optB || optC || optD) {
+              opts = [String(optA).trim(), String(optB).trim(), String(optC).trim(), String(optD).trim()];
+            }
+          }
+
+          let correctIdx = 0;
+          if (typeof item.correctAnswer === 'number') {
+            correctIdx = item.correctAnswer;
+          } else if (typeof item.correct === 'number') {
+            correctIdx = item.correct;
+          } else if (typeof item.answer === 'number') {
+            correctIdx = item.answer;
+          } else {
+            const caVal = String(item.correctAnswer || item.correct || item.answer || item.key || '').trim().toUpperCase();
+            if (caVal === 'A' || caVal === '0') correctIdx = 0;
+            else if (caVal === 'B' || caVal === '1') correctIdx = 1;
+            else if (caVal === 'C' || caVal === '2') correctIdx = 2;
+            else if (caVal === 'D' || caVal === '3') correctIdx = 3;
+            else {
+              const matchedOptIdx = opts.findIndex(o => o.toLowerCase() === caVal.toLowerCase());
+              if (matchedOptIdx !== -1) correctIdx = matchedOptIdx;
+            }
+          }
+
+          const category = String(item.category || item.discipline || defaultCategory).trim() || defaultCategory;
+          const diffVal = parseInt(item.difficulty || item.level || defaultDifficulty);
+          const difficulty = (diffVal === 1 || diffVal === 2 || diffVal === 3) ? (diffVal as 1 | 2 | 3) : defaultDifficulty;
+          const marks = parseInt(item.marks || item.score || defaultMarks) || defaultMarks;
+
+          const isValid = qText.length > 2 && opts.length >= 4 && opts.every(o => o.length > 0);
+          results.push({
+            id: `parse_json_${idx}_${Date.now()}`,
+            category,
+            difficulty,
+            marks,
+            question: qText,
+            options: opts.slice(0, 4),
+            correctAnswer: Math.min(Math.max(correctIdx, 0), 3),
+            isValid,
+            error: isValid ? undefined : 'Requires question statement and 4 non-empty option choices.'
+          });
+        });
+
+        if (results.length > 0) return results;
+      }
+    } catch (e) {
+      // Not JSON, fall back to CSV
     }
 
-    // 2. CSV / Line-by-Line parsing
-    const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    // 2. CSV / Delimited Parsing with quote & line-break support
+    const firstLine = trimmed.split(/\r?\n/)[0] || '';
+    let delimiter = ',';
+    if (firstLine.includes('\t')) delimiter = '\t';
+    else if ((firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length) delimiter = ';';
 
-    // Check header
-    const isCSVHeader = lines[0] && (lines[0].toLowerCase().includes('question') || lines[0].toLowerCase().includes('option'));
-    const dataLines = isCSVHeader ? lines.slice(1) : lines;
-
-    const parseCSVLine = (line: string): string[] => {
-      const result: string[] = [];
-      let current = '';
+    const parseCSVRows = (text: string, delim: string): string[][] => {
+      const rows: string[][] = [];
+      let currentRow: string[] = [];
+      let currentField = '';
       let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"' || char === "'") {
-          inQuotes = !inQuotes;
-        } else if (char === ',' && !inQuotes) {
-          result.push(current.trim().replace(/^["']|["']$/g, ''));
-          current = '';
+
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const nextChar = text[i + 1];
+
+        if (char === '"') {
+          if (inQuotes && nextChar === '"') {
+            currentField += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (char === delim && !inQuotes) {
+          currentRow.push(currentField.trim());
+          currentField = '';
+        } else if ((char === '\r' || char === '\n') && !inQuotes) {
+          if (char === '\r' && nextChar === '\n') i++;
+          currentRow.push(currentField.trim());
+          if (currentRow.some(f => f.length > 0)) {
+            rows.push(currentRow);
+          }
+          currentRow = [];
+          currentField = '';
         } else {
-          current += char;
+          currentField += char;
         }
       }
-      result.push(current.trim().replace(/^["']|["']$/g, ''));
-      return result;
+      if (currentField || currentRow.length > 0) {
+        currentRow.push(currentField.trim());
+        if (currentRow.some(f => f.length > 0)) {
+          rows.push(currentRow);
+        }
+      }
+      return rows;
     };
 
-    dataLines.forEach((line, idx) => {
-      if (!line) return;
-      const cols = parseCSVLine(line);
+    const rows = parseCSVRows(trimmed, delimiter);
+    if (rows.length === 0) return [];
 
-      if (cols.length >= 6) {
-        let cat = cols[0];
-        let qStr = cols[1];
-        let optA = cols[2];
-        let optB = cols[3];
-        let optC = cols[4];
-        let optD = cols[5];
-        let correctRaw = cols[6];
-        let diffRaw = cols[7];
-        let marksRaw = cols[8];
+    // Check Header Row
+    const headerRow = rows[0].map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const isHeader = headerRow.some(h => h.includes('question') || h.includes('option') || h.includes('category') || h.includes('correct'));
 
-        // Shift if no category column was provided
-        if (cols.length < 9 && !['Abstract Reasoning', 'Numerical Reasoning', 'Verbal Logic', 'Situational Judgement', 'Cognitive Speed', 'General Technical'].includes(cols[0])) {
+    let catCol = -1, qCol = -1, optACol = -1, optBCol = -1, optCCol = -1, optDCol = -1, correctCol = -1, diffCol = -1, marksCol = -1;
+
+    if (isHeader) {
+      headerRow.forEach((h, idx) => {
+        if (h.includes('category') || h.includes('discipline')) catCol = idx;
+        else if (h.includes('question') || h.includes('q') || h === 'text') qCol = idx;
+        else if (h.includes('optiona') || h.includes('opt1') || h === 'a') optACol = idx;
+        else if (h.includes('optionb') || h.includes('opt2') || h === 'b') optBCol = idx;
+        else if (h.includes('optionc') || h.includes('opt3') || h === 'c') optCCol = idx;
+        else if (h.includes('optiond') || h.includes('opt4') || h === 'd') optDCol = idx;
+        else if (h.includes('correct') || h.includes('answer') || h.includes('key')) correctCol = idx;
+        else if (h.includes('diff') || h.includes('level')) diffCol = idx;
+        else if (h.includes('mark') || h.includes('score') || h.includes('point')) marksCol = idx;
+      });
+    }
+
+    const dataRows = isHeader ? rows.slice(1) : rows;
+
+    dataRows.forEach((row, idx) => {
+      if (row.length === 0 || (row.length === 1 && !row[0])) return;
+
+      let cat = defaultCategory;
+      let qStr = '';
+      let optA = '', optB = '', optC = '', optD = '';
+      let correctRaw = '0';
+      let diffRaw = '';
+      let marksRaw = '';
+
+      if (isHeader && qCol !== -1) {
+        cat = catCol !== -1 && row[catCol] ? row[catCol] : defaultCategory;
+        qStr = row[qCol] || '';
+        optA = optACol !== -1 ? row[optACol] || '' : '';
+        optB = optBCol !== -1 ? row[optBCol] || '' : '';
+        optC = optCCol !== -1 ? row[optCCol] || '' : '';
+        optD = optDCol !== -1 ? row[optDCol] || '' : '';
+        correctRaw = correctCol !== -1 ? row[correctCol] || '0' : '0';
+        diffRaw = diffCol !== -1 ? row[diffCol] || '' : '';
+        marksRaw = marksCol !== -1 ? row[marksCol] || '' : '';
+      } else {
+        if (row.length >= 9) {
+          cat = row[0] || defaultCategory;
+          qStr = row[1] || '';
+          optA = row[2] || '';
+          optB = row[3] || '';
+          optC = row[4] || '';
+          optD = row[5] || '';
+          correctRaw = row[6] || '0';
+          diffRaw = row[7] || '';
+          marksRaw = row[8] || '';
+        } else if (row.length === 8) {
+          cat = row[0] || defaultCategory;
+          qStr = row[1] || '';
+          optA = row[2] || '';
+          optB = row[3] || '';
+          optC = row[4] || '';
+          optD = row[5] || '';
+          correctRaw = row[6] || '0';
+          diffRaw = row[7] || '';
+        } else if (row.length === 7) {
+          if (row[0].length < 30 && !row[0].includes('?')) {
+            cat = row[0];
+            qStr = row[1];
+            optA = row[2]; optB = row[3]; optC = row[4]; optD = row[5];
+            correctRaw = row[6];
+          } else {
+            cat = defaultCategory;
+            qStr = row[0];
+            optA = row[1]; optB = row[2]; optC = row[3]; optD = row[4];
+            correctRaw = row[5];
+            diffRaw = row[6];
+          }
+        } else if (row.length === 6) {
           cat = defaultCategory;
-          qStr = cols[0];
-          optA = cols[1];
-          optB = cols[2];
-          optC = cols[3];
-          optD = cols[4];
-          correctRaw = cols[5];
-          diffRaw = cols[6];
+          qStr = row[0];
+          optA = row[1]; optB = row[2]; optC = row[3]; optD = row[4];
+          correctRaw = row[5];
+        } else if (row.length === 5) {
+          cat = defaultCategory;
+          qStr = row[0];
+          optA = row[1]; optB = row[2]; optC = row[3]; optD = row[4];
+          correctRaw = '0';
         }
-
-        let correctIdx = 0;
-        if (correctRaw) {
-          const ca = correctRaw.trim().toUpperCase();
-          if (ca === 'A' || ca === '0') correctIdx = 0;
-          else if (ca === 'B' || ca === '1') correctIdx = 1;
-          else if (ca === 'C' || ca === '2') correctIdx = 2;
-          else if (ca === 'D' || ca === '3') correctIdx = 3;
-        }
-
-        const difficulty = diffRaw ? (parseInt(diffRaw) as 1 | 2 | 3) || defaultDifficulty : defaultDifficulty;
-        const marks = marksRaw ? parseInt(marksRaw) || defaultMarks : defaultMarks;
-
-        const opts = [optA || '', optB || '', optC || '', optD || ''];
-        const isValid = qStr.length > 2 && opts.every(o => o.trim().length > 0);
-
-        results.push({
-          id: `csv_${idx}_${Date.now()}`,
-          category: cat || defaultCategory,
-          difficulty: (difficulty >= 1 && difficulty <= 3) ? difficulty : defaultDifficulty,
-          marks,
-          question: qStr.trim(),
-          options: opts,
-          correctAnswer: correctIdx,
-          isValid,
-          error: isValid ? undefined : 'Missing question text or one of 4 options.'
-        });
       }
+
+      let correctIdx = 0;
+      if (correctRaw) {
+        const ca = correctRaw.trim().toUpperCase();
+        if (ca === 'A' || ca === '0') correctIdx = 0;
+        else if (ca === 'B' || ca === '1') correctIdx = 1;
+        else if (ca === 'C' || ca === '2') correctIdx = 2;
+        else if (ca === 'D' || ca === '3') correctIdx = 3;
+        else {
+          const optsArr = [optA, optB, optC, optD];
+          const matchIdx = optsArr.findIndex(o => o.trim().toLowerCase() === ca.toLowerCase());
+          if (matchIdx !== -1) correctIdx = matchIdx;
+        }
+      }
+
+      const diffVal = parseInt(diffRaw);
+      const difficulty = (diffVal === 1 || diffVal === 2 || diffVal === 3) ? (diffVal as 1 | 2 | 3) : defaultDifficulty;
+      const marks = parseInt(marksRaw) || defaultMarks;
+
+      const opts = [optA, optB, optC, optD].map(o => o.trim());
+      const isValid = qStr.trim().length > 2 && opts.every(o => o.length > 0);
+
+      results.push({
+        id: `csv_${idx}_${Date.now()}`,
+        category: cat.trim() || defaultCategory,
+        difficulty,
+        marks,
+        question: qStr.trim(),
+        options: opts,
+        correctAnswer: correctIdx,
+        isValid,
+        error: isValid ? undefined : 'Missing question text or one of 4 options.'
+      });
     });
 
     return results;
@@ -448,10 +560,10 @@ export default function RegistrarPanel() {
 
     const parsed = parseBulkQuestions(bulkQRawText, bulkQDefaultCategory, bulkQDefaultDifficulty, bulkQDefaultMarks);
     
-    // Duplicate check against existing globalQuestions
+    // Duplicate check with strict 0.92 similarity score
     const checked = parsed.map(p => {
       const isDup = globalQuestions.some(existing => 
-        getSimilarity(existing.question.toLowerCase(), p.question.toLowerCase()) > 0.80
+        getSimilarity(existing.question.toLowerCase(), p.question.toLowerCase()) > 0.92
       );
       return { ...p, isDuplicate: isDup };
     });
@@ -461,14 +573,11 @@ export default function RegistrarPanel() {
     if (checked.length === 0) {
       setBulkQErrorMsg("Unable to parse any question records from input. Please check the CSV/JSON format.");
     } else {
-      setBulkQSuccessMsg(`Parsed ${checked.length} questions. ${checked.filter(q => q.isValid).length} valid, ${checked.filter(q => q.isDuplicate).length} duplicates detected.`);
+      setBulkQSuccessMsg(`Parsed ${checked.length} questions. ${checked.filter(q => q.isValid).length} valid format, ${checked.filter(q => q.isDuplicate).length} duplicates detected.`);
     }
   };
 
-  const handleFileUploadForBulkQuestions = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processUploadedFile = (file: File) => {
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target?.result as string;
@@ -477,15 +586,41 @@ export default function RegistrarPanel() {
         const parsed = parseBulkQuestions(content, bulkQDefaultCategory, bulkQDefaultDifficulty, bulkQDefaultMarks);
         const checked = parsed.map(p => {
           const isDup = globalQuestions.some(existing => 
-            getSimilarity(existing.question.toLowerCase(), p.question.toLowerCase()) > 0.80
+            getSimilarity(existing.question.toLowerCase(), p.question.toLowerCase()) > 0.92
           );
           return { ...p, isDuplicate: isDup };
         });
         setParsedBulkQuestions(checked);
-        setBulkQSuccessMsg(`✓ File loaded: "${file.name}". Parsed ${checked.length} questions.`);
+        setBulkQSuccessMsg(`✓ File loaded: "${file.name}". Parsed ${checked.length} question(s). Click Upload to save to Master Pool.`);
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleFileUploadForBulkQuestions = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processUploadedFile(file);
+    e.target.value = ''; // Reset input value so re-uploading the same file works
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processUploadedFile(file);
+    }
   };
 
   const handleRemoveParsedQuestion = (id: string) => {
@@ -493,9 +628,9 @@ export default function RegistrarPanel() {
   };
 
   const handleConfirmUploadBulkQuestions = async () => {
-    const validQuestions = parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate);
+    const validQuestions = parsedBulkQuestions.filter(q => q.isValid && (!q.isDuplicate || allowDuplicateUpload));
     if (validQuestions.length === 0) {
-      alert("No valid, non-duplicate questions available to upload. Please review parsed items.");
+      alert("No valid questions available to upload. Please review parsed items or check 'Allow Duplicates'.");
       return;
     }
 
@@ -525,7 +660,7 @@ export default function RegistrarPanel() {
         uploadedCount++;
       }
 
-      setBulkQSuccessMsg(`🎉 Successfully batch registered ${uploadedCount} psychometric question items into the Master Question Pool!`);
+      setBulkQSuccessMsg(`🎉 Successfully uploaded ${uploadedCount} psychometric question(s) to the Master Question Pool! Numbers update automatically.`);
       setParsedBulkQuestions([]);
       setBulkQRawText('');
     } catch (err) {
@@ -1171,7 +1306,16 @@ export default function RegistrarPanel() {
                     </div>
 
                     {/* File Drag & Drop / Input Picker */}
-                    <div className="border-2 border-dashed border-slate-300 dark:border-slate-800 hover:border-indigo-500 rounded-xl p-4 text-center bg-white dark:bg-slate-900 transition-all">
+                    <div 
+                      onDragOver={handleDragOver}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                      className={`border-2 border-dashed rounded-xl p-4 text-center transition-all cursor-pointer ${
+                        isDraggingFile 
+                          ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/40 ring-2 ring-indigo-400' 
+                          : 'border-slate-300 dark:border-slate-800 hover:border-indigo-500 bg-white dark:bg-slate-900'
+                      }`}
+                    >
                       <input
                         type="file"
                         accept=".csv,.json,.txt"
@@ -1184,7 +1328,7 @@ export default function RegistrarPanel() {
                           <Upload className="h-5 w-5" />
                         </div>
                         <p className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                          Click to select or drag & drop .CSV or .JSON file
+                          {isDraggingFile ? 'Drop CSV or JSON file here to parse...' : 'Click to select or drag & drop .CSV or .JSON file'}
                         </p>
                         <p className="text-[10px] text-slate-400">
                           Supports CSV with headers (Category, Question, OptionA, OptionB, OptionC, OptionD, CorrectAnswer, Difficulty, Marks) or JSON array.
@@ -1295,9 +1439,22 @@ export default function RegistrarPanel() {
                           Parsed Question Queue ({parsedBulkQuestions.length} Items)
                         </h5>
 
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                          Ready to Upload: {parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length}
-                        </span>
+                        <div className="flex items-center gap-3">
+                          {parsedBulkQuestions.some(q => q.isDuplicate) && (
+                            <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-400 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={allowDuplicateUpload}
+                                onChange={(e) => setAllowDuplicateUpload(e.target.checked)}
+                                className="rounded text-amber-600 focus:ring-amber-500 h-3.5 w-3.5 cursor-pointer"
+                              />
+                              <span>Force Include Duplicates</span>
+                            </label>
+                          )}
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                            Ready to Upload: {parsedBulkQuestions.filter(q => q.isValid && (!q.isDuplicate || allowDuplicateUpload)).length}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
@@ -1369,14 +1526,14 @@ export default function RegistrarPanel() {
 
                       <div className="pt-2 flex items-center justify-between">
                         <span className="text-[11px] font-mono text-slate-400">
-                          Only valid, non-duplicate questions will be saved.
+                          Real-time catalog counts and database update automatically upon completion.
                         </span>
                         <button
                           type="button"
                           onClick={handleConfirmUploadBulkQuestions}
-                          disabled={bulkQIsUploading || parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length === 0}
+                          disabled={bulkQIsUploading || parsedBulkQuestions.filter(q => q.isValid && (!q.isDuplicate || allowDuplicateUpload)).length === 0}
                           className={`px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer ${
-                            bulkQIsUploading || parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length === 0
+                            bulkQIsUploading || parsedBulkQuestions.filter(q => q.isValid && (!q.isDuplicate || allowDuplicateUpload)).length === 0
                               ? 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
                               : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                           }`}
@@ -1387,7 +1544,7 @@ export default function RegistrarPanel() {
                             <>
                               <CheckCircle className="h-4 w-4" />
                               <span>
-                                Upload {parsedBulkQuestions.filter(q => q.isValid && !q.isDuplicate).length} Questions to Master Pool
+                                Upload {parsedBulkQuestions.filter(q => q.isValid && (!q.isDuplicate || allowDuplicateUpload)).length} Question(s) to Master Pool
                               </span>
                             </>
                           )}
