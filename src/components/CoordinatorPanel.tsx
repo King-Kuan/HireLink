@@ -14,7 +14,7 @@ import {
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
 import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { GlobalQuestion, Company, ProctoringEvent } from '../types';
-import { isCategoryMatch, normalizeCategory } from '../utils/categoryUtils';
+import { isCategoryMatch, normalizeCategory, PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
   Plus, 
   Building2, 
@@ -67,7 +67,7 @@ export default function CoordinatorPanel() {
   const [qCategoryFilter, setQCategoryFilter] = useState('all');
 
   // New Question form states
-  const [category, setCategory] = useState('Cognitive Ability');
+  const [category, setCategory] = useState('Abstract Reasoning');
   const [difficulty, setDifficulty] = useState<1 | 2 | 3>(2);
   const [questionText, setQuestionText] = useState('');
   const [optionA, setOptionA] = useState('');
@@ -492,14 +492,7 @@ export default function CoordinatorPanel() {
   });
 
   // Calculate question counts per category for Coordinator warning
-  const REQUIRED_CATEGORIES = [
-    "Cognitive Ability",
-    "Work Ethic & Conscientiousness",
-    "Emotional Stability & Stress Tolerance",
-    "Agreeableness & Team Fit",
-    "Openness to Experience",
-    "Integrity & Counterproductive Work Behavior"
-  ];
+  const REQUIRED_CATEGORIES = PRIMARY_CATEGORY_IDS;
 
   const currentPool = questions.length > 0 ? questions : (seedQuestions as any[]);
   const categoryCounts = REQUIRED_CATEGORIES.map(cat => {
@@ -990,14 +983,13 @@ export default function CoordinatorPanel() {
                   <select 
                     value={category} 
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold"
                   >
-                    <option value="Cognitive Ability">Cognitive Ability</option>
-                    <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
-                    <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
-                    <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
-                    <option value="Openness to Experience">Openness to Experience</option>
-                    <option value="Integrity & Counterproductive Work Behavior">Integrity & Counterproductive Work Behavior</option>
+                    {PSYCHOMETRIC_CATEGORIES.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name} ({cat.subLabel.split(',')[0]})
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -1093,15 +1085,14 @@ export default function CoordinatorPanel() {
                 <select
                   value={qCategoryFilter}
                   onChange={(e) => setQCategoryFilter(e.target.value)}
-                  className="px-2 py-1.5 text-[11px] border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                  className="px-2 py-1.5 text-[11px] border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold"
                 >
-                  <option value="all">All Categories</option>
-                  <option value="Cognitive Ability">Cognitive Ability</option>
-                  <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
-                  <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
-                  <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
-                  <option value="Openness to Experience">Openness to Experience</option>
-                  <option value="Integrity & Counterproductive Work Behavior">Integrity & Counterproductive Work Behavior</option>
+                  <option value="all">All Categories ({PRIMARY_CATEGORY_IDS.length})</option>
+                  {PSYCHOMETRIC_CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

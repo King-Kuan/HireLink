@@ -13,7 +13,7 @@ import { db, calculateSimpleHash, getSimilarity } from '../firebase';
 import { Candidate, AllowedCertificate, GlobalQuestion } from '../types';
 import PsychometricQuestionToolbar from './PsychometricQuestionToolbar';
 import FormattedQuestionText from './FormattedQuestionText';
-import { normalizeCategory, isCategoryMatch } from '../utils/categoryUtils';
+import { normalizeCategory, isCategoryMatch, PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
   Plus, 
   Award, 
@@ -1141,6 +1141,10 @@ export default function RegistrarPanel() {
                       <option value="Situational Judgement">Situational Judgement (SJR)</option>
                       <option value="Cognitive Speed">Cognitive Speed & Attention</option>
                       <option value="General Technical">General Technical / Domain Knowledge</option>
+                      <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
+                      <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
+                      <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
+                      <option value="Integrity & Compliance">Integrity & Compliance</option>
                     </select>
                   </div>
 
@@ -1372,6 +1376,10 @@ export default function RegistrarPanel() {
                         <option value="Situational Judgement">Situational Judgement</option>
                         <option value="Cognitive Speed">Cognitive Speed</option>
                         <option value="General Technical">General Technical</option>
+                        <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
+                        <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
+                        <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
+                        <option value="Integrity & Compliance">Integrity & Compliance</option>
                       </select>
                     </div>
 
@@ -1604,12 +1612,7 @@ export default function RegistrarPanel() {
               <div className="flex flex-wrap gap-1.5">
                 {[
                   'all',
-                  'Abstract Reasoning',
-                  'Numerical Reasoning',
-                  'Verbal Logic',
-                  'Situational Judgement',
-                  'Cognitive Speed',
-                  'General Technical'
+                  ...PRIMARY_CATEGORY_IDS
                 ].map((cat) => (
                   <button
                     key={cat}

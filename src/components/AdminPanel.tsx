@@ -16,7 +16,7 @@ import {
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
 import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { GlobalQuestion, Company, Exam } from '../types';
-import { normalizeCategory } from '../utils/categoryUtils';
+import { normalizeCategory, PSYCHOMETRIC_CATEGORIES } from '../utils/categoryUtils';
 import { 
   ShieldAlert, 
   Plus, 
@@ -74,7 +74,7 @@ export default function AdminPanel() {
   const [directorId, setDirectorId] = useState('director_user');
 
   // New Question form states
-  const [category, setCategory] = useState('Cognitive Ability');
+  const [category, setCategory] = useState('Abstract Reasoning');
   const [difficulty, setDifficulty] = useState<1 | 2 | 3>(2);
   const [questionText, setQuestionText] = useState('');
   const [optionA, setOptionA] = useState('');
@@ -1267,12 +1267,13 @@ export default function AdminPanel() {
                 <select 
                   value={category} 
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl bg-white dark:bg-slate-800 text-slate-100"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-750 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold"
                 >
-                  <option value="Cognitive Ability">Cognitive Ability</option>
-                  <option value="Work Ethic & Conscientiousness">Work Ethic & Conscientiousness</option>
-                  <option value="Emotional Stability & Stress Tolerance">Emotional Stability & Stress Tolerance</option>
-                  <option value="Agreeableness & Team Fit">Agreeableness & Team Fit</option>
+                  {PSYCHOMETRIC_CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name} ({cat.subLabel.split(',')[0]})
+                    </option>
+                  ))}
                 </select>
               </div>
 

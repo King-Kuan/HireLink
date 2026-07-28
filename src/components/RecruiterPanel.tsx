@@ -16,6 +16,7 @@ import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
+import { PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
   Job, 
   Application, 
@@ -195,6 +196,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [psychometricRequired, setPsychometricRequired] = useState(true);
   const [distribution, setDistribution] = useState<'balanced' | 'analytical' | 'intermediate' | 'contrast' | 'uniform'>('balanced');
   const [passScore, setPassScore] = useState(60);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(PRIMARY_CATEGORY_IDS);
   const [examSiteUrl, setExamSiteUrl] = useState('https://exams.kigalitech.rw/software-eng');
   const [examDuration, setExamDuration] = useState(60);
   const [examPassScore, setExamPassScore] = useState(70);
@@ -421,7 +423,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         psychometricConfig: {
           distribution,
           passScore,
-          categories: ["Cognitive Ability", "Work Ethic & Conscientiousness", "Emotional Stability & Stress Tolerance"]
+          categories: selectedCategories.length > 0 ? selectedCategories : PRIMARY_CATEGORY_IDS
         },
         examSiteUrl,
         examDurationMinutes: examDuration,
@@ -1051,6 +1053,65 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     onChange={(e) => setPassScore(parseInt(e.target.value))}
                     className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
                   />
+                </div>
+
+                {/* Standard Psychometric Test Sectors Selector */}
+                <div className="md:col-span-2 bg-indigo-50/50 dark:bg-indigo-950/20 p-4 rounded-xl border border-indigo-100 dark:border-indigo-900/40 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-black text-indigo-950 dark:text-indigo-200 uppercase tracking-wider">
+                      Included Industry Recruitment Test Sectors ({selectedCategories.length}/{PSYCHOMETRIC_CATEGORIES.length})
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategories(PRIMARY_CATEGORY_IDS)}
+                        className="text-[10px] text-indigo-600 dark:text-indigo-400 font-extrabold hover:underline cursor-pointer"
+                      >
+                        Select All 10 Sectors
+                      </button>
+                      <span className="text-slate-300">|</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategories([])}
+                        className="text-[10px] text-slate-500 font-extrabold hover:underline cursor-pointer"
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Questions will be dynamically sampled from the central bank across these selected categories for every candidate.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+                    {PSYCHOMETRIC_CATEGORIES.map((cat) => {
+                      const isSelected = selectedCategories.includes(cat.id);
+                      return (
+                        <label
+                          key={cat.id}
+                          className={`flex items-center gap-2 p-2 rounded-lg border text-xs font-bold cursor-pointer transition-all ${
+                            isSelected
+                              ? 'bg-white dark:bg-slate-800 border-indigo-500 text-indigo-950 dark:text-indigo-100 shadow-2xs'
+                              : 'bg-slate-100/70 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedCategories(prev => [...prev, cat.id]);
+                              } else {
+                                setSelectedCategories(prev => prev.filter(id => id !== cat.id));
+                              }
+                            }}
+                            className="rounded text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span className="truncate" title={`${cat.name}: ${cat.subLabel}`}>{cat.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
