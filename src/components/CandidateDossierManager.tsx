@@ -6,7 +6,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Job, Application, Candidate } from '../types';
-import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
+import { generateCandidateDossierPDF, generatePsychometricReportPDF, generateMotivationLetterPDF } from '../utils/pdfGenerator';
 import JSZip from 'jszip';
 import { 
   FolderArchive, 
@@ -1051,6 +1051,135 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
 
             {/* Modal Body */}
             <div className="space-y-4 text-xs">
+              {/* Submitted Application Documents & Evaluation Cards */}
+              {previewCandidate.application && (
+                <div className="bg-indigo-50/60 dark:bg-indigo-950/30 p-4 rounded-xl border border-indigo-100 dark:border-indigo-900/50 space-y-3">
+                  <p className="text-xs font-black text-indigo-950 dark:text-indigo-200 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileCheck className="h-4 w-4 text-indigo-600" />
+                    Submitted Candidate Documents & Evaluation Records
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {/* 1. Psychometric Test Results */}
+                    <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">🧠 Psychometric Assessment</span>
+                        <span className="font-black text-emerald-600 text-xs">
+                          {previewCandidate.application?.psychometricScore !== undefined ? `${previewCandidate.application.psychometricScore}/100 Marks` : 'N/A'}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-500">
+                        Status: {previewCandidate.application?.psychometricPassed ? '✓ Passed Requirement' : 'Pending / Not Passed'}
+                      </p>
+                      {previewCandidate.application?.psychometricCategoryScores && previewCandidate.application.psychometricCategoryScores.length > 0 && (
+                        <div className="space-y-1 pt-1 border-t border-slate-100 text-[10px]">
+                          {previewCandidate.application.psychometricCategoryScores.map((cs, idx) => (
+                            <div key={idx} className="flex justify-between text-slate-600">
+                              <span className="truncate max-w-[140px]">{cs.category}:</span>
+                              <span className="font-bold">{cs.earnedMarks}/{cs.maxMarks} ({cs.percentage}%)</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => generatePsychometricReportPDF(previewCandidate.application, previewCandidate.job, previewCandidate.candidate)}
+                        className="w-full mt-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>Download Psychometric Report (PDF)</span>
+                      </button>
+                    </div>
+
+                    {/* 2. Application / Motivation Letter */}
+                    <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">✉️ Application / Motivation Letter</span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {previewCandidate.application?.motivationLetterSubmittedAt ? 'Submitted' : 'Pending'}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 truncate" title={previewCandidate.application?.motivationLetterRecipient || previewCandidate.job?.motivationLetterRecipient}>
+                        To: {previewCandidate.application?.motivationLetterRecipient || previewCandidate.job?.motivationLetterRecipient || 'Hiring Directorate'}
+                      </p>
+                      {previewCandidate.application?.motivationLetterText && (
+                        <p className="text-[10px] text-slate-600 italic line-clamp-2 bg-slate-50 p-1.5 rounded border border-slate-100">
+                          "{previewCandidate.application.motivationLetterText}"
+                        </p>
+                      )}
+                      <div className="flex gap-1 pt-1">
+                        {previewCandidate.application?.motivationLetterText && (
+                          <button
+                            type="button"
+                            onClick={() => generateMotivationLetterPDF(previewCandidate.application, previewCandidate.job, previewCandidate.candidate)}
+                            className="flex-1 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>Download Letter PDF</span>
+                          </button>
+                        )}
+                        {previewCandidate.application?.motivationLetterUrl && (
+                          <a
+                            href={previewCandidate.application.motivationLetterUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex-1 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded-lg transition-all flex items-center justify-center gap-1"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>View Attachment</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 3. Curriculum Vitae (CV) */}
+                    <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">📄 Curriculum Vitae (CV)</span>
+                      </div>
+                      <p className="text-[10px] text-slate-500">Official candidate CV on file</p>
+                      {(previewCandidate.candidate?.cvUrl || previewCandidate.application?.cvUrl) ? (
+                        <a
+                          href={previewCandidate.candidate?.cvUrl || previewCandidate.application?.cvUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full mt-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg transition-all flex items-center justify-center gap-1"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>View / Download CV File</span>
+                        </a>
+                      ) : (
+                        <p className="text-[10px] text-slate-400 italic">No CV file attached</p>
+                      )}
+                    </div>
+
+                    {/* 4. Certificate Record */}
+                    <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">🎓 Required Certificate</span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${previewCandidate.application?.certificateMatch ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {previewCandidate.application?.certificateMatch ? 'Matched' : 'Pending Check'}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 truncate">{previewCandidate.job?.requiredCertificate || 'Standard Qualification'}</p>
+                      {(previewCandidate.candidate?.certificateUrl || previewCandidate.application?.certificateUrl) ? (
+                        <a
+                          href={previewCandidate.candidate?.certificateUrl || previewCandidate.application?.certificateUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full mt-2 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 text-[10px] font-bold rounded-lg transition-all flex items-center justify-center gap-1"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>View Certificate File</span>
+                        </a>
+                      ) : (
+                        <p className="text-[10px] text-slate-400 italic">No certificate attachment</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-2">
                 <p className="text-indigo-600 font-bold uppercase tracking-wider text-[10px]">Candidate Profile Snapshot</p>
                 <div className="grid grid-cols-2 gap-2 text-slate-700">

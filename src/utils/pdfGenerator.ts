@@ -117,6 +117,238 @@ async function fetchBinaryAsset(url: string): Promise<{ buffer: ArrayBuffer; con
 }
 
 /**
+ * Builds the single-page Psychometric Test Results HTML container for PDF rendering.
+ */
+export async function buildPsychometricResultElement(app: any, job: any, cand: any): Promise<HTMLElement> {
+  const candidateName = cand?.name || app?.candidateName || 'Candidate';
+  const email = cand?.email || app?.candidateEmail || 'N/A';
+  const phone = cand?.phone || app?.candidatePhone || 'N/A';
+  const idCard = cand?.idCardNumber || app?.candidateIdCardNumber || 'N/A';
+  const jobTitle = job?.title || app?.jobTitle || 'Target Position';
+  const companyName = job?.companyName || app?.companyName || 'HireLink Partner Organization';
+
+  const psychScore = app?.psychometricScore !== undefined ? app.psychometricScore : 0;
+  const passScoreReq = job?.psychometricConfig?.passScore || 60;
+  const passed = app?.psychometricPassed !== undefined ? app.psychometricPassed : (psychScore >= passScoreReq);
+  const completedDate = app?.psychometricCompletedAt ? new Date(app.psychometricCompletedAt).toLocaleDateString() : new Date().toLocaleDateString();
+
+  const categoryScores: any[] = app?.psychometricCategoryScores || [];
+
+  const container = document.createElement('div');
+  container.id = 'psychometric_result_container';
+  container.style.cssText = `
+    width: 794px;
+    height: 1123px;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    padding: 36px 40px;
+    box-sizing: border-box;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 99999;
+    opacity: 1;
+    overflow: hidden;
+    pointer-events: none;
+  `;
+
+  let categoriesHtml = '';
+  if (categoryScores && categoryScores.length > 0) {
+    categoriesHtml = categoryScores.map((cs) => `
+      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-weight: 700; font-size: 13px; color: #1e293b;">${cs.category}</span>
+          <span style="font-weight: 800; font-size: 13px; color: ${cs.percentage >= passScoreReq ? '#059669' : '#dc2626'};">
+            ${cs.earnedMarks} / ${cs.maxMarks} Marks (${cs.percentage}%)
+          </span>
+        </div>
+        <div style="width: 100%; height: 8px; background-color: #e2e8f0; border-radius: 999px; overflow: hidden;">
+          <div style="width: ${cs.percentage}%; height: 100%; background-color: ${cs.percentage >= passScoreReq ? '#10b981' : '#f43f5e'}; border-radius: 999px;"></div>
+        </div>
+      </div>
+    `).join('');
+  } else {
+    categoriesHtml = `
+      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; text-align: center; color: #64748b; font-size: 12px;">
+        Overall evaluated score recorded: <strong>${psychScore}%</strong> (Individual category breakdown logged in system).
+      </div>
+    `;
+  }
+
+  container.innerHTML = `
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #4f46e5; padding-bottom: 16px; margin-bottom: 24px;">
+      <div>
+        <div style="font-size: 20px; font-weight: 900; color: #4f46e5; letter-spacing: -0.5px;">HIRELINK ASSESSMENT SYSTEM</div>
+        <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 1px;">Official Psychometric Evaluation Report</div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 10px; font-weight: 700; color: #059669; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 999px; display: inline-block;">
+          ✓ VERIFIED SYSTEM RECORD
+        </div>
+        <div style="font-size: 10px; color: #94a3b8; margin-top: 4px;">Date: ${completedDate}</div>
+      </div>
+    </div>
+
+    <!-- Candidate & Job Summary Header -->
+    <div style="background-color: #1e1b4b; color: #ffffff; border-radius: 16px; padding: 20px 24px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <div style="font-size: 18px; font-weight: 800; margin-bottom: 4px;">${candidateName}</div>
+        <div style="font-size: 12px; color: #a5b4fc; font-family: monospace;">NID: ${idCard} | Email: ${email}</div>
+        <div style="font-size: 12px; color: #c7d2fe; margin-top: 6px;">Target Role: <strong>${jobTitle}</strong> (${companyName})</div>
+      </div>
+      <div style="text-align: center; background-color: #312e81; padding: 14px 20px; border-radius: 14px; border: 1px solid #4338ca;">
+        <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #a5b4fc; font-weight: 700;">OVERALL PSYCHOMETRIC SCORE</div>
+        <div style="font-size: 32px; font-weight: 900; color: ${passed ? '#34d399' : '#f87171'}; margin: 2px 0;">
+          ${psychScore} / 100
+        </div>
+        <div style="font-size: 10px; font-weight: 800; color: ${passed ? '#6ee7b7' : '#fca5a5'}; text-transform: uppercase;">
+          ${passed ? '✓ PASSED REQUIREMENT' : '⚠️ BELOW THRESHOLD'} (Min ${passScoreReq}%)
+        </div>
+      </div>
+    </div>
+
+    <!-- Category Performance Section -->
+    <div style="margin-bottom: 24px;">
+      <h3 style="font-size: 14px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px;">
+        Evaluated Behavioral & Cognitive Category Scores
+      </h3>
+      ${categoriesHtml}
+    </div>
+
+    <!-- Validation Footer -->
+    <div style="position: absolute; bottom: 36px; left: 40px; right: 40px; border-top: 1px solid #e2e8f0; padding-top: 14px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #64748b;">
+      <div>
+        <p style="margin: 0; font-weight: 700; color: #334155;">HireLink Psychometric Engine v4.2</p>
+        <p style="margin: 2px 0 0 0;">Authenticated test session result logged in immutable candidate dossier database.</p>
+      </div>
+      <div style="text-align: right;">
+        <div style="border-bottom: 1px solid #cbd5e1; width: 140px; margin-bottom: 4px; display: inline-block;"></div>
+        <p style="margin: 0; font-weight: 700; color: #334155;">Automated Registrar Seal</p>
+      </div>
+    </div>
+  `;
+
+  return container;
+}
+
+/**
+ * Builds the single-page Application / Motivation Letter HTML container for PDF rendering.
+ */
+export async function buildMotivationLetterElement(app: any, job: any, cand: any): Promise<HTMLElement> {
+  const candidateName = cand?.name || app?.candidateName || 'Candidate';
+  const email = cand?.email || app?.candidateEmail || 'N/A';
+  const phone = cand?.phone || app?.candidatePhone || 'N/A';
+  const idCard = cand?.idCardNumber || app?.candidateIdCardNumber || 'N/A';
+  const jobTitle = job?.title || app?.jobTitle || 'Target Position';
+  const companyName = job?.companyName || app?.companyName || 'HireLink Partner Organization';
+
+  const recipientTitle = app?.motivationLetterRecipient || job?.motivationLetterRecipient || 'The Hiring Manager / Recruitment Directorate';
+  const letterText = app?.motivationLetterText || 'No typed text included.';
+  const submittedDate = app?.motivationLetterSubmittedAt ? new Date(app.motivationLetterSubmittedAt).toLocaleDateString() : new Date().toLocaleDateString();
+
+  const container = document.createElement('div');
+  container.id = 'motivation_letter_container';
+  container.style.cssText = `
+    width: 794px;
+    height: 1123px;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    padding: 40px 48px;
+    box-sizing: border-box;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 99999;
+    opacity: 1;
+    overflow: hidden;
+    pointer-events: none;
+  `;
+
+  container.innerHTML = `
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 28px;">
+      <div>
+        <div style="font-size: 22px; font-weight: 900; color: #0f172a;">${candidateName}</div>
+        <div style="font-size: 11px; color: #475569; margin-top: 4px;">
+          Email: ${email} | Phone: ${phone} | NID: ${idCard}
+        </div>
+      </div>
+      <div style="text-align: right; font-size: 11px; color: #475569;">
+        <div style="font-weight: 700; color: #0f172a;">Date: ${submittedDate}</div>
+        <div>Location: Rwanda</div>
+      </div>
+    </div>
+
+    <!-- Recipient Address Section -->
+    <div style="margin-bottom: 24px; font-size: 13px; line-height: 1.6; color: #1e293b;">
+      <div style="font-weight: 800; font-size: 14px; color: #0f172a;">TO: ${recipientTitle.toUpperCase()}</div>
+      <div style="font-weight: 700; color: #334155;">${companyName}</div>
+      <div style="color: #64748b; font-size: 12px;">RE: Official Application & Motivation Letter for the position of <strong>${jobTitle}</strong></div>
+    </div>
+
+    <!-- Letter Subject Line -->
+    <div style="background-color: #f1f5f9; border-left: 4px solid #4f46e5; padding: 10px 14px; margin-bottom: 20px; font-size: 13px; font-weight: 800; color: #1e1b4b;">
+      SUBJECT: APPLICATION / MOTIVATION LETTER FOR ${jobTitle.toUpperCase()}
+    </div>
+
+    <!-- Letter Content Body -->
+    <div style="font-size: 12px; line-height: 1.8; color: #334155; white-space: pre-wrap; margin-bottom: 36px; min-height: 400px;">
+${letterText}
+    </div>
+
+    <!-- Sign-off -->
+    <div style="margin-top: 24px; font-size: 12px; color: #1e293b;">
+      <div style="margin-bottom: 24px;">Respectfully submitted,</div>
+      <div style="font-weight: 800; font-size: 14px; color: #0f172a;">${candidateName}</div>
+      <div style="font-size: 11px; color: #64748b;">Applicant ID Card: ${idCard}</div>
+    </div>
+
+    <!-- Footer Seal -->
+    <div style="position: absolute; bottom: 40px; left: 48px; right: 48px; border-top: 1px solid #e2e8f0; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #94a3b8;">
+      <div>HireLink Candidate Dossier Submissions Engine</div>
+      <div>Official Document Signature Logged</div>
+    </div>
+  `;
+
+  return container;
+}
+
+export const generatePsychometricReportPDF = async (app: any, job: any, candidate: any) => {
+  const psychEl = await buildPsychometricResultElement(app, job, candidate);
+  document.body.appendChild(psychEl);
+  await new Promise((r) => setTimeout(r, 250));
+
+  const opt = {
+    margin: 0,
+    filename: `Psychometric_Results_${(candidate?.name || app?.candidateName || 'Candidate').replace(/\s+/g, '_')}.pdf`,
+    image: { type: 'jpeg' as const, quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, allowTaint: true, logging: false, width: 794, height: 1123 },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const }
+  };
+
+  await html2pdf().set(opt).from(psychEl).save();
+  if (psychEl.parentNode) psychEl.parentNode.removeChild(psychEl);
+};
+
+export const generateMotivationLetterPDF = async (app: any, job: any, candidate: any) => {
+  const motEl = await buildMotivationLetterElement(app, job, candidate);
+  document.body.appendChild(motEl);
+  await new Promise((r) => setTimeout(r, 250));
+
+  const opt = {
+    margin: 0,
+    filename: `Application_Letter_${(candidate?.name || app?.candidateName || 'Candidate').replace(/\s+/g, '_')}.pdf`,
+    image: { type: 'jpeg' as const, quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, allowTaint: true, logging: false, width: 794, height: 1123 },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const }
+  };
+
+  await html2pdf().set(opt).from(motEl).save();
+  if (motEl.parentNode) motEl.parentNode.removeChild(motEl);
+};
+
+/**
  * Builds the single-page Executive CV/Resume HTML container.
  */
 export async function buildExecutiveCvElement(dossierData: DossierData): Promise<HTMLElement> {
@@ -786,8 +1018,87 @@ export const generateCandidateDossierPDF = async (
       await drawExecutiveCvOnPdfLib(masterPdf, data);
     }
 
-    // --- STEP 2 & 3: Download & Stitch 3 External Attachments ---
+    // --- STEP 1.5: Psychometric Results Page Generation ---
+    if (app.psychometricScore !== undefined || app.psychometricCategoryScores) {
+      try {
+        const psychEl = await buildPsychometricResultElement(app, data.job, cand);
+        document.body.appendChild(psychEl);
+        await new Promise((r) => setTimeout(r, 200));
+
+        const psychOpt = {
+          margin: 0,
+          filename: 'psychometric_page.pdf',
+          image: { type: 'jpeg' as const, quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, allowTaint: true, logging: false, width: 794, height: 1123 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const }
+        };
+
+        const psychWorker = html2pdf().set(psychOpt).from(psychEl);
+        const psychCanvas = await psychWorker.toCanvas().get('canvas');
+        if (psychCanvas && typeof psychCanvas.toDataURL === 'function') {
+          const imgDataUrl = psychCanvas.toDataURL('image/jpeg', 0.95);
+          if (imgDataUrl && imgDataUrl.startsWith('data:image')) {
+            const base64Str = imgDataUrl.split(',')[1];
+            const binaryStr = atob(base64Str);
+            const bytes = new Uint8Array(binaryStr.length);
+            for (let i = 0; i < binaryStr.length; i++) {
+              bytes[i] = binaryStr.charCodeAt(i);
+            }
+            const psychJpg = await masterPdf.embedJpg(bytes.buffer);
+            const page = masterPdf.addPage([595.28, 841.89]);
+            page.drawImage(psychJpg, { x: 0, y: 0, width: 595.28, height: 841.89 });
+          }
+        }
+        if (psychEl.parentNode) psychEl.parentNode.removeChild(psychEl);
+      } catch (pErr) {
+        console.warn("Psychometric page compilation warning:", pErr);
+      }
+    }
+
+    // --- STEP 1.6: Application / Motivation Letter Page Generation ---
+    if (app.motivationLetterText) {
+      try {
+        const motEl = await buildMotivationLetterElement(app, data.job, cand);
+        document.body.appendChild(motEl);
+        await new Promise((r) => setTimeout(r, 200));
+
+        const motOpt = {
+          margin: 0,
+          filename: 'motivation_letter_page.pdf',
+          image: { type: 'jpeg' as const, quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, allowTaint: true, logging: false, width: 794, height: 1123 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const }
+        };
+
+        const motWorker = html2pdf().set(motOpt).from(motEl);
+        const motCanvas = await motWorker.toCanvas().get('canvas');
+        if (motCanvas && typeof motCanvas.toDataURL === 'function') {
+          const imgDataUrl = motCanvas.toDataURL('image/jpeg', 0.95);
+          if (imgDataUrl && imgDataUrl.startsWith('data:image')) {
+            const base64Str = imgDataUrl.split(',')[1];
+            const binaryStr = atob(base64Str);
+            const bytes = new Uint8Array(binaryStr.length);
+            for (let i = 0; i < binaryStr.length; i++) {
+              bytes[i] = binaryStr.charCodeAt(i);
+            }
+            const motJpg = await masterPdf.embedJpg(bytes.buffer);
+            const page = masterPdf.addPage([595.28, 841.89]);
+            page.drawImage(motJpg, { x: 0, y: 0, width: 595.28, height: 841.89 });
+          }
+        }
+        if (motEl.parentNode) motEl.parentNode.removeChild(motEl);
+      } catch (mErr) {
+        console.warn("Motivation letter page compilation warning:", mErr);
+      }
+    }
+
+    // --- STEP 2 & 3: Download & Stitch External Attachments ---
     const attachments = [
+      {
+        title: 'Candidate Motivation / Application Letter File',
+        url: app.motivationLetterUrl,
+        details: 'Official candidate uploaded Application Letter attachment.'
+      },
       {
         title: 'Candidate Curriculum Vitae (CV)',
         url: cand.cvUrl || app.cvUrl,

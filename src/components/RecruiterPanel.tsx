@@ -15,6 +15,7 @@ import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
+import CandidateDossierManager from './CandidateDossierManager';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
 import { PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
@@ -209,6 +210,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [examTime, setExamTime] = useState('');
   const [examVenue, setExamVenue] = useState('Kigali Tech Main Examination Hall');
   const [examInstructions, setExamInstructions] = useState('Please bring your physical ID Card for verification. This is an anti-cheat proctored examination.');
+  const [motivationLetterRecipient, setMotivationLetterRecipient] = useState('The Director General / Hiring Committee');
 
   // Editing Job States
   const [editingJob, setEditingJob] = useState<Job | null>(null);
@@ -222,6 +224,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [editExamDurationMinutes, setEditExamDurationMinutes] = useState(60);
   const [editExamPassScore, setEditExamPassScore] = useState(70);
   const [editEmploymentType, setEditEmploymentType] = useState<'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time'>('Under-Contract');
+  const [editMotivationLetterRecipient, setEditMotivationLetterRecipient] = useState('');
 
   useEffect(() => {
     // Listen to Company details
@@ -429,6 +432,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examDurationMinutes: examDuration,
         examPassScore,
         employmentType: employmentType || 'Under-Contract',
+        motivationLetterRecipient: motivationLetterRecipient || 'The Director General / Hiring Committee',
         deadline: deadline || undefined,
         examDate: examDate || undefined,
         examTime: examTime || undefined,
@@ -925,6 +929,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         {[
           { key: 'jobs', label: 'Create & Manage Jobs', icon: <Briefcase className="h-4 w-4" /> },
           { key: 'pipeline', label: 'Applicant Pipeline', icon: <Users className="h-4 w-4" /> },
+          { key: 'dossiers', label: 'Candidate Dossiers & Documents', icon: <FileText className="h-4 w-4" /> },
           { key: 'psychometric-passed', label: 'Psychometric Passed', icon: <Award className="h-4 w-4" /> },
           { key: 'exams-review', label: 'Exam Dual Vetting', icon: <ShieldCheck className="h-4 w-4" /> },
           { key: 'codes', label: 'Attending Codes', icon: <Key className="h-4 w-4" /> },
@@ -951,6 +956,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         <div className="text-center py-10 bg-white rounded-2xl border border-slate-100">
           <p className="text-sm text-slate-500 font-mono animate-pulse">Synchronizing database collections...</p>
         </div>
+      )}
+
+      {/* ===================== TAB DOSSIERS: CANDIDATE DOSSIERS & DOCUMENTS ===================== */}
+      {activeTab === ('dossiers' as any) && !loading && (
+        <CandidateDossierManager companyIdFilter={companyId} userRole="recruiter" />
       )}
 
       {/* ===================== TAB 1: JOBS MANAGEMENT ===================== */}
@@ -1113,6 +1123,23 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     })}
                   </div>
                 </div>
+              </div>
+
+              {/* Application / Motivation Letter Addressee Config */}
+              <div className="bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 p-4 rounded-2xl space-y-2">
+                <label className="block text-xs font-black text-amber-950 dark:text-amber-200 uppercase tracking-wider">
+                  ✉️ Application / Motivation Letter Recipient (Addressee Title)
+                </label>
+                <input 
+                  type="text" 
+                  value={motivationLetterRecipient} 
+                  onChange={(e) => setMotivationLetterRecipient(e.target.value)}
+                  placeholder="e.g. The Director General, Head of Human Resources, Recruitment Directorate"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium"
+                />
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Specify who candidates will address their Application or Motivation Letter to after passing the Psychometric Test.
+                </p>
               </div>
 
               {/* Technical Exam Advance Setup section */}

@@ -92,6 +92,7 @@ export interface Job {
   examinerName?: string;
   examinerEmail?: string;
   employmentType?: 'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time';
+  motivationLetterRecipient?: string;
   createdAt: any; // timestamp
   createdBy: string;
   companyName?: string;
@@ -134,6 +135,14 @@ export interface CandidateReference {
   email?: string;
 }
 
+export interface PsychometricCategoryScore {
+  category: string;
+  earnedMarks: number;
+  maxMarks: number;
+  percentage: number;
+  questionCount: number;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -153,6 +162,12 @@ export interface Application {
   certificateMatch: boolean;
   psychometricScore?: number;
   psychometricPassed?: boolean;
+  psychometricCategoryScores?: PsychometricCategoryScore[];
+  psychometricCompletedAt?: string;
+  motivationLetterText?: string;
+  motivationLetterUrl?: string;
+  motivationLetterSubmittedAt?: string;
+  motivationLetterRecipient?: string;
   examScore?: number;
   examPassed?: boolean;
   interviewFeedback?: string;

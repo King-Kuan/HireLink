@@ -14,6 +14,7 @@ import {
 import { db } from '../firebase';
 import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
+import CandidateDossierManager from './CandidateDossierManager';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { 
   Users, 
@@ -32,6 +33,7 @@ import {
   Send,
   CheckCircle2,
   XCircle,
+  FileText,
   AlertCircle,
   ShieldAlert,
   AlertTriangle,
@@ -568,7 +570,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       )}
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         <button
           onClick={() => setActiveTab('overview')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
@@ -579,6 +581,17 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         >
           <Users className="h-4 w-4" />
           <span>Institutional Overview & Staff</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('dossiers')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'dossiers'
+              ? 'bg-emerald-600 text-white shadow-md'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <FileText className="h-4 w-4 text-emerald-300" />
+          <span>Candidate Dossiers & Document Submissions</span>
         </button>
         <button
           onClick={() => setActiveTab('security')}
@@ -592,6 +605,10 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
           <span>Vacancy Security & Proctoring Audit</span>
         </button>
       </div>
+
+      {activeTab === 'dossiers' && (
+        <CandidateDossierManager companyIdFilter={companyId} userRole="director" />
+      )}
 
       {activeTab === 'security' && (
         <SecurityProctoringDashboard userRole="director" companyId={companyId} />
