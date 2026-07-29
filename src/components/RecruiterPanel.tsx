@@ -51,7 +51,9 @@ import {
   Calendar,
   MapPin,
   Mail,
-  FolderArchive
+  FolderArchive,
+  Trash2,
+  X
 } from 'lucide-react';
 import JSZip from 'jszip';
 
@@ -225,6 +227,43 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [editExamPassScore, setEditExamPassScore] = useState(70);
   const [editEmploymentType, setEditEmploymentType] = useState<'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time'>('Under-Contract');
   const [editMotivationLetterRecipient, setEditMotivationLetterRecipient] = useState('');
+
+  // Vacancy Deletion Request States
+  const [requestDeletionJob, setRequestDeletionJob] = useState<Job | null>(null);
+  const [deletionReasonText, setDeletionReasonText] = useState('');
+  const [deletionSubmitting, setDeletionSubmitting] = useState(false);
+
+  const handleRequestJobDeletion = async () => {
+    if (!requestDeletionJob || !deletionReasonText.trim()) return;
+    setDeletionSubmitting(true);
+    try {
+      const jobRef = doc(db, 'companies', companyId, 'jobs', requestDeletionJob.id);
+      await updateDoc(jobRef, {
+        status: 'deletion_requested',
+        deletionRequested: true,
+        deletionReason: deletionReasonText.trim(),
+        deletionRequestedAt: new Date().toISOString(),
+        deletionRequestedBy: companyInfo?.name || 'Recruiter'
+      });
+
+      if (companyInfo?.directorId) {
+        sendSystemNotificationEmail({
+          type: 'claim_profile',
+          recipientEmail: companyInfo.directorId,
+          recipientName: 'Director',
+          institutionName: companyInfo.name,
+          reason: `Recruiter requested deletion of vacancy "${requestDeletionJob.title}". Reason: ${deletionReasonText.trim()}`
+        });
+      }
+
+      setRequestDeletionJob(null);
+      setDeletionReasonText('');
+    } catch (err) {
+      console.error("Error requesting vacancy deletion:", err);
+    } finally {
+      setDeletionSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     // Listen to Company details
@@ -1415,7 +1454,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   )}
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 space-y-2">
                   <button
                     onClick={() => {
                       setEditingJob(job);
@@ -1434,9 +1473,94 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   >
                     Edit Criteria & Schedule Exam
                   </button>
+
+                  {job.status === 'deletion_requested' ? (
+                    <div className="w-full p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl text-center space-y-1">
+                      <p className="text-xs font-black text-amber-950 dark:text-amber-200 flex items-center justify-center gap-1.5">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 animate-pulse" />
+                        <span>Deletion Requested — Pending Director Approval</span>
+                      </p>
+                      {job.deletionReason && (
+                        <p className="text-[10px] text-amber-800 dark:text-amber-300 italic">"{job.deletionReason}"</p>
+                      )}
+                    </div>
+                  ) : job.status === 'deleted' ? (
+                    <div className="w-full p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl text-center">
+                      <p className="text-xs font-black text-rose-800 dark:text-rose-200 flex items-center justify-center gap-1.5">
+                        <Trash2 className="h-4 w-4 text-rose-600" />
+                        <span>Vacancy Approved & Deleted (5-Day Retention Notice Active)</span>
+                      </p>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestDeletionJob(job);
+                        setDeletionReasonText('');
+                      }}
+                      className="w-full py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center border border-rose-200 flex items-center justify-center gap-1.5"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Request Vacancy Deletion</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* VACANCY DELETION REQUEST MODAL */}
+      {requestDeletionJob && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Trash2 className="h-4 w-4 text-rose-600" />
+                Request Vacancy Deletion
+              </h3>
+              <button onClick={() => setRequestDeletionJob(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-slate-600 dark:text-slate-300">
+                You are requesting to delete vacancy: <strong className="text-slate-900 dark:text-white">{requestDeletionJob.title}</strong>.
+              </p>
+              <p className="text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200 text-[11px]">
+                ⚠️ Deletion requires Director approval. Once approved, shortlisted and applied candidates will receive an automated cancellation email and a 5-day retention notice.
+              </p>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Reason for Vacancy Deletion *
+                </label>
+                <textarea
+                  value={deletionReasonText}
+                  onChange={(e) => setDeletionReasonText(e.target.value)}
+                  placeholder="e.g. Budget reallocation, position filled externally, or institution directive..."
+                  rows={3}
+                  className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                onClick={() => setRequestDeletionJob(null)}
+                className="flex-1 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={!deletionReasonText.trim() || deletionSubmitting}
+                onClick={handleRequestJobDeletion}
+                className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {deletionSubmitting ? 'Submitting...' : 'Submit Request to Director'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -81,7 +81,8 @@ import {
   Heart,
   Info,
   Eye,
-  Download
+  Download,
+  AlertOctagon
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
@@ -2927,8 +2928,33 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               <div className="space-y-6">
                 {applications.map((app) => {
                   const job = jobs.find(j => j.id === app.jobId);
+
+                  const approvedTime = job?.deletionApprovedAt ? new Date(job.deletionApprovedAt).getTime() : (app.jobDeletedAt ? new Date(app.jobDeletedAt).getTime() : 0);
+                  const expiresTime = approvedTime > 0 ? approvedTime + (5 * 24 * 60 * 60 * 1000) : (job?.deletionExpiresAt ? new Date(job.deletionExpiresAt).getTime() : (app.jobDeletionExpiresAt ? new Date(app.jobDeletionExpiresAt).getTime() : 0));
+                  const now = Date.now();
+                  const isDeletedJob = job?.status === 'deleted' || app.jobDeleted || Boolean(approvedTime);
+                  const isExpired = isDeletedJob && expiresTime > 0 && now > expiresTime;
+
+                  if (isExpired) return null;
+
                   return (
                     <div key={app.id} className="border border-slate-100 rounded-xl p-5 hover:border-slate-200 transition-colors">
+                      {isDeletedJob && (
+                        <div className="bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-900/60 p-4 rounded-xl space-y-2 mb-4">
+                          <div className="flex items-center gap-2 text-rose-800 dark:text-rose-200 font-extrabold text-xs">
+                            <AlertOctagon className="h-4 w-4 text-rose-600 animate-pulse shrink-0" />
+                            <span>NOTICE: Vacancy Cancelled & Deleted by Employer</span>
+                          </div>
+                          <p className="text-xs text-rose-700 dark:text-rose-300">
+                            The position <strong>"{job?.title || app.jobTitle || 'Applied Position'}"</strong> was officially approved for vacancy deletion by the employer. An automated notification email was dispatched to your address.
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-rose-600 dark:text-rose-400 font-mono pt-1.5 border-t border-rose-200 dark:border-rose-900/40">
+                            <span>Retention Notice Window: Active ({Math.max(1, Math.ceil((expiresTime - now) / (1000 * 60 * 60 * 24)))} day(s) remaining)</span>
+                            <span>Auto-purge date: {expiresTime > 0 ? new Date(expiresTime).toLocaleDateString() : '5 days'}</span>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="flex justify-between items-start gap-4 mb-4">
                         <div>
                           <h4 className="font-bold text-slate-800 text-base">{job?.title || "Role"}</h4>

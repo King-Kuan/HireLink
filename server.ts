@@ -117,6 +117,7 @@ app.post('/api/send-status-email', async (req, res) => {
     else if (stage === 'rejected') stageSubject = `Application Status Update for ${jobTitle}`;
     else if (stage === 'interview') stageSubject = `🎙️ Advanced to Interview Stage for ${jobTitle}`;
     else if (stage === 'offer') stageSubject = `📜 Job Offer Extended for ${jobTitle}`;
+    else if (stage === 'vacancy_deleted') stageSubject = `⚠️ Important Notice: Vacancy (${jobTitle}) Cancelled & Deleted by Employer`;
 
     const data = await resend.emails.send({
       from: fromEmail,

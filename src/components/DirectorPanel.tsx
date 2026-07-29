@@ -453,6 +453,61 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     }
   };
 
+  const handleApproveVacancyDeletion = async (job: Job) => {
+    try {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000).toISOString();
+
+      await updateDoc(doc(db, 'companies', companyId, 'jobs', job.id), {
+        status: 'deleted',
+        deletionRequested: false,
+        deletionApprovedAt: now.toISOString(),
+        deletionApprovedBy: loggedInUser?.email || 'Director',
+        deletionExpiresAt: expiresAt
+      });
+
+      const appsSnap = await getDocs(collection(db, 'companies', companyId, 'jobs', job.id, 'applications'));
+      for (const aDoc of appsSnap.docs) {
+        const app = aDoc.data() as Application;
+        await updateDoc(doc(db, 'companies', companyId, 'jobs', job.id, 'applications', aDoc.id), {
+          jobDeleted: true,
+          jobDeletedAt: now.toISOString(),
+          jobDeletionExpiresAt: expiresAt
+        });
+
+        if (app.candidateEmail) {
+          sendCandidateStatusEmail({
+            recipientEmail: app.candidateEmail,
+            recipientName: app.candidateName || 'Valued Candidate',
+            jobTitle: job.title,
+            companyName: company?.name || 'HireLink Partner',
+            stage: 'vacancy_deleted',
+            note: `Official Notice of Vacancy Deletion: The vacancy for position "${job.title}" at ${company?.name || 'our institution'} has been officially cancelled and deleted. Reason: ${job.deletionReason || 'Administrative decision'}. You are receiving this notification for your records.`
+          });
+        }
+      }
+
+      setUpgradeSuccessMessage(`Approved vacancy deletion for "${job.title}". All candidates notified via email.`);
+      setTimeout(() => setUpgradeSuccessMessage(''), 5000);
+    } catch (err) {
+      console.error("Error approving vacancy deletion:", err);
+    }
+  };
+
+  const handleRejectVacancyDeletion = async (job: Job) => {
+    try {
+      await updateDoc(doc(db, 'companies', companyId, 'jobs', job.id), {
+        status: 'published',
+        deletionRequested: false,
+        deletionReason: null
+      });
+      setUpgradeSuccessMessage(`Rejected deletion request for "${job.title}". Vacancy restored to published status.`);
+      setTimeout(() => setUpgradeSuccessMessage(''), 4000);
+    } catch (err) {
+      console.error("Error rejecting vacancy deletion:", err);
+    }
+  };
+
   if (!loggedInUser || (loggedInUser.role !== 'director' && loggedInUser.role !== 'admin')) {
     return (
       <div className="p-8 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-center space-y-4" id="director_access_denied">
@@ -616,7 +671,56 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
       {/* 2. Main content columns */}
       {activeTab === 'overview' && (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="space-y-6">
+        {/* PENDING VACANCY DELETION REQUESTS */}
+        {jobs.filter(j => j.status === 'deletion_requested' || j.deletionRequested).length > 0 && (
+          <div className="bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 p-6 rounded-2xl space-y-4 shadow-sm">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-600 animate-pulse shrink-0" />
+              <h3 className="text-sm font-black text-amber-950 dark:text-amber-200 uppercase tracking-wider">
+                Pending Vacancy Deletion Requests ({jobs.filter(j => j.status === 'deletion_requested' || j.deletionRequested).length})
+              </h3>
+            </div>
+            <p className="text-xs text-amber-800 dark:text-amber-300">
+              The recruiter has submitted a request to cancel and delete the following open vacancy position(s). Upon approval, all shortlisted candidates will receive automated cancellation email notifications, and the vacancy record will enter a 5-day retention notice state.
+            </p>
+
+            <div className="space-y-3">
+              {jobs.filter(j => j.status === 'deletion_requested' || j.deletionRequested).map(job => (
+                <div key={job.id} className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-amber-200 dark:border-amber-900 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div className="space-y-1">
+                    <p className="font-extrabold text-xs text-slate-900 dark:text-white">{job.title}</p>
+                    <p className="text-[11px] text-slate-500">
+                      Requested by: <strong className="text-slate-800 dark:text-slate-200">{job.deletionRequestedBy || 'Recruiter'}</strong> on {job.deletionRequestedAt ? new Date(job.deletionRequestedAt).toLocaleDateString() : 'Recent'}
+                    </p>
+                    <p className="text-[11px] text-amber-900 dark:text-amber-300 italic bg-amber-50/80 dark:bg-amber-950/50 p-2 rounded-lg border border-amber-200 dark:border-amber-900">
+                      Reason: "{job.deletionReason || 'No reason specified'}"
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => handleRejectVacancyDeletion(job)}
+                      className="flex-1 sm:flex-initial px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                    >
+                      Reject Request
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApproveVacancyDeletion(job)}
+                      className="flex-1 sm:flex-initial px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Approve Deletion & Notify Candidates</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* Left 2 Columns: Recruiters list & adding form */}
         <div className="lg:col-span-2 space-y-6">
@@ -1333,6 +1437,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
           </div>
 
         </div>
+      </div>
       </div>
       )}
 

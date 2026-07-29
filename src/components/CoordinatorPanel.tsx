@@ -48,9 +48,10 @@ import {
 } from 'lucide-react';
 import CandidateDossierManager from './CandidateDossierManager';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
+import InstitutionDirectoryView from './InstitutionDirectoryView';
 
 export default function CoordinatorPanel() {
-  const [activeTab, setActiveTab] = useState<'security' | 'dossiers' | 'dashboard'>('security');
+  const [activeTab, setActiveTab] = useState<'security' | 'dossiers' | 'dashboard' | 'institutions'>('security');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
@@ -535,6 +536,18 @@ export default function CoordinatorPanel() {
           </button>
 
           <button
+            onClick={() => setActiveTab('institutions')}
+            className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'institutions' 
+                ? 'bg-indigo-600 text-white shadow-md' 
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Building2 className="h-4 w-4 text-indigo-300" />
+            <span>Institution Directory & Staff Hierarchy</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('dashboard')}
             className={`py-2.5 px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === 'dashboard' 
@@ -561,6 +574,11 @@ export default function CoordinatorPanel() {
       {/* TAB 2: VACANCY CANDIDATES & DOSSIERS */}
       {activeTab === 'dossiers' && (
         <CandidateDossierManager userRole="coordinator" />
+      )}
+
+      {/* TAB: INSTITUTIONS DIRECTORY & STAFF HIERARCHY */}
+      {activeTab === 'institutions' && (
+        <InstitutionDirectoryView userRole="coordinator" />
       )}
 
       {/* TAB 3: INSTITUTION SUPPORT & QUESTION BANK AUDIT */}

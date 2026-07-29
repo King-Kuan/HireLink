@@ -45,9 +45,10 @@ import {
 } from 'lucide-react';
 import CandidateDossierManager from './CandidateDossierManager';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
+import InstitutionDirectoryView from './InstitutionDirectoryView';
 
 export default function AdminPanel() {
-  const [activeTab, setActiveTab] = useState<'candidate_dossiers' | 'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams'>('candidate_dossiers');
+  const [activeTab, setActiveTab] = useState<'candidate_dossiers' | 'institutions_hierarchy' | 'monitor' | 'organizations' | 'questions' | 'certificates' | 'workers' | 'exams'>('candidate_dossiers');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
@@ -609,6 +610,18 @@ export default function AdminPanel() {
           <span>God's Eye Monitor</span>
         </button>
         <button
+          onClick={() => setActiveTab('institutions_hierarchy')}
+          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            activeTab === 'institutions_hierarchy' 
+              ? 'bg-indigo-600 text-white shadow-md' 
+              : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
+          }`}
+        >
+          <Building2 className="h-4 w-4 text-indigo-300" />
+          <span>Institution Directory & Staff Hierarchy</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('organizations')}
           className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'organizations' 
@@ -668,6 +681,11 @@ export default function AdminPanel() {
       {/* RENDER TAB: CANDIDATE DOSSIERS & ZIP EXPORTS */}
       {activeTab === 'candidate_dossiers' && (
         <CandidateDossierManager userRole="admin" />
+      )}
+
+      {/* RENDER TAB: INSTITUTION DIRECTORY & STAFF HIERARCHY */}
+      {activeTab === 'institutions_hierarchy' && (
+        <InstitutionDirectoryView userRole="admin" />
       )}
 
       {/* RENDER TAB: MONITOR (GOD'S EYE LIVE SURVEILLANCE) */}

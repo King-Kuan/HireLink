@@ -60,7 +60,7 @@ export interface Job {
   title: string;
   description: string;
   slug: string;
-  status: 'draft' | 'published' | 'closed';
+  status: 'draft' | 'published' | 'closed' | 'deletion_requested' | 'deleted';
   requirements: string[];
   requiredCertificate: string;
   psychometricRequired: boolean;
@@ -93,6 +93,13 @@ export interface Job {
   examinerEmail?: string;
   employmentType?: 'Under-Contract' | 'Substitute' | 'Longtime' | 'short-time';
   motivationLetterRecipient?: string;
+  deletionRequested?: boolean;
+  deletionReason?: string;
+  deletionRequestedAt?: string;
+  deletionRequestedBy?: string;
+  deletionApprovedAt?: string;
+  deletionApprovedBy?: string;
+  deletionExpiresAt?: string;
   createdAt: any; // timestamp
   createdBy: string;
   companyName?: string;
