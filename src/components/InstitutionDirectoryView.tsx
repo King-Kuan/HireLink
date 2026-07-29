@@ -47,7 +47,9 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
 
   // Institution Data States
   const [directorUser, setDirectorUser] = useState<any | null>(null);
-  const [attachedUsers, setAttachedUsers] = useState<OrgUser[]>([]);
+  const [companySubUsers, setCompanySubUsers] = useState<any[]>([]);
+  const [globalUsers, setGlobalUsers] = useState<any[]>([]);
+  const [orgUsersList, setOrgUsersList] = useState<any[]>([]);
   const [institutionJobs, setInstitutionJobs] = useState<Job[]>([]);
   const [institutionApps, setInstitutionApps] = useState<Application[]>([]);
   const [candidatesList, setCandidatesList] = useState<Candidate[]>([]);
@@ -96,14 +98,25 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
       fetchApps();
     });
 
-    // C. Fetch Organization Users
-    const unsubUsers = onSnapshot(collection(db, 'orgUsers'), (snapshot) => {
-      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as OrgUser));
-      const companyStaff = list.filter(u => u.companyId === selectedCompanyId);
-      setAttachedUsers(companyStaff);
+    // C. Fetch Company Users Subcollection (companies/{selectedCompanyId}/users)
+    const unsubCompUsers = onSnapshot(collection(db, 'companies', selectedCompanyId, 'users'), (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      setCompanySubUsers(list);
     });
 
-    // D. Fetch Director User Details
+    // D. Fetch Global users collection
+    const unsubGlobalUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      setGlobalUsers(list);
+    });
+
+    // E. Fetch Global orgUsers collection
+    const unsubOrgUsers = onSnapshot(collection(db, 'orgUsers'), (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      setOrgUsersList(list);
+    });
+
+    // F. Fetch Director User Details
     const selectedComp = companies.find(c => c.id === selectedCompanyId);
     if (selectedComp && selectedComp.directorId) {
       getDocs(query(collection(db, 'users'), where('uid', '==', selectedComp.directorId))).then(snap => {
@@ -115,28 +128,123 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
       });
     }
 
-    // E. Fetch Candidates
-    onSnapshot(collection(db, 'candidates'), (snapshot) => {
+    // G. Fetch Candidates List
+    const unsubCandidates = onSnapshot(collection(db, 'candidates'), (snapshot) => {
       const cList = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Candidate));
       setCandidatesList(cList);
     });
 
     return () => {
       unsubJobs();
-      unsubUsers();
+      unsubCompUsers();
+      unsubGlobalUsers();
+      unsubOrgUsers();
+      unsubCandidates();
     };
   }, [selectedCompanyId, companies]);
 
   const activeCompany = companies.find(c => c.id === selectedCompanyId);
 
-  // Filter staff by roles
-  const registrars = attachedUsers.filter(u => u.role === ('registrar' as any));
-  const recruiters = attachedUsers.filter(u => u.role === 'recruiter');
-  const examiners = attachedUsers.filter(u => u.role === 'examiner');
+  // Combine staff across all sources for active company
+  const staffMap = new Map<string, any>();
 
-  // Filter candidates associated with this company's applications
-  const candidateIdsInCompany = new Set(institutionApps.map(a => a.candidateId));
-  const companyCandidates = candidatesList.filter(c => candidateIdsInCompany.has(c.id) || candidateIdsInCompany.has(c.uid || ''));
+  const processStaff = (u: any) => {
+    if (!u) return;
+    const key = (u.email || u.uid || u.id || '').toLowerCase();
+    if (!key) return;
+    if (!staffMap.has(key)) {
+      staffMap.set(key, u);
+    } else {
+      staffMap.set(key, { ...staffMap.get(key), ...u });
+    }
+  };
+
+  companySubUsers.forEach(processStaff);
+
+  globalUsers.forEach(u => {
+    if (
+      u.companyId === selectedCompanyId ||
+      (activeCompany && u.companyName && u.companyName.toLowerCase() === activeCompany.name.toLowerCase()) ||
+      (activeCompany && activeCompany.directorId && (u.uid === activeCompany.directorId || u.email === activeCompany.directorId))
+    ) {
+      processStaff(u);
+    }
+  });
+
+  orgUsersList.forEach(u => {
+    if (u.companyId === selectedCompanyId) {
+      processStaff(u);
+    }
+  });
+
+  const allStaff = Array.from(staffMap.values());
+
+  // Level 1: Executive Director
+  const directorMatch = allStaff.find(u => u.role === 'director' || u.uid === activeCompany?.directorId || u.email === activeCompany?.directorId) || directorUser;
+  const resolvedDirector = directorMatch || {
+    name: activeCompany ? activeCompany.name + ' Executive Director' : 'Executive Director',
+    email: activeCompany?.directorId || 'N/A',
+    uid: activeCompany?.directorId || 'DIR-EXEC',
+    role: 'director'
+  };
+
+  // Level 2: Recruitment Officers
+  const recruiters = allStaff.filter(u => u.role === 'recruiter' || u.role === 'recruitment_officer');
+
+  // Level 3: Technical Examination Officers
+  const examinersMap = new Map<string, any>();
+  allStaff.filter(u => u.role === 'examiner').forEach(u => {
+    const key = (u.email || u.id || u.uid || '').toLowerCase();
+    if (key) examinersMap.set(key, u);
+  });
+
+  institutionJobs.forEach(job => {
+    if (job.examinerEmail || job.examinerName) {
+      const key = (job.examinerEmail || job.examinerName || job.examinerId || '').toLowerCase();
+      if (key && !examinersMap.has(key)) {
+        examinersMap.set(key, {
+          id: job.examinerId || `ex_${job.id}`,
+          name: job.examinerName || job.examinerEmail || 'Technical Examiner',
+          email: job.examinerEmail || 'Assigned to: ' + job.title,
+          role: 'examiner',
+          assignedVacancy: job.title
+        });
+      }
+    }
+  });
+
+  const examiners = Array.from(examinersMap.values());
+
+  // Level 4: Applicants & Candidate Cohort
+  const candidateMap = new Map<string, any>();
+  candidatesList.forEach(c => {
+    const key = (c.email || c.id || c.uid || '').toLowerCase();
+    if (key) candidateMap.set(key, c);
+  });
+
+  institutionApps.forEach(app => {
+    const emailKey = (app.candidateEmail || '').toLowerCase();
+    const idKey = (app.candidateId || '').toLowerCase();
+    const existing = candidateMap.get(idKey) || candidateMap.get(emailKey);
+
+    if (!existing && (app.candidateEmail || app.candidateName)) {
+      candidateMap.set(emailKey || idKey || app.id, {
+        id: app.candidateId || app.id,
+        name: app.candidateName || 'Applicant Candidate',
+        email: app.candidateEmail || 'N/A',
+        idCardNumber: app.candidateIdCardNumber || 'Verified Candidate',
+        role: 'candidate'
+      });
+    }
+  });
+
+  const companyCandidates = Array.from(candidateMap.values()).filter(cand => {
+    return institutionApps.some(a =>
+      (a.candidateId && cand.id && a.candidateId === cand.id) ||
+      (a.candidateEmail && cand.email && a.candidateEmail.toLowerCase() === cand.email.toLowerCase()) ||
+      (a.candidateName && cand.name && a.candidateName.toLowerCase() === cand.name.toLowerCase())
+    );
+  });
 
   // Search filtering
   const filteredCompanies = companies.filter(c => 
@@ -155,7 +263,7 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
               <h2 className="text-xl font-black tracking-tight">Institution Hierarchy & User File Directory</h2>
             </div>
             <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-              Comprehensive institutional management portal for {userRole === 'admin' ? 'Super Admins' : 'System Coordinators'}. Inspect organizational structures, attached directors, registrars, recruiters, examiners, candidate dossiers, vacancies, and exams.
+              Comprehensive institutional management portal for {userRole === 'admin' ? 'Super Admins' : 'System Coordinators'}. Inspect organizational structures, attached directors, recruitment officers, examination officers, candidate dossiers, vacancies, and exams.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -243,7 +351,7 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
                     </div>
                     <div className="bg-purple-50 dark:bg-purple-950/50 border border-purple-100 dark:border-purple-900 p-2.5 rounded-xl text-center min-w-[90px]">
                       <p className="text-[10px] font-bold text-purple-600 uppercase">Attached Staff</p>
-                      <p className="text-base font-black text-slate-900 dark:text-white">{attachedUsers.length + (directorUser ? 1 : 0)}</p>
+                      <p className="text-base font-black text-slate-900 dark:text-white">{recruiters.length + examiners.length + (resolvedDirector ? 1 : 0)}</p>
                     </div>
                   </div>
                 </div>
@@ -263,13 +371,13 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
                           Level 1: Executive Director
                         </span>
                         <span className="text-xs font-extrabold text-white">
-                          {directorUser?.name || activeCompany.name + ' Director'}
+                          {resolvedDirector?.name || activeCompany.name + ' Executive Director'}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setSelectedUserModal({
-                          user: directorUser || { name: activeCompany.name + ' Director', email: activeCompany.directorId },
+                          user: resolvedDirector,
                           role: 'director',
                           details: activeCompany
                         })}
@@ -280,66 +388,34 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
                       </button>
                     </div>
                     <div className="text-xs text-slate-300 font-mono flex flex-wrap gap-4">
-                      <span>Email: {directorUser?.email || activeCompany.directorId || 'N/A'}</span>
-                      <span>UID: {directorUser?.uid || activeCompany.directorId}</span>
+                      <span>Email: {resolvedDirector?.email || activeCompany.directorId || 'N/A'}</span>
+                      <span>UID: {resolvedDirector?.uid || resolvedDirector?.id || activeCompany.directorId || 'DIR-EXEC'}</span>
                       <span>Status: Verified Executive</span>
                     </div>
                   </div>
 
-                  {/* LEVEL 2: REGISTRAR OFFICERS */}
-                  <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                        <UserCheck className="h-3.5 w-3.5 text-blue-600" />
-                        Level 2: Registrar Officers ({registrars.length})
-                      </span>
-                    </div>
-                    {registrars.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No registrar staff attached yet.</p>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {registrars.map(reg => (
-                          <div key={reg.id} className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                            <div>
-                              <p className="text-xs font-bold text-slate-900 dark:text-white">{reg.name}</p>
-                              <p className="text-[10px] text-slate-500 font-mono">{reg.email}</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedUserModal({ user: reg, role: 'registrar' })}
-                              className="px-2.5 py-1 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md hover:bg-blue-100 flex items-center gap-1"
-                            >
-                              <Eye className="h-3 w-3" />
-                              <span>View File</span>
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* LEVEL 3: RECRUITMENT OFFICERS */}
+                  {/* LEVEL 2: RECRUITMENT OFFICERS */}
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                         <Briefcase className="h-3.5 w-3.5 text-indigo-600" />
-                        Level 3: Recruitment Officers ({recruiters.length})
+                        Level 2: Recruitment Officers ({recruiters.length})
                       </span>
                     </div>
                     {recruiters.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No recruiters attached yet.</p>
+                      <p className="text-xs text-slate-400 italic">No recruiters attached to this institution yet.</p>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {recruiters.map(rec => (
-                          <div key={rec.id} className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                          <div key={rec.id || rec.uid || rec.email} className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex justify-between items-center">
                             <div>
-                              <p className="text-xs font-bold text-slate-900 dark:text-white">{rec.name}</p>
+                              <p className="text-xs font-bold text-slate-900 dark:text-white">{rec.name || rec.recruiterName || 'Recruitment Officer'}</p>
                               <p className="text-[10px] text-slate-500 font-mono">{rec.email}</p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setSelectedUserModal({ user: rec, role: 'recruiter' })}
-                              className="px-2.5 py-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded-md hover:bg-indigo-100 flex items-center gap-1"
+                              className="px-2.5 py-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded-md hover:bg-indigo-100 flex items-center gap-1 cursor-pointer"
                             >
                               <Eye className="h-3 w-3" />
                               <span>View File</span>
@@ -350,28 +426,31 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
                     )}
                   </div>
 
-                  {/* LEVEL 4: EXAMINERS PANEL */}
+                  {/* LEVEL 3: EXAMINERS PANEL */}
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                         <ShieldCheck className="h-3.5 w-3.5 text-purple-600" />
-                        Level 4: Examination Officers ({examiners.length})
+                        Level 3: Technical Examination Officers ({examiners.length})
                       </span>
                     </div>
                     {examiners.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No examiners attached yet.</p>
+                      <p className="text-xs text-slate-400 italic">No technical examiners attached or assigned to vacancies yet.</p>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {examiners.map(ex => (
-                          <div key={ex.id} className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                          <div key={ex.id || ex.email} className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex justify-between items-center">
                             <div>
-                              <p className="text-xs font-bold text-slate-900 dark:text-white">{ex.name}</p>
+                              <p className="text-xs font-bold text-slate-900 dark:text-white">{ex.name || 'Technical Examiner'}</p>
                               <p className="text-[10px] text-slate-500 font-mono">{ex.email}</p>
+                              {ex.assignedVacancy && (
+                                <p className="text-[9px] text-purple-600 font-medium">Vacancy: {ex.assignedVacancy}</p>
+                              )}
                             </div>
                             <button
                               type="button"
                               onClick={() => setSelectedUserModal({ user: ex, role: 'examiner' })}
-                              className="px-2.5 py-1 bg-purple-50 text-purple-700 text-[10px] font-bold rounded-md hover:bg-purple-100 flex items-center gap-1"
+                              className="px-2.5 py-1 bg-purple-50 text-purple-700 text-[10px] font-bold rounded-md hover:bg-purple-100 flex items-center gap-1 cursor-pointer"
                             >
                               <Eye className="h-3 w-3" />
                               <span>View File</span>
@@ -382,12 +461,12 @@ export default function InstitutionDirectoryView({ userRole, initialCompanyId }:
                     )}
                   </div>
 
-                  {/* LEVEL 5: CANDIDATE POOL */}
+                  {/* LEVEL 4: CANDIDATE POOL */}
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                         <User className="h-3.5 w-3.5 text-emerald-600" />
-                        Level 5: Applicants & Candidates Pool ({companyCandidates.length})
+                        Level 4: Applicants & Candidates Pool ({companyCandidates.length})
                       </span>
                     </div>
                     {companyCandidates.length === 0 ? (
