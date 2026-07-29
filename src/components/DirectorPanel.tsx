@@ -137,13 +137,18 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       const currentJobIds = snapshot.docs.map(doc => doc.id);
 
       // Clean up unsubscribed jobs
+      let deletedJobsCount = 0;
       Object.keys(activeUnsubs).forEach(jobId => {
         if (!currentJobIds.includes(jobId)) {
-          activeUnsubs[jobId]();
+          if (activeUnsubs[jobId]) activeUnsubs[jobId]();
           delete activeUnsubs[jobId];
           delete appsMap[jobId];
+          deletedJobsCount++;
         }
       });
+      if (deletedJobsCount > 0) {
+        setApplications(Object.values(appsMap).flat());
+      }
 
       // Subscribe to active jobs applications
       snapshot.docs.forEach((jDoc) => {
@@ -454,26 +459,27 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   };
 
   const handleApproveVacancyDeletion = async (job: Job) => {
+    if (!confirm(`Are you sure you want to approve permanent deletion of vacancy "${job.title}"?\n\nThis will:\n- Delete the technical exam set for this vacancy\n- Delete candidate applications and motivation letters for this vacancy\n- Permanently delete the vacancy record\n- Candidate user accounts will be preserved.`)) {
+      return;
+    }
+
     try {
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000).toISOString();
+      // 1. Delete associated technical exam set from 'exams' collection
+      try {
+        const examsQuerySnap = await getDocs(query(collection(db, 'exams'), where('jobId', '==', job.id)));
+        for (const exDoc of examsQuerySnap.docs) {
+          await deleteDoc(doc(db, 'exams', exDoc.id));
+        }
+        await deleteDoc(doc(db, 'exams', `exam_${job.id}`)).catch(() => {});
+        await deleteDoc(doc(db, 'exams', job.id)).catch(() => {});
+      } catch (examErr) {
+        console.warn("Notice: Error clearing associated exam:", examErr);
+      }
 
-      await updateDoc(doc(db, 'companies', companyId, 'jobs', job.id), {
-        status: 'deleted',
-        deletionRequested: false,
-        deletionApprovedAt: now.toISOString(),
-        deletionApprovedBy: loggedInUser?.email || 'Director',
-        deletionExpiresAt: expiresAt
-      });
-
+      // 2. Clear candidate dossiers, applications & attached motivation letters
       const appsSnap = await getDocs(collection(db, 'companies', companyId, 'jobs', job.id, 'applications'));
       for (const aDoc of appsSnap.docs) {
         const app = aDoc.data() as Application;
-        await updateDoc(doc(db, 'companies', companyId, 'jobs', job.id, 'applications', aDoc.id), {
-          jobDeleted: true,
-          jobDeletedAt: now.toISOString(),
-          jobDeletionExpiresAt: expiresAt
-        });
 
         if (app.candidateEmail) {
           sendCandidateStatusEmail({
@@ -482,12 +488,27 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
             jobTitle: job.title,
             companyName: company?.name || 'HireLink Partner',
             stage: 'vacancy_deleted',
-            note: `Official Notice of Vacancy Deletion: The vacancy for position "${job.title}" at ${company?.name || 'our institution'} has been officially cancelled and deleted. Reason: ${job.deletionReason || 'Administrative decision'}. You are receiving this notification for your records.`
+            note: `Vacancy Update Notice: The open position for "${job.title}" at ${company?.name || 'our institution'} has been cancelled and closed. Reason: ${job.deletionReason || 'Administrative decision'}. Your candidate user account remains active in the system for future opportunities.`
           });
         }
+
+        // Delete application document (clears application dossier and motivation letter)
+        await deleteDoc(doc(db, 'companies', companyId, 'jobs', job.id, 'applications', aDoc.id)).catch(() => {});
       }
 
-      setUpgradeSuccessMessage(`Approved vacancy deletion for "${job.title}". All candidates notified via email.`);
+      // Clear any root applications matching jobId
+      try {
+        const rootAppsSnap = await getDocs(query(collection(db, 'applications'), where('jobId', '==', job.id)));
+        for (const rDoc of rootAppsSnap.docs) {
+          await deleteDoc(doc(db, 'applications', rDoc.id)).catch(() => {});
+        }
+      } catch (rErr) {}
+
+      // 3. Permanently delete the job document itself from Firestore
+      await deleteDoc(doc(db, 'companies', companyId, 'jobs', job.id));
+      await deleteDoc(doc(db, 'jobs', job.id)).catch(() => {});
+
+      setUpgradeSuccessMessage(`Vacancy "${job.title}" permanently deleted. Technical exam, candidate dossiers & motivation letters cleared.`);
       setTimeout(() => setUpgradeSuccessMessage(''), 5000);
     } catch (err) {
       console.error("Error approving vacancy deletion:", err);

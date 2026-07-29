@@ -114,13 +114,49 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
         const cId = compDoc.id;
         if (!companyUnsubs[cId]) {
           const unsubCompJobs = onSnapshot(collection(db, 'companies', cId, 'jobs'), (jobSnap) => {
+            const currentJobIds = new Set(jobSnap.docs.map(d => d.id));
+
+            // Clean up deleted jobs for this company
+            Array.from(jobsMap.keys()).forEach(jId => {
+              if (jobsMap.get(jId)?.companyId === cId && !currentJobIds.has(jId)) {
+                jobsMap.delete(jId);
+              }
+            });
+
+            // Clean up sub-listeners and apps for deleted jobs
+            Object.keys(companyUnsubs).forEach(subKey => {
+              if (subKey.startsWith(`${cId}_`)) {
+                const jId = subKey.substring(`${cId}_`.length);
+                if (!currentJobIds.has(jId)) {
+                  if (companyUnsubs[subKey]) companyUnsubs[subKey]();
+                  delete companyUnsubs[subKey];
+                  Array.from(appsMap.keys()).forEach(aId => {
+                    if (appsMap.get(aId)?.jobId === jId) {
+                      appsMap.delete(aId);
+                    }
+                  });
+                }
+              }
+            });
+
             jobSnap.docs.forEach(jDoc => {
               const jData = { id: jDoc.id, companyId: cId, ...jDoc.data() } as Job;
-              jobsMap.set(jDoc.id, jData);
+              if (jData.status === 'deleted') {
+                jobsMap.delete(jDoc.id);
+              } else {
+                jobsMap.set(jDoc.id, jData);
+              }
 
               const appSubKey = `${cId}_${jDoc.id}`;
               if (!companyUnsubs[appSubKey]) {
                 companyUnsubs[appSubKey] = onSnapshot(collection(db, 'companies', cId, 'jobs', jDoc.id, 'applications'), (appSnap) => {
+                  const currentAppIds = new Set(appSnap.docs.map(a => a.id));
+                  Array.from(appsMap.keys()).forEach(aId => {
+                    if (appsMap.get(aId)?.jobId === jDoc.id && !currentAppIds.has(aId)) {
+                      appsMap.delete(aId);
+                    }
+                  });
+
                   appSnap.docs.forEach(aDoc => {
                     appsMap.set(aDoc.id, { id: aDoc.id, jobId: jDoc.id, companyId: cId, ...aDoc.data() } as Application);
                   });

@@ -300,23 +300,35 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     loadCandidates();
 
     // 3. Listen to applications
-    // Query all jobs for companyId
-    const unsubApps = onSnapshot(collection(db, 'companies', companyId, 'jobs'), async (jobsSnap) => {
-      const list: Application[] = [];
-      for (const jDoc of jobsSnap.docs) {
-        onSnapshot(collection(db, 'companies', companyId, 'jobs', jDoc.id, 'applications'), (appsSnap) => {
-          appsSnap.docs.forEach(doc => {
-            const app = doc.data() as Application;
-            app.id = doc.id;
-            app.jobId = jDoc.id;
-            app.companyId = companyId;
-            setApplications(prev => {
-              const filtered = prev.filter(p => p.id !== app.id);
-              return [...filtered, app];
-            });
+    const activeJobAppUnsubs: { [jobId: string]: () => void } = {};
+    const appsMapByJob: { [jobId: string]: Application[] } = {};
+
+    const unsubApps = onSnapshot(collection(db, 'companies', companyId, 'jobs'), (jobsSnap) => {
+      const activeJobIds = jobsSnap.docs.map(d => d.id);
+      Object.keys(activeJobAppUnsubs).forEach(jId => {
+        if (!activeJobIds.includes(jId)) {
+          if (activeJobAppUnsubs[jId]) activeJobAppUnsubs[jId]();
+          delete activeJobAppUnsubs[jId];
+          delete appsMapByJob[jId];
+        }
+      });
+
+      jobsSnap.docs.forEach((jDoc) => {
+        const jId = jDoc.id;
+        if (!activeJobAppUnsubs[jId]) {
+          activeJobAppUnsubs[jId] = onSnapshot(collection(db, 'companies', companyId, 'jobs', jId, 'applications'), (appsSnap) => {
+            appsMapByJob[jId] = appsSnap.docs.map(doc => ({
+              id: doc.id,
+              jobId: jId,
+              companyId,
+              ...doc.data()
+            } as Application));
+            setApplications(Object.values(appsMapByJob).flat());
           });
-        });
-      }
+        }
+      });
+
+      setApplications(Object.values(appsMapByJob).flat());
     });
 
     // 4. Listen to attending codes

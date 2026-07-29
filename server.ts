@@ -48,13 +48,17 @@ app.post('/api/send-reset-email', async (req, res) => {
     }
 
     try {
-      const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <noreply@ndangira.rw>';
+      const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <onboarding@resend.dev>';
       
+      const textContent = `Hello ${recipientName || email.split('@')[0]},\n\nA password reset request was submitted for your HireLink account (${email}).\n\nReset link: ${resetLink}\nVerification Token: ${resetToken}\n\nIf you did not request this, you can ignore this email.`;
+
       const data = await resend.emails.send({
         from: fromEmail,
         to: [email],
-        subject: '🔐 HireLink Security: Reset Your Password',
-        html: emailHtml
+        replyTo: 'support@hirelink.app',
+        subject: 'HireLink Security: Password Reset Request',
+        html: emailHtml,
+        text: textContent
       });
 
       console.log("✓ Password reset email dispatched via Resend to", email, ":", data);
@@ -109,21 +113,25 @@ app.post('/api/send-status-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <noreply@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <onboarding@resend.dev>';
 
-    let stageSubject = 'Application Status Update';
-    if (stage === 'shortlisted') stageSubject = `🎉 You have been Shortlisted for ${jobTitle}!`;
-    else if (stage === 'waiting_list') stageSubject = `⏳ Exam Complete: Placed on Waiting List for ${jobTitle}`;
-    else if (stage === 'rejected') stageSubject = `Application Status Update for ${jobTitle}`;
-    else if (stage === 'interview') stageSubject = `🎙️ Advanced to Interview Stage for ${jobTitle}`;
-    else if (stage === 'offer') stageSubject = `📜 Job Offer Extended for ${jobTitle}`;
-    else if (stage === 'vacancy_deleted') stageSubject = `⚠️ Important Notice: Vacancy (${jobTitle}) Cancelled & Deleted by Employer`;
+    let stageSubject = `Application Update for ${jobTitle}`;
+    if (stage === 'shortlisted') stageSubject = `Application Update: Shortlisted for ${jobTitle}`;
+    else if (stage === 'waiting_list') stageSubject = `Application Update: Placed on Waiting List for ${jobTitle}`;
+    else if (stage === 'rejected') stageSubject = `Application Update: Status Update for ${jobTitle}`;
+    else if (stage === 'interview') stageSubject = `Application Update: Advanced to Interview for ${jobTitle}`;
+    else if (stage === 'offer') stageSubject = `Application Update: Job Offer for ${jobTitle}`;
+    else if (stage === 'vacancy_deleted') stageSubject = `Vacancy Update: Position ${jobTitle} Status Notice`;
+
+    const textContent = `Dear ${recipientName || 'Candidate'},\n\nYour application status for "${jobTitle}" at ${companyName} has been updated.\n\nStage: ${stage}\nNotice: ${note || 'No additional details.'}\n\nPlease sign in to your HireLink account to view details.\n\nHireLink Recruitment Platform`;
 
     const data = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
+      replyTo: 'support@hirelink.app',
       subject: `HireLink • ${stageSubject}`,
-      html: emailHtml
+      html: emailHtml,
+      text: textContent
     });
 
     console.log(`✓ Candidate status email (${stage}) dispatched via Resend to ${recipientEmail}:`, data);
@@ -171,19 +179,23 @@ app.post('/api/send-system-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <noreply@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <onboarding@resend.dev>';
 
     let systemSubject = 'HireLink System Notification';
-    if (type === 'institution_disabled') systemSubject = `⚠️ Action Required: Workspace Disabled for ${institutionName || 'Institution'}`;
-    else if (type === 'institution_enabled') systemSubject = `✓ Institutional Workspace Re-Enabled: ${institutionName || 'HireLink'}`;
-    else if (type === 'institution_accepted') systemSubject = `🎉 Registration Approved for ${institutionName || 'Your Institution'}`;
-    else if (type === 'claim_profile') systemSubject = `💼 HireLink Profile Assigned: Claim Your Account as ${role?.toUpperCase() || 'Staff'}`;
+    if (type === 'institution_disabled') systemSubject = `Workspace Notice: Account Status Update for ${institutionName || 'Institution'}`;
+    else if (type === 'institution_enabled') systemSubject = `Workspace Status Update: Workspace Re-Enabled for ${institutionName || 'HireLink'}`;
+    else if (type === 'institution_accepted') systemSubject = `Registration Approved: Welcome to HireLink`;
+    else if (type === 'claim_profile') systemSubject = `Profile Assignment: Claim Account Access as ${role?.toUpperCase() || 'Staff'}`;
+
+    const textContent = `Hello ${recipientName || recipientEmail.split('@')[0]},\n\nSystem notification regarding ${institutionName || 'HireLink Partner'}:\nType: ${type}\nRole: ${role || 'Staff'}\nDetails: ${reason || 'System update'}\n\nPlease sign in to your HireLink account to access your workspace.\n\nHireLink Administration`;
 
     const data = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
+      replyTo: 'support@hirelink.app',
       subject: systemSubject,
-      html: emailHtml
+      html: emailHtml,
+      text: textContent
     });
 
     console.log(`✓ System notification email (${type}) dispatched via Resend to ${recipientEmail}:`, data);
