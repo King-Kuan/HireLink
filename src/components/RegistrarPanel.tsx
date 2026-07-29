@@ -90,6 +90,10 @@ export default function RegistrarPanel() {
   const [bulkQDefaultCategory, setBulkQDefaultCategory] = useState('Abstract Reasoning');
   const [bulkQDefaultDifficulty, setBulkQDefaultDifficulty] = useState<1 | 2 | 3>(2);
   const [bulkQDefaultMarks, setBulkQDefaultMarks] = useState<number>(2);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [templateTab, setTemplateTab] = useState<'csv' | 'json'>('csv');
+  const [copiedTemplate, setCopiedTemplate] = useState(false);
+
   const [parsedBulkQuestions, setParsedBulkQuestions] = useState<{
     id: string;
     category: string;
@@ -98,6 +102,9 @@ export default function RegistrarPanel() {
     question: string;
     options: string[];
     correctAnswer: number;
+    isReverseScored?: boolean;
+    scoringType?: 'cognitive' | 'likert_standard' | 'likert_reverse' | 'weighted';
+    optionScores?: number[];
     isValid: boolean;
     error?: string;
     isDuplicate?: boolean;
@@ -237,6 +244,9 @@ export default function RegistrarPanel() {
       question: string;
       options: string[];
       correctAnswer: number;
+      isReverseScored?: boolean;
+      scoringType?: 'cognitive' | 'likert_standard' | 'likert_reverse' | 'weighted';
+      optionScores?: number[];
       isValid: boolean;
       error?: string;
       isDuplicate?: boolean;
@@ -299,6 +309,10 @@ export default function RegistrarPanel() {
           const difficulty = (diffVal === 1 || diffVal === 2 || diffVal === 3) ? (diffVal as 1 | 2 | 3) : defaultDifficulty;
           const marks = parseInt(item.marks || item.score || defaultMarks) || defaultMarks;
 
+          const isRev = item.isReverseScored === true || qText.toLowerCase().includes('[reverse-scored]') || qText.toLowerCase().includes('[r]');
+          const scType = item.scoringType || (isRev ? 'likert_reverse' : (category.includes('Work Ethic') || category.includes('Emotional') || category.includes('Agreeableness') ? 'likert_standard' : undefined));
+          const optSc = Array.isArray(item.optionScores) ? item.optionScores : undefined;
+
           const isValid = qText.length > 2 && opts.length >= 4 && opts.every(o => o.length > 0);
           results.push({
             id: `parse_json_${idx}_${Date.now()}`,
@@ -308,6 +322,9 @@ export default function RegistrarPanel() {
             question: qText,
             options: opts.slice(0, 4),
             correctAnswer: Math.min(Math.max(correctIdx, 0), 3),
+            isReverseScored: isRev,
+            scoringType: scType,
+            optionScores: optSc,
             isValid,
             error: isValid ? undefined : 'Requires question statement and 4 non-empty option choices.'
           });
@@ -475,17 +492,23 @@ export default function RegistrarPanel() {
       const difficulty = (diffVal === 1 || diffVal === 2 || diffVal === 3) ? (diffVal as 1 | 2 | 3) : defaultDifficulty;
       const marks = parseInt(marksRaw) || defaultMarks;
 
+      const normCat = normalizeCategory(cat.trim() || defaultCategory);
+      const isRev = qStr.toLowerCase().includes('[reverse-scored]') || qStr.toLowerCase().includes('[r]');
+      const scType = isRev ? 'likert_reverse' : (normCat.includes('Work Ethic') || normCat.includes('Emotional') || normCat.includes('Agreeableness') ? 'likert_standard' : undefined);
+
       const opts = [optA, optB, optC, optD].map(o => o.trim());
       const isValid = qStr.trim().length > 2 && opts.every(o => o.length > 0);
 
       results.push({
         id: `csv_${idx}_${Date.now()}`,
-        category: normalizeCategory(cat.trim() || defaultCategory),
+        category: normCat,
         difficulty,
         marks,
         question: qStr.trim(),
         options: opts,
         correctAnswer: correctIdx,
+        isReverseScored: isRev,
+        scoringType: scType,
         isValid,
         error: isValid ? undefined : 'Missing question text or one of 4 options.'
       });
@@ -494,16 +517,72 @@ export default function RegistrarPanel() {
     return results;
   };
 
-  const handleDownloadSampleCSV = () => {
-    const csvHeader = "Category,Question,OptionA,OptionB,OptionC,OptionD,CorrectAnswer,Difficulty,Marks\n";
-    const sampleRows = [
-      `"Numerical Reasoning","Complete the sequence: 4, 9, 19, 39, [bold]79[/bold], __. What is the next number?","159","158","160","149","A",2,3`,
-      `"Verbal Logic","Premise 1: All cybersecurity auditors hold CISA certifications. Premise 2: Some software engineers are auditors. What conclusion [underline]must[/underline] be valid?","All software engineers hold CISA certifications","Some software engineers hold CISA certifications","No software engineer holds a CISA certification","CISA certifications are restricted to auditors","B",2,2`,
-      `"Abstract Reasoning","Given matrix Row 1 [⬡ → ⬢ → ▲], Row 2 [◆ → ◈ → ▼], Row 3 [◼ → ◻ → __]. Which geometric shape completes the pattern?","◯","△","⬤","⬕","B",3,4`,
-      `"Situational Judgement","[Scenario]: A database migration fails in production. What is your immediate action?","Trigger rollback and notify team","Ignore failure","Blame junior developer","Delete log files","A",2,5`
-    ].join("\n");
+  const SAMPLE_CSV_CONTENT = `Category,Question,OptionA,OptionB,OptionC,OptionD,CorrectAnswer,Difficulty,Marks
+"Work Ethic & Conscientiousness","I double-check every deliverable against quality assurance guidelines before marking a task complete.","Strongly Disagree","Disagree","Agree","Strongly Agree","D",2,3
+"Emotional Stability & Stress Tolerance","[Reverse-Scored] When sudden scope changes occur right before a deadline, I feel overwhelmed and lose focus on priority tasks.","Strongly Disagree","Disagree","Agree","Strongly Agree","A",2,3
+"Agreeableness & Team Fit","I actively seek out constructive feedback from peers with contrasting viewpoints to refine my work.","Strongly Disagree","Disagree","Agree","Strongly Agree","D",1,2
+"Integrity & Compliance","[Scenario]: You discover a minor security vulnerability in an internal tool. Fixing it properly will delay your sprint commitment by 1 day. What is the correct ethical action?","Log the vulnerability immediately, inform the security lead, and adjust the sprint scope transparently.","Ignore the vulnerability to meet the deadline and hope nobody discovers it.","Fix it secretly without recording the security change or ticket.","Ask a teammate to take the blame for the sprint delay.","A",2,3
+"Abstract Reasoning","Given matrix Row 1 [⬡ → ⬢ → ▲], Row 2 [◆ → ◈ → ▼], Row 3 [◼ → ◻ → __]. Which geometric shape completes the pattern?","◯","△","⬤","⬕","B",3,4
+"Numerical Reasoning","Complete the sequence: 4, 9, 19, 39, [bold]79[/bold], __. What is the next number?","159","158","160","149","A",2,3`;
 
-    const blob = new Blob([csvHeader + sampleRows], { type: "text/csv;charset=utf-8;" });
+  const SAMPLE_JSON_CONTENT = JSON.stringify([
+    {
+      "category": "Work Ethic & Conscientiousness",
+      "difficulty": 2,
+      "marks": 3,
+      "question": "I double-check every deliverable against quality assurance guidelines before marking a task complete.",
+      "options": ["Strongly Disagree", "Disagree", "Agree", "Strongly Agree"],
+      "correctAnswer": 3,
+      "scoringType": "likert_standard"
+    },
+    {
+      "category": "Emotional Stability & Stress Tolerance",
+      "difficulty": 2,
+      "marks": 3,
+      "question": "[Reverse-Scored] When sudden scope changes occur right before a deadline, I feel overwhelmed and lose focus on priority tasks.",
+      "options": ["Strongly Disagree", "Disagree", "Agree", "Strongly Agree"],
+      "correctAnswer": 0,
+      "isReverseScored": true,
+      "scoringType": "likert_reverse",
+      "optionScores": [4, 3, 2, 1]
+    },
+    {
+      "category": "Agreeableness & Team Fit",
+      "difficulty": 1,
+      "marks": 2,
+      "question": "I actively seek out constructive feedback from peers with contrasting viewpoints to refine my work.",
+      "options": ["Strongly Disagree", "Disagree", "Agree", "Strongly Agree"],
+      "correctAnswer": 3,
+      "scoringType": "likert_standard"
+    },
+    {
+      "category": "Integrity & Compliance",
+      "difficulty": 2,
+      "marks": 3,
+      "question": "[Scenario]: You discover a minor security vulnerability in an internal tool. Fixing it properly will delay your sprint commitment by 1 day. What is the correct ethical action?",
+      "options": [
+        "Log the vulnerability immediately, inform the security lead, and adjust the sprint scope transparently.",
+        "Ignore the vulnerability to meet the deadline and hope nobody discovers it.",
+        "Fix it secretly without recording the security change or ticket.",
+        "Ask a teammate to take the blame for the sprint delay."
+      ],
+      "correctAnswer": 0,
+      "scoringType": "weighted",
+      "optionScores": [3, 0, 1, 0]
+    },
+    {
+      "category": "Abstract Reasoning",
+      "difficulty": 3,
+      "marks": 4,
+      "question": "Given matrix Row 1 [⬡ → ⬢ → ▲], Row 2 [◆ → ◈ → ▼], Row 3 [◼ → ◻ → __]. Which geometric shape completes the pattern?",
+      "options": ["◯", "△", "⬤", "⬕"],
+      "correctAnswer": 1,
+      "scoringType": "cognitive"
+    }
+  ], null, 2);
+
+  const handleDownloadSampleCSV = () => {
+    const blob = new Blob([SAMPLE_CSV_CONTENT], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -514,34 +593,7 @@ export default function RegistrarPanel() {
   };
 
   const handleDownloadSampleJSON = () => {
-    const sampleData = [
-      {
-        category: "Numerical Reasoning",
-        difficulty: 2,
-        marks: 3,
-        question: "Complete the sequence: 4, 9, 19, 39, [bold]79[/bold], __. What is the next number?",
-        options: ["159", "158", "160", "149"],
-        correctAnswer: 0
-      },
-      {
-        category: "Verbal Logic",
-        difficulty: 1,
-        marks: 2,
-        question: "Premise 1: All cybersecurity auditors hold CISA certifications. Premise 2: Some software engineers are auditors. What conclusion [underline]must[/underline] be valid?",
-        options: ["All software engineers hold CISA certifications", "Some software engineers hold CISA certifications", "No software engineer holds a CISA certification", "CISA certifications are restricted to auditors"],
-        correctAnswer: 1
-      },
-      {
-        category: "Abstract Reasoning",
-        difficulty: 3,
-        marks: 4,
-        question: "Given matrix Row 1 [⬡ → ⬢ → ▲], Row 2 [◆ → ◈ → ▼], Row 3 [◼ → ◻ → __]. Which geometric shape completes the pattern?",
-        options: ["◯", "△", "⬤", "⬕"],
-        correctAnswer: 1
-      }
-    ];
-
-    const blob = new Blob([JSON.stringify(sampleData, null, 2)], { type: "application/json;charset=utf-8;" });
+    const blob = new Blob([SAMPLE_JSON_CONTENT], { type: "application/json;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -1303,6 +1355,15 @@ export default function RegistrarPanel() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          onClick={() => setShowTemplateModal(true)}
+                          className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
+                          title="View detailed CSV and JSON specifications and category guide"
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" />
+                          <span>View Template Specifications</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={handleDownloadSampleCSV}
                           className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-indigo-600 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
                         >
@@ -2047,6 +2108,157 @@ export default function RegistrarPanel() {
 
       </div>
       </div>
+      )}
+
+      {/* BULK UPLOAD CSV & JSON TEMPLATE SPECIFICATIONS MODAL */}
+      {showTemplateModal && (
+        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-3xl w-full space-y-5 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in duration-200 max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="p-2 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 rounded-xl">
+                    <FileCode className="h-5 w-5" />
+                  </span>
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                    Bulk Upload CSV & JSON Specifications
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Formatting standards for uploading behavioral trait items and cognitive psychometric questions.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowTemplateModal(false)}
+                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl text-slate-400 hover:text-slate-600 text-sm font-bold transition-all cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Category Guide Cards */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <BrainCircuit className="h-4 w-4 text-indigo-500" />
+                Supported Categories & Formatting Rules
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-xl space-y-1">
+                  <p className="font-extrabold text-emerald-950 dark:text-emerald-300 flex items-center gap-1">
+                    🏆 Work Ethic & Conscientiousness
+                  </p>
+                  <p className="text-[11px] text-emerald-800 dark:text-emerald-400">
+                    Standard 4-point Likert scale choices: <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px]">Strongly Disagree</code>, <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px]">Disagree</code>, <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px]">Agree</code>, <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px]">Strongly Agree</code>.
+                  </p>
+                </div>
+
+                <div className="p-3 bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-xl space-y-1">
+                  <p className="font-extrabold text-rose-950 dark:text-rose-300 flex items-center gap-1">
+                    🔄 Stress Tolerance (Reverse-Scored)
+                  </p>
+                  <p className="text-[11px] text-rose-800 dark:text-rose-400">
+                    Prefix question statement with <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px] font-bold">[Reverse-Scored]</code> or set <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px] font-bold">isReverseScored: true</code>. Automatically inverts points (Strongly Disagree = 4 pts, Strongly Agree = 1 pt).
+                  </p>
+                </div>
+
+                <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50 rounded-xl space-y-1">
+                  <p className="font-extrabold text-indigo-950 dark:text-indigo-300 flex items-center gap-1">
+                    🤝 Agreeableness & Team Fit
+                  </p>
+                  <p className="text-[11px] text-indigo-800 dark:text-indigo-400">
+                    Measures constructive feedback reception and collaboration. Use standard Likert scale options with Option D or Option A as target response.
+                  </p>
+                </div>
+
+                <div className="p-3 bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl space-y-1">
+                  <p className="font-extrabold text-amber-950 dark:text-amber-300 flex items-center gap-1">
+                    🛡️ Integrity & Compliance (Scenarios)
+                  </p>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-400">
+                    Ethical scenario questions prefixed with <code className="bg-white/80 dark:bg-slate-950 px-1 py-0.5 rounded text-[10px] font-bold">[Scenario]</code>. CorrectAnswer sets the optimal compliant action choice.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Template Format Selector Tabs */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => { setTemplateTab('csv'); setCopiedTemplate(false); }}
+                    className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer ${
+                      templateTab === 'csv'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    CSV Format Template
+                  </button>
+
+                  <button
+                    onClick={() => { setTemplateTab('json'); setCopiedTemplate(false); }}
+                    className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer ${
+                      templateTab === 'json'
+                        ? 'bg-amber-600 text-white shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    }`}
+                  >
+                    <FileCode className="h-3.5 w-3.5" />
+                    JSON Format Template
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const textToCopy = templateTab === 'csv' ? SAMPLE_CSV_CONTENT : SAMPLE_JSON_CONTENT;
+                      navigator.clipboard.writeText(textToCopy);
+                      setCopiedTemplate(true);
+                      setTimeout(() => setCopiedTemplate(false), 2500);
+                    }}
+                    className="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedTemplate ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Sparkles className="h-3.5 w-3.5 text-indigo-500" />}
+                    <span>{copiedTemplate ? 'Copied to Clipboard!' : `Copy ${templateTab.toUpperCase()}`}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={templateTab === 'csv' ? handleDownloadSampleCSV : handleDownloadSampleJSON}
+                    className="px-3 py-1.5 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 text-white dark:text-slate-900 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Download .{templateTab.toUpperCase()}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Code Display Area */}
+              <div className="relative">
+                <pre className="bg-slate-950 text-slate-100 p-4 rounded-2xl font-mono text-[11px] leading-relaxed overflow-x-auto max-h-64 border border-slate-800 shadow-inner select-all">
+                  {templateTab === 'csv' ? SAMPLE_CSV_CONTENT : SAMPLE_JSON_CONTENT}
+                </pre>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
+              <span className="text-[11px] text-slate-400">
+                Tip: You can paste either CSV or JSON code directly into the "Direct CSV or JSON Raw Text" box.
+              </span>
+              <button
+                onClick={() => setShowTemplateModal(false)}
+                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Close Window
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>
