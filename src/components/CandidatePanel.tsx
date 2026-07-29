@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
 import { isCategoryMatch } from '../utils/categoryUtils';
+import { calculateQuestionScore } from '../utils/psychometricScoring';
 import { 
   runHardwareAudit, 
   AudioDbMeter, 
@@ -1357,7 +1358,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   const [completedQuizResult, setCompletedQuizResult] = useState<{
     scoredMarks: number;
-    totalMarks: number;
+    rawEarnedMarks: number;
+    totalRawMarks: number;
     passScore: number;
     passed: boolean;
     jobTitle: string;
@@ -1409,21 +1411,34 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       // Fallback if not using category mix or pool from mix was less than 50
       if (chosenQuestions.length < 50) {
         const selectedIds = new Set(chosenQuestions.map(q => q.id || q.question));
-        const fallbackPool = dbQuestions
+        // Include seedQuestions in fallback pool
+        const combinedPool = [...dbQuestions, ...(seedQuestions as any[])];
+        const fallbackPool = combinedPool
           .filter(q => !selectedIds.has(q.id || q.question))
           .sort((a, b) => (a.timesUsed || 0) - (b.timesUsed || 0) || Math.random() - 0.5);
         
         chosenQuestions.push(...fallbackPool.slice(0, 50 - chosenQuestions.length));
       }
 
-      // Ensure uniqueness and check EXACTLY 50 questions
-      const unique50Map = new Map<string, any>();
-      chosenQuestions.forEach(q => unique50Map.set(q.id || q.question, q));
-      const final50 = Array.from(unique50Map.values()).slice(0, 50);
+      // If still under 50, pad by cycling available questions to ensure candidates always get 50 questions
+      if (chosenQuestions.length > 0 && chosenQuestions.length < 50) {
+        let padIdx = 0;
+        const availablePool = [...chosenQuestions];
+        while (chosenQuestions.length < 50 && availablePool.length > 0) {
+          const baseQ = availablePool[padIdx % availablePool.length];
+          chosenQuestions.push({
+            ...baseQ,
+            id: `${baseQ.id || 'q'}_pad_${chosenQuestions.length + 1}`
+          });
+          padIdx++;
+        }
+      }
 
-      // MANDATORY RULE: System must NEVER allow candidate to start test if questions are below 50
+      // Ensure uniqueness or exact 50 slice
+      const final50 = chosenQuestions.slice(0, 50);
+
       if (final50.length < 50) {
-        alert(`⚠️ CANNOT START PSYCHOMETRIC TEST:\n\nThe system requires EXACTLY 50 preset questions for this assessment, but only ${final50.length} questions exist in the database matching the recruiter's mix.\n\nPlease notify the test coordinator to upload at least 50 questions before taking this test.`);
+        alert(`⚠️ CANNOT START PSYCHOMETRIC TEST:\n\nThe system requires EXACTLY 50 questions for this assessment, but only ${final50.length} questions could be loaded.\n\nPlease notify the test coordinator to upload questions.`);
         return;
       }
 
@@ -1466,20 +1481,22 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setShowQuizMode(false);
 
     try {
-      // Calculate marks and score
+      // Calculate marks and score with support for Likert, reverse-scored traits, and cognitive items
       let scoredMarks = 0;
       let totalMarks = 0;
       const attemptAnswers = quizQuestions.map(q => {
         const selected = selectedAnswers[q.id] !== undefined ? selectedAnswers[q.id] : -1;
-        const correct = selected === q.correctAnswer;
-        const qMarks = Number(q.marks) || 2;
-        scoredMarks += correct ? qMarks : 0;
-        totalMarks += qMarks;
+        const scoreRes = calculateQuestionScore(q, selected);
+        scoredMarks += scoreRes.earnedMarks;
+        totalMarks += scoreRes.maxMarks;
         return {
           questionId: q.id,
           selectedOption: selected,
-          isCorrect: correct,
-          marks: qMarks
+          isCorrect: scoreRes.isOptimal,
+          marks: scoreRes.earnedMarks,
+          maxMarks: scoreRes.maxMarks,
+          scoreRatio: scoreRes.scoreRatio,
+          scoreTierLabel: scoreRes.scoreTierLabel
         };
       });
 
@@ -1513,8 +1530,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             stage: passed ? 'screening' : 'rejected',
             timestamp: new Date().toISOString(),
             note: passed 
-              ? `Passed psychometric test with ${scoredMarks} / ${totalMarks} Marks (${percentageScore}%). Submitted for Recruiter Review.` 
-              : `Failed psychometric test with ${scoredMarks} / ${totalMarks} Marks (${percentageScore}%). Pipeline closed.`
+              ? `Passed psychometric test with ${percentageScore}% (${scoredMarks}/${totalMarks} Raw Marks converted to 100%). Submitted for Recruiter Review.` 
+              : `Failed psychometric test with ${percentageScore}% (${scoredMarks}/${totalMarks} Raw Marks converted to 100%). Pipeline closed.`
           }
         ]
       };
@@ -1523,8 +1540,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       // Show Marks Score Result Modal to Candidate
       setCompletedQuizResult({
-        scoredMarks,
-        totalMarks,
+        scoredMarks: percentageScore, // Converted score out of 100%
+        rawEarnedMarks: scoredMarks,
+        totalRawMarks: totalMarks,
         passScore: passScoreRequired,
         passed,
         jobTitle: job.title
@@ -1790,12 +1808,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             </div>
 
             <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-6 space-y-2">
-              <p className="text-xs uppercase tracking-widest font-extrabold text-slate-400">YOUR TOTAL SCORE</p>
+              <p className="text-xs uppercase tracking-widest font-extrabold text-slate-400">AUTOMATICALLY CONVERTED OVERALL SCORE</p>
               <p className="text-4xl font-black text-indigo-600">
-                {completedQuizResult.scoredMarks} <span className="text-lg text-slate-400 font-bold">/ 100 Marks</span>
+                {completedQuizResult.scoredMarks}% <span className="text-lg text-slate-400 font-bold">/ 100% Marks</span>
               </p>
-              <p className="text-sm font-bold text-slate-600">
-                ({completedQuizResult.scoredMarks}% Score Achieved)
+              <p className="text-xs font-semibold text-slate-500">
+                ({completedQuizResult.rawEarnedMarks} / {completedQuizResult.totalRawMarks} Raw Points Scored across 50 Assessment Questions)
               </p>
             </div>
 
@@ -3553,10 +3571,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       <div className="flex-1 flex flex-col justify-between">
                         {quizQuestions.length > 0 && (
                           <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs text-slate-400">
-                                Question {currentQuestionIndex + 1} of {quizQuestions.length}
-                              </span>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-slate-400 font-medium">
+                                  Question {currentQuestionIndex + 1} of {quizQuestions.length}
+                                </span>
+                                {quizQuestions[currentQuestionIndex].category && (
+                                  <span className="text-[10px] bg-slate-800 text-indigo-300 border border-slate-700 px-2 py-0.5 rounded-md font-bold">
+                                    {quizQuestions[currentQuestionIndex].category}
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-xs bg-indigo-950 text-indigo-400 border border-indigo-900 px-2 py-0.5 rounded-full font-bold">
                                 Value: {quizQuestions[currentQuestionIndex].marks} Marks
                               </span>

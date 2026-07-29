@@ -149,6 +149,62 @@ export default function PsychometricQuestionToolbar({
         'Cannot be determined without secondary check'
       ],
       correctAnswer: 0
+    },
+    {
+      label: '🏆 Work Ethic & Conscientiousness (Standard Likert)',
+      category: 'Work Ethic & Conscientiousness',
+      difficulty: 2 as const,
+      marks: 3,
+      question: 'I double-check every deliverable against quality assurance guidelines before marking a task complete.',
+      options: [
+        'Strongly Disagree',
+        'Disagree',
+        'Agree',
+        'Strongly Agree'
+      ],
+      correctAnswer: 3
+    },
+    {
+      label: '🔄 Stress Tolerance (Reverse-Scored Likert)',
+      category: 'Emotional Stability & Stress Tolerance',
+      difficulty: 2 as const,
+      marks: 3,
+      question: '[Reverse-Scored] When sudden scope changes occur right before a deadline, I feel overwhelmed and lose focus on priority tasks.',
+      options: [
+        'Strongly Disagree',
+        'Disagree',
+        'Agree',
+        'Strongly Agree'
+      ],
+      correctAnswer: 0
+    },
+    {
+      label: '🛡️ Integrity & Compliance (Hybrid Ethical Scenario)',
+      category: 'Integrity & Compliance',
+      difficulty: 2 as const,
+      marks: 3,
+      question: '[Scenario]: You discover a minor security vulnerability in an internal tool. Fixing it properly will delay your sprint commitment by 1 day. What is the correct ethical action?',
+      options: [
+        'Log the vulnerability immediately, inform the security lead, and adjust the sprint scope transparently.',
+        'Ignore the vulnerability to meet the deadline and hope nobody discovers it.',
+        'Fix it secretly without recording the security change or ticket.',
+        'Ask a teammate to take the blame for the sprint delay.'
+      ],
+      correctAnswer: 0
+    },
+    {
+      label: '🤝 Agreeableness & Team Fit (Likert Trait)',
+      category: 'Agreeableness & Team Fit',
+      difficulty: 1 as const,
+      marks: 2,
+      question: 'I actively seek out constructive feedback from peers with contrasting viewpoints to refine my work.',
+      options: [
+        'Strongly Disagree',
+        'Disagree',
+        'Agree',
+        'Strongly Agree'
+      ],
+      correctAnswer: 3
     }
   ];
 
@@ -246,6 +302,16 @@ export default function PsychometricQuestionToolbar({
         >
           <Zap className="h-3.5 w-3.5 text-indigo-400" />
           <span className="text-[10px]">Scenario Tag</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onInsert('[Reverse-Scored] ')}
+          className="px-2.5 py-1 bg-rose-950/70 hover:bg-rose-700 text-rose-200 border border-rose-800 hover:border-rose-500 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+          title="Insert Reverse-Scored Trait Item tag (Strongly Disagree = 4 pts, Strongly Agree = 1 pt)"
+        >
+          <Sliders className="h-3.5 w-3.5 text-rose-400" />
+          <span className="text-[10px]">Reverse-Scored Tag</span>
         </button>
       </div>
 

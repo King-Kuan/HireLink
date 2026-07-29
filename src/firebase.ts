@@ -275,21 +275,25 @@ export const seedQuestions = [
 export async function seedDatabaseIfEmpty() {
   try {
     const qSnapshot = await getDocs(collection(db, 'globalQuestions'));
-    if (qSnapshot.empty) {
-      console.log("Seeding globalQuestions database...");
+    if (qSnapshot.size < 50) {
+      console.log(`Seeding globalQuestions database (current count: ${qSnapshot.size})...`);
+      const existingHashes = new Set(qSnapshot.docs.map(docSnap => docSnap.data().duplicateCheckHash || docSnap.data().question));
+      
       for (const question of seedQuestions) {
         const hash = calculateSimpleHash(question.question);
-        await setDoc(doc(db, 'globalQuestions', question.id), {
-          category: question.category,
-          difficulty: question.difficulty,
-          question: question.question,
-          options: question.options,
-          correctAnswer: question.correctAnswer,
-          marks: question.marks,
-          duplicateCheckHash: hash,
-          createdAt: new Date().toISOString(),
-          createdBy: "system"
-        });
+        if (!existingHashes.has(hash) && !existingHashes.has(question.question)) {
+          await setDoc(doc(db, 'globalQuestions', question.id), {
+            category: question.category,
+            difficulty: question.difficulty,
+            question: question.question,
+            options: question.options,
+            correctAnswer: question.correctAnswer,
+            marks: question.marks || 2,
+            duplicateCheckHash: hash,
+            createdAt: new Date().toISOString(),
+            createdBy: "system"
+          });
+        }
       }
     }
 

@@ -257,6 +257,9 @@ export interface PsychometricQuestion {
   options: string[];
   correctAnswer: number;
   marks: number;
+  scoringType?: 'cognitive' | 'likert_standard' | 'likert_reverse' | 'weighted';
+  isReverseScored?: boolean;
+  optionScores?: number[];
 }
 
 export interface PsychometricTest {
@@ -305,6 +308,9 @@ export interface GlobalQuestion {
   createdAt: any;
   createdBy: string;
   timesUsed?: number;
+  scoringType?: 'cognitive' | 'likert_standard' | 'likert_reverse' | 'weighted';
+  isReverseScored?: boolean;
+  optionScores?: number[];
 }
 
 export interface AttendingCode {
