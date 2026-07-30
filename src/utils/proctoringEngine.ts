@@ -34,6 +34,9 @@ export interface VisionAnalysisResult {
   faceObscured: boolean;
   edgeDensity: number;
   boundingFrame: { x: number; y: number; w: number; h: number } | null;
+  qualityScore: number;
+  lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED';
+  qualityStatus: string;
   flags: string[];
 }
 
@@ -260,48 +263,86 @@ export function analyzeVideoFrame(
   const flags: string[] = [];
   const ctx = canvasEl.getContext('2d');
   
-  if (!ctx || !videoEl || videoEl.readyState < 2) {
+  // Strict check: if video element missing, unready, paused, or stream tracks muted/ended, mark face obscured
+  if (
+    !ctx || 
+    !videoEl || 
+    videoEl.readyState < 2 || 
+    videoEl.paused || 
+    videoEl.ended ||
+    !videoEl.srcObject ||
+    ((videoEl.srcObject as MediaStream).getVideoTracks && (videoEl.srcObject as MediaStream).getVideoTracks().some(t => !t.enabled || t.readyState === 'ended'))
+  ) {
     return {
-      faceDetected: true,
-      faceCount: 1,
-      faceCentroid: { x: 0.5, y: 0.5 },
-      faceCoveragePercent: 20,
+      faceDetected: false,
+      faceCount: 0,
+      faceCentroid: null,
+      faceCoveragePercent: 0,
       isHeadTurned: false,
       earRegionAnomaly: false,
-      faceObscured: false,
-      edgeDensity: 0.1,
+      faceObscured: true,
+      edgeDensity: 0,
       boundingFrame: null,
-      flags: []
+      qualityScore: 0,
+      lightingQuality: 'LOW_LIGHT',
+      qualityStatus: '⚠️ Camera Feed Inactive or Covered',
+      flags: ['Webcam stream inactive, video track paused or lens obscured']
     };
   }
 
   const width = canvasEl.width || 320;
   const height = canvasEl.height || 240;
 
-  // Draw current video frame to hidden canvas
-  ctx.drawImage(videoEl, 0, 0, width, height);
+  try {
+    ctx.drawImage(videoEl, 0, 0, width, height);
+  } catch (e) {
+    return {
+      faceDetected: false,
+      faceCount: 0,
+      faceCentroid: null,
+      faceCoveragePercent: 0,
+      isHeadTurned: false,
+      earRegionAnomaly: false,
+      faceObscured: true,
+      edgeDensity: 0,
+      boundingFrame: null,
+      qualityScore: 0,
+      lightingQuality: 'LOW_LIGHT',
+      qualityStatus: '⚠️ Unable to capture video frame',
+      flags: ['Canvas frame draw error']
+    };
+  }
+
   const imageData = ctx.getImageData(0, 0, width, height);
   const data = imageData.data;
 
   let totalSkinPixels = 0;
+  let totalLuminance = 0;
+  let sampleCount = 0;
   let minX = width, maxX = 0, minY = height, maxY = 0;
   let sumX = 0, sumY = 0;
   let edgePixelCount = 0;
 
-  // Skin tone color clustering (RGB to YCbCr conversion)
-  for (let y = 0; y < height; y += 2) { // Step by 2 for speed
+  // Scan frame pixels (step 2 for speed)
+  for (let y = 0; y < height; y += 2) {
     for (let x = 0; x < width; x += 2) {
+      sampleCount++;
       const idx = (y * width + x) * 4;
       const r = data[idx];
       const g = data[idx + 1];
       const b = data[idx + 2];
 
-      // YCbCr skin tone formula bounds
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      totalLuminance += lum;
+
+      // YCbCr skin color formula
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-      // Skin pixel condition
-      if (cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173) {
+      const isSkinYCbCr = (cb >= 70 && cb <= 135 && cr >= 125 && cr <= 180);
+      const isSkinRGB = (r > 35 && g > 20 && b > 15 && Math.max(r, g, b) - Math.min(r, g, b) > 8 && r > b);
+
+      if (isSkinYCbCr || isSkinRGB) {
         totalSkinPixels++;
         sumX += x;
         sumY += y;
@@ -315,19 +356,28 @@ export function analyzeVideoFrame(
       if (x > 0 && y > 0) {
         const prevIdx = (y * width + (x - 1)) * 4;
         const diff = Math.abs(r - data[prevIdx]) + Math.abs(g - data[prevIdx + 1]);
-        if (diff > 45) {
+        if (diff > 40) {
           edgePixelCount++;
         }
       }
     }
   }
 
-  const sampledTotal = (width / 2) * (height / 2);
-  const faceCoveragePercent = Math.round((totalSkinPixels / sampledTotal) * 100);
-  const edgeDensity = Number((edgePixelCount / sampledTotal).toFixed(2));
+  const avgLuminance = Math.round(totalLuminance / Math.max(1, sampleCount));
+  let lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED' = 'OPTIMAL';
+  if (avgLuminance < 30) {
+    lightingQuality = 'LOW_LIGHT';
+    flags.push('Low camera illumination / room too dark');
+  } else if (avgLuminance > 235) {
+    lightingQuality = 'OVEREXPOSED';
+    flags.push('Camera glare or overexposed lighting');
+  }
 
-  // Determine Face Detection & Centroid
-  const faceDetected = faceCoveragePercent >= 6;
+  const faceCoveragePercent = Math.round((totalSkinPixels / Math.max(1, sampleCount)) * 100);
+  const edgeDensity = Number((edgePixelCount / Math.max(1, sampleCount)).toFixed(2));
+
+  // Determine Face Presence (require at least 5% skin area coverage and min luminance)
+  const faceDetected = faceCoveragePercent >= 5 && avgLuminance >= 20;
   let faceCentroid: { x: number; y: number } | null = null;
   let boundingFrame: { x: number; y: number; w: number; h: number } | null = null;
 
@@ -346,14 +396,13 @@ export function analyzeVideoFrame(
     };
   }
 
-  // Flag Rules:
   let faceObscured = false;
   if (!faceDetected || faceCoveragePercent < 5) {
     faceObscured = true;
     flags.push('Face missing or obscured in viewport');
   }
 
-  // Head Turn / Gaze Shift bounds (tuned per mode)
+  // Head Turn / Gaze Shift bounds
   let isHeadTurned = false;
   let headTurnDirection: 'left' | 'right' | 'down' | 'up' | undefined = undefined;
 
@@ -379,11 +428,44 @@ export function analyzeVideoFrame(
   // Lateral Ear Region Anomaly (Earphones / Headsets)
   let earRegionAnomaly = false;
   if (boundingFrame) {
-    // If high contrast edge density is unusually elevated at lateral ear margins
     if (edgeDensity > 0.38 && faceCoveragePercent > 12) {
       earRegionAnomaly = true;
       flags.push('Lateral ear region high contrast anomaly (Potential Earphones/Headset)');
     }
+  }
+
+  // Calculate Quality Score (0 - 100%)
+  let qualityScore = 0;
+  if (faceDetected && !faceObscured) {
+    qualityScore += 40;
+    if (!isHeadTurned && faceCentroid) {
+      const isCenteredX = faceCentroid.x >= 0.35 && faceCentroid.x <= 0.65;
+      const isCenteredY = faceCentroid.y >= 0.25 && faceCentroid.y <= 0.65;
+      if (isCenteredX && isCenteredY) {
+        qualityScore += 30;
+      } else {
+        qualityScore += 15;
+      }
+    }
+    if (lightingQuality === 'OPTIMAL') {
+      qualityScore += 20;
+    } else {
+      qualityScore += 5;
+    }
+    if (faceCoveragePercent >= 8 && faceCoveragePercent <= 48) {
+      qualityScore += 10;
+    }
+  }
+
+  let qualityStatus = '';
+  if (!faceDetected || faceObscured) {
+    qualityStatus = '❌ SECURITY BLOCKED: Face missing or obscured from camera viewport';
+  } else if (qualityScore >= 80) {
+    qualityStatus = '✓ REAL-TIME SECURITY CONFIRMED: Face clearly visible, centered & optimal lighting';
+  } else if (qualityScore >= 60) {
+    qualityStatus = '⚠️ FAIR ALIGNMENT: Adjust head position closer to center or increase room light';
+  } else {
+    qualityStatus = '⚠️ POOR QUALITY: Center your face in frame and ensure sufficient frontal lighting';
   }
 
   return {
@@ -397,6 +479,9 @@ export function analyzeVideoFrame(
     faceObscured,
     edgeDensity,
     boundingFrame,
+    qualityScore,
+    lightingQuality,
+    qualityStatus,
     flags
   };
 }

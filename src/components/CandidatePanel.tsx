@@ -328,12 +328,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     faceDetected: boolean;
     faceObscured: boolean;
     isHeadTurned: boolean;
+    qualityScore: number;
+    lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED';
     statusMessage: string;
+    faceCentroid: { x: number; y: number } | null;
   }>({
     faceDetected: false,
-    faceObscured: false,
+    faceObscured: true,
     isHeadTurned: false,
-    statusMessage: "Initializing camera feed for face verification..."
+    qualityScore: 0,
+    lightingQuality: 'LOW_LIGHT',
+    statusMessage: "Initializing live video stream and facial verification engine...",
+    faceCentroid: null
   });
   const sessionStartTimeRef = useRef(0);
 
@@ -358,23 +364,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     const interval = setInterval(() => {
       if (videoRef.current && hiddenCanvasRef.current) {
         const vision = analyzeVideoFrame(videoRef.current, hiddenCanvasRef.current, examEnvironmentMode);
-        if (vision.faceDetected && !vision.faceObscured) {
-          setPreCheckVision({
-            faceDetected: true,
-            faceObscured: false,
-            isHeadTurned: vision.isHeadTurned,
-            statusMessage: "✓ Face Detected & Visibility Confirmed. Camera lighting and position are optimal."
-          });
-        } else {
-          setPreCheckVision({
-            faceDetected: false,
-            faceObscured: true,
-            isHeadTurned: vision.isHeadTurned,
-            statusMessage: "⚠️ Face Not Detected / Low Contrast — Position your face clearly within the box and ensure good lighting."
-          });
-        }
+        setPreCheckVision({
+          faceDetected: vision.faceDetected,
+          faceObscured: vision.faceObscured,
+          isHeadTurned: vision.isHeadTurned,
+          qualityScore: vision.qualityScore,
+          lightingQuality: vision.lightingQuality,
+          statusMessage: vision.qualityStatus,
+          faceCentroid: vision.faceCentroid
+        });
       }
-    }, 500);
+    }, 400);
     return () => clearInterval(interval);
   }, [activeQuiz, showQuizMode, examEnvironmentMode]);
 
@@ -1212,13 +1212,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
         if (vision.faceObscured) {
           faceObscuredCounterRef.current += 1;
-          // Show non-punitive warning banner after 3 missed frames (~2.4s) so candidate can realign camera
-          if (faceObscuredCounterRef.current >= 3) {
+          // Show alert banner after 2 missed frames (~1.6s)
+          if (faceObscuredCounterRef.current >= 2) {
             setFaceWarningActive(true);
           }
-          // Only trigger actual warning strike after 10 consecutive missed frames (~8s) and after initial 15s grace window
+          // Trigger actual warning strike after 4 consecutive missed frames (~3.2s)
           const elapsedSessionTime = Date.now() - sessionStartTimeRef.current;
-          if (faceObscuredCounterRef.current >= 10 && elapsedSessionTime > 15000) {
+          if (faceObscuredCounterRef.current >= 4 && elapsedSessionTime > 3000) {
             triggerStrike("Face missing or obscured from camera viewport");
             faceObscuredCounterRef.current = 0;
             setFaceWarningActive(false);
@@ -1230,7 +1230,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
         if (vision.isHeadTurned) {
           headTurnCounterRef.current += 1;
-          if (headTurnCounterRef.current >= 4) {
+          if (headTurnCounterRef.current >= 3) {
             triggerStrike(`Extreme head turn / off-screen gaze (${vision.headTurnDirection})`);
             headTurnCounterRef.current = 0;
           }
@@ -3564,39 +3564,62 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   </div>
 
                   {/* Live Webcam Face Visibility & Position Calibration Box */}
-                  <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3 shadow-lg">
+                  <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-4 shadow-lg">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                       <div>
                         <h4 className="font-extrabold text-sm text-indigo-400 uppercase tracking-wide flex items-center gap-2">
                           <Camera className="h-4 w-4 text-indigo-400" />
-                          Webcam Face Visibility & Position Verification
+                          Webcam Security & Face Quality Verification
                         </h4>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          Verify your camera alignment right now. Ensure your face is centered before confirming and launching your test.
+                          Real-time proctoring security calibration. Your face must be clearly visible and centered to start the exam.
                         </p>
                       </div>
                       
-                      <div className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 ${
-                        preCheckVision.faceDetected && !preCheckVision.faceObscured
-                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700'
-                          : 'bg-amber-950/80 text-amber-300 border-amber-700'
+                      <div className={`px-3 py-1.5 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 ${
+                        preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60
+                          ? 'bg-emerald-950/90 text-emerald-300 border-emerald-700'
+                          : 'bg-amber-950/90 text-amber-300 border-amber-700 animate-pulse'
                       }`}>
-                        {preCheckVision.faceDetected && !preCheckVision.faceObscured ? (
+                        {preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60 ? (
                           <>
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                            <span>✓ Face Clearly Visible</span>
+                            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                            <span>✓ Real-Time Security Confirmed</span>
                           </>
                         ) : (
                           <>
-                            <AlertCircle className="h-3.5 w-3.5 text-amber-400 animate-pulse" />
-                            <span>⚠️ Adjust Face & Lighting</span>
+                            <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
+                            <span>⚠️ Security Check Pending</span>
                           </>
                         )}
                       </div>
                     </div>
 
+                    {/* Real-Time Vision Quality Score Progress Bar */}
+                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
+                          <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" /> Live Vision Quality Index:
+                        </span>
+                        <span className={`font-mono font-extrabold ${
+                          preCheckVision.qualityScore >= 80 ? 'text-emerald-400' : preCheckVision.qualityScore >= 60 ? 'text-indigo-400' : 'text-amber-400'
+                        }`}>
+                          {preCheckVision.qualityScore}% {preCheckVision.qualityScore >= 80 ? '(OPTIMAL)' : preCheckVision.qualityScore >= 60 ? '(GOOD)' : '(NEEDS ADJUSTMENT)'}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                        <div 
+                          className={`h-full transition-all duration-300 ${
+                            preCheckVision.qualityScore >= 80 ? 'bg-emerald-500' : preCheckVision.qualityScore >= 60 ? 'bg-indigo-500' : 'bg-amber-500'
+                          }`}
+                          style={{ width: `${Math.max(5, preCheckVision.qualityScore)}%` }}
+                        />
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-                      <div className="relative md:col-span-1 h-44 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+                      {/* Video Stream Canvas with Target Box */}
+                      <div className="relative md:col-span-1 h-48 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
                         {streamRef.current ? (
                           <video 
                             ref={videoRef} 
@@ -3612,30 +3635,101 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline">Enable Camera</button>
                           </div>
                         )}
-                        <div className="absolute inset-2 border-2 border-dashed border-indigo-400/30 rounded-xl pointer-events-none flex items-center justify-center">
-                          <span className="text-[8px] text-indigo-300/50 uppercase tracking-widest font-mono bg-slate-950/60 px-1.5 py-0.5 rounded">
-                            Target Frame
-                          </span>
+                        
+                        {/* Dynamic Face Alignment Targeting Box Overlay */}
+                        <div className={`absolute inset-3 border-2 rounded-2xl pointer-events-none flex flex-col justify-between p-2 transition-all ${
+                          preCheckVision.faceDetected && !preCheckVision.faceObscured
+                            ? 'border-emerald-400/80 shadow-[0_0_15px_rgba(52,211,153,0.3)]'
+                            : 'border-amber-400/70 border-dashed animate-pulse'
+                        }`}>
+                          <div className="flex justify-between items-center text-[9px] font-mono font-bold">
+                            <span className={`px-1.5 py-0.5 rounded ${
+                              preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-700' : 'bg-amber-950/90 text-amber-300 border border-amber-700'
+                            }`}>
+                              {preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'TRACKING ACTIVE' : 'ALIGN FACE'}
+                            </span>
+                            <span className="text-slate-400 bg-slate-950/80 px-1 rounded">1080P PROCTOR</span>
+                          </div>
+                          <div className="text-center">
+                            <span className="text-[8px] text-indigo-300/80 uppercase tracking-widest font-mono bg-slate-950/80 px-2 py-0.5 rounded border border-slate-800">
+                              {preCheckVision.isHeadTurned ? '⚠️ LOOK FORWARD' : preCheckVision.faceObscured ? '⚠️ STEP INTO FRAME' : '✓ POSITION CENTERED'}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="md:col-span-2 space-y-2">
+                      {/* Live Security Checklist Badges */}
+                      <div className="md:col-span-2 space-y-3">
                         <div className={`p-3 rounded-xl border text-xs font-medium ${
-                          preCheckVision.faceDetected && !preCheckVision.faceObscured
+                          preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60
                             ? 'bg-emerald-950/50 border-emerald-800/80 text-emerald-200'
                             : 'bg-amber-950/50 border-amber-800/80 text-amber-200'
                         }`}>
                           <p className="font-bold mb-1 flex items-center gap-1.5">
                             <Info className="h-4 w-4 shrink-0" />
-                            Real-Time Face Detector Calibration Status
+                            Real-Time Face Verification Diagnosis
                           </p>
                           <p className="text-[11px] leading-relaxed">{preCheckVision.statusMessage}</p>
                         </div>
-                        <ul className="text-[11px] text-slate-300 space-y-1 list-disc pl-4">
-                          <li>Keep adequate frontal lighting so your features are clear to the camera.</li>
-                          <li>Sit centered in front of the screen. No anti-cheat warning strikes are registered during this setup.</li>
-                          <li>You will have <strong>55 minutes</strong> to complete all <strong>50 questions</strong>. Early submission is allowed at any time.</li>
-                        </ul>
+
+                        {/* 4 Diagnostic Check Badges */}
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
+                            {preCheckVision.faceDetected && !preCheckVision.faceObscured ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                            ) : (
+                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
+                            )}
+                            <div>
+                              <p className="text-[10px] text-slate-400 font-semibold">Face Presence</p>
+                              <p className="text-xs font-bold text-white">
+                                {preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'Clear & Visible' : 'Missing / Obscured'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
+                            {!preCheckVision.isHeadTurned ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                            ) : (
+                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
+                            )}
+                            <div>
+                              <p className="text-[10px] text-slate-400 font-semibold">Head Alignment</p>
+                              <p className="text-xs font-bold text-white">
+                                {!preCheckVision.isHeadTurned ? 'Facing Forward' : 'Turned Off-Screen'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
+                            {preCheckVision.lightingQuality === 'OPTIMAL' ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                            ) : (
+                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
+                            )}
+                            <div>
+                              <p className="text-[10px] text-slate-400 font-semibold">Lighting Level</p>
+                              <p className="text-xs font-bold text-white">
+                                {preCheckVision.lightingQuality === 'OPTIMAL' ? 'Optimal Light' : preCheckVision.lightingQuality === 'LOW_LIGHT' ? 'Low Room Light' : 'Glare Detected'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
+                            {cameraAccess && micAccess ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                            ) : (
+                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
+                            )}
+                            <div>
+                              <p className="text-[10px] text-slate-400 font-semibold">Hardware Sensors</p>
+                              <p className="text-xs font-bold text-white">
+                                {cameraAccess && micAccess ? 'Cam & Mic Active' : 'Sensor Pending'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -3689,7 +3783,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       </h4>
                       <ul className="text-xs space-y-1.5 list-disc pl-4 text-rose-900">
                         <li><strong>Tab Switching & Minimizing:</strong> Navigating away from active window triggers strike warnings.</li>
-                        <li><strong>Face Absence / Obscuration:</strong> Leaving the web camera view for over 8s triggers strikes.</li>
+                        <li><strong>Face Absence / Obscuration:</strong> Leaving the web camera view for over 3s triggers strikes.</li>
                         <li><strong>Clipboard & OS Shortcuts:</strong> Ctrl+C, Ctrl+V, Alt+Tab, Cmd+Tab, PrintScreen, F12 disabled.</li>
                         <li><strong>Secondary Displays & VMs:</strong> Dual monitors and remote desktop software are blocked.</li>
                         <li><strong>Speech Assistance & Substitutions:</strong> Verbal answer prompting or secondary persons in frame.</li>
@@ -3709,38 +3803,59 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   </div>
 
                   {/* Accept terms & Actions */}
-                  <div className="border-t border-slate-100 pt-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <label className="flex items-start gap-2 max-w-xl cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={termsAccepted}
-                        onChange={(e) => setTermsAccepted(e.target.checked)}
-                        className="rounded border-slate-300 mt-0.5 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span className="text-xs text-slate-700 font-medium leading-tight">
-                        I have verified my face in the live video preview above and agree to all behavioral guidelines. I understand that violating these rules will trigger warning strikes, and 3 strikes cause automatic test suspension.
-                      </span>
-                    </label>
+                  <div className="border-t border-slate-100 pt-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                      <label className="flex items-start gap-2 max-w-xl cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          checked={termsAccepted}
+                          onChange={(e) => setTermsAccepted(e.target.checked)}
+                          className="rounded border-slate-300 mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="text-xs text-slate-700 font-medium leading-tight">
+                          I have verified my face in the live video preview above and agree to all behavioral guidelines. I understand that violating these rules will trigger warning strikes, and 3 strikes cause automatic test suspension.
+                        </span>
+                      </label>
 
-                    <div className="flex gap-3 shrink-0">
-                      <button 
-                        onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
-                        className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
-                      >
-                        Cancel
-                      </button>
-                      <button 
-                        disabled={!termsAccepted || !cameraAccess}
-                        onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
-                        className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                          termsAccepted && cameraAccess 
-                            ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
-                            : "bg-slate-200 text-slate-400 cursor-not-allowed"
-                        }`}
-                      >
-                        Confirm Face Visibility & Launch 50-Question Exam (55 Mins)
-                      </button>
+                      <div className="flex gap-3 shrink-0">
+                        <button 
+                          onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
+                          className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          Cancel
+                        </button>
+                        <button 
+                          disabled={!termsAccepted || !cameraAccess || !preCheckVision.faceDetected || preCheckVision.faceObscured || preCheckVision.qualityScore < 60}
+                          onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
+                          className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
+                            termsAccepted && cameraAccess && preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60
+                              ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
+                              : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-80"
+                          }`}
+                        >
+                          Confirm Face Visibility & Launch 50-Question Exam (55 Mins)
+                        </button>
+                      </div>
                     </div>
+
+                    {/* Helper Banner when button is locked */}
+                    {(!termsAccepted || !cameraAccess || !preCheckVision.faceDetected || preCheckVision.faceObscured || preCheckVision.qualityScore < 60) && (
+                      <div className="text-[11px] font-bold text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200/80 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                          <span>
+                            {!termsAccepted 
+                              ? 'Exam launch locked: Please check the box above to accept behavioral rules.' 
+                              : !cameraAccess 
+                              ? 'Exam launch locked: Webcam hardware access is required.' 
+                              : 'Exam launch locked: Position your face directly in the camera frame with good lighting (Min 60% Quality Score required).'}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono bg-amber-200/60 text-amber-900 px-2 py-0.5 rounded font-extrabold shrink-0">
+                          SCORE: {preCheckVision.qualityScore}% / 60%
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
