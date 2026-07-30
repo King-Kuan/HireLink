@@ -7,11 +7,12 @@ import {
   getDoc, 
   setDoc, 
   updateDoc,
+  onSnapshot,
   query, 
   where 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Job, Exam, ExamQuestion } from '../types';
+import { Job, Exam, ExamQuestion, GlobalQuestion } from '../types';
 import { 
   FileText, 
   Plus, 
@@ -32,8 +33,59 @@ import {
   Languages,
   XCircle,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Loader2
 } from 'lucide-react';
+
+const BUILT_IN_PRESET_BANK = [
+  // PHYSICS
+  { id: 'preset_p2_1', category: 'Physics', marks: 2, question: 'What is the SI unit of electric current?', options: ['Volt (V)', 'Ampere (A)', 'Ohm (Ω)', 'Watt (W)'], correctAnswer: 1 },
+  { id: 'preset_p2_2', category: 'Physics', marks: 2, question: 'Which law states that force equals mass times acceleration (F = ma)?', options: ['Newton\'s First Law', 'Newton\'s Second Law', 'Newton\'s Third Law', 'Law of Conservation of Energy'], correctAnswer: 1 },
+  { id: 'preset_p3_1', category: 'Physics', marks: 3, question: 'An object accelerates from rest at 4 m/s² for 5 seconds. What is its final velocity?', options: ['10 m/s', '15 m/s', '20 m/s', '25 m/s'], correctAnswer: 2 },
+  { id: 'preset_p3_2', category: 'Physics', marks: 3, question: 'What is the frequency of a wave with a speed of 300 m/s and a wavelength of 3 meters?', options: ['50 Hz', '100 Hz', '900 Hz', '300 Hz'], correctAnswer: 1 },
+  { id: 'preset_p4_1', category: 'Physics', marks: 4, question: 'Calculate the kinetic energy of a 2 kg object moving at a constant speed of 6 m/s.', options: ['12 Joules', '36 Joules', '72 Joules', '18 Joules'], correctAnswer: 1 },
+  { id: 'preset_p4_2', category: 'Physics', marks: 4, question: 'A transformer has 500 primary turns and 100 secondary turns. If the input voltage is 220V AC, what is the output voltage?', options: ['44 V', '110 V', '440 V', '55 V'], correctAnswer: 0 },
+
+  // MATHEMATICS
+  { id: 'preset_m2_1', category: 'Mathematics', marks: 2, question: 'What is the derivative of f(x) = 5x³ with respect to x?', options: ['15x²', '5x²', '15x', '3x²'], correctAnswer: 0 },
+  { id: 'preset_m2_2', category: 'Mathematics', marks: 2, question: 'What is the value of log₁₀(1000)?', options: ['1', '2', '3', '10'], correctAnswer: 2 },
+  { id: 'preset_m3_1', category: 'Mathematics', marks: 3, question: 'Solve for x in the exponential equation: 2^(x + 1) = 16.', options: ['x = 2', 'x = 3', 'x = 4', 'x = 5'], correctAnswer: 1 },
+  { id: 'preset_m3_2', category: 'Mathematics', marks: 3, question: 'In a right-angled triangle, if the legs measure 6 cm and 8 cm, what is the length of the hypotenuse?', options: ['9 cm', '10 cm', '12 cm', '14 cm'], correctAnswer: 1 },
+  { id: 'preset_m4_1', category: 'Mathematics', marks: 4, question: 'Evaluate the definite integral ∫ from 0 to 2 of (3x² + 2x) dx.', options: ['8', '10', '12', '14'], correctAnswer: 2 },
+  { id: 'preset_m4_2', category: 'Mathematics', marks: 4, question: 'Find the determinant of the 2x2 matrix [[4, 3], [2, 5]].', options: ['14', '20', '26', '10'], correctAnswer: 0 },
+
+  // CHEMISTRY
+  { id: 'preset_c2_1', category: 'Chemistry', marks: 2, question: 'What is the chemical symbol for Gold?', options: ['Ag', 'Au', 'Fe', 'Cu'], correctAnswer: 1 },
+  { id: 'preset_c2_2', category: 'Chemistry', marks: 2, question: 'What is the pH value of pure water at 25°C?', options: ['0', '5', '7', '14'], correctAnswer: 2 },
+  { id: 'preset_c3_1', category: 'Chemistry', marks: 3, question: 'Which gas is produced when hydrochloric acid reacts with calcium carbonate?', options: ['Oxygen (O₂)', 'Hydrogen (H₂)', 'Carbon Dioxide (CO₂)', 'Nitrogen (N₂)'], correctAnswer: 2 },
+  { id: 'preset_c3_2', category: 'Chemistry', marks: 3, question: 'What type of chemical bond is formed by the sharing of electron pairs between atoms?', options: ['Ionic bond', 'Covalent bond', 'Metallic bond', 'Hydrogen bond'], correctAnswer: 1 },
+  { id: 'preset_c4_1', category: 'Chemistry', marks: 4, question: 'How many moles of NaCl are present in 2 liters of a 0.5 M solution?', options: ['0.25 moles', '0.5 moles', '1.0 mole', '2.0 moles'], correctAnswer: 2 },
+  { id: 'preset_c4_2', category: 'Chemistry', marks: 4, question: 'What is the oxidation state of Chromium in Potassium Dichromate (K₂Cr₂O₇)?', options: ['+3', '+4', '+6', '+7'], correctAnswer: 2 },
+
+  // BIOLOGY
+  { id: 'preset_b2_1', category: 'Biology', marks: 2, question: 'Which organelle is responsible for cellular respiration and energy production?', options: ['Ribosome', 'Nucleus', 'Mitochondrion', 'Golgi Apparatus'], correctAnswer: 2 },
+  { id: 'preset_b2_2', category: 'Biology', marks: 2, question: 'Which molecule carries genetic information in living organisms?', options: ['RNA', 'DNA', 'ATP', 'Protein'], correctAnswer: 1 },
+  { id: 'preset_b3_1', category: 'Biology', marks: 3, question: 'Which type of blood vessel carries oxygen-rich blood away from the heart to body tissues?', options: ['Vein', 'Artery', 'Capillary', 'Venule'], correctAnswer: 1 },
+  { id: 'preset_b3_2', category: 'Biology', marks: 3, question: 'During plant photosynthesis, which gas is released as a byproduct into the atmosphere?', options: ['Carbon Dioxide (CO₂)', 'Oxygen (O₂)', 'Nitrogen (N₂)', 'Methane (CH₄)'], correctAnswer: 1 },
+  { id: 'preset_b4_1', category: 'Biology', marks: 4, question: 'Which metabolic process breaks down glucose into pyruvate in the cytoplasm?', options: ['Glycolysis', 'Krebs Cycle', 'Calvin Cycle', 'Electron Transport Chain'], correctAnswer: 0 },
+  { id: 'preset_b4_2', category: 'Biology', marks: 4, question: 'In human genetics, how many total chromosomes are in a normal diploid somatic cell?', options: ['23', '46', '44', '48'], correctAnswer: 1 },
+
+  // LANGUAGE
+  { id: 'preset_l2_1', category: 'Language', marks: 2, question: 'Choose the correct antonym for the word "BENEVOLENT":', options: ['Malevolent', 'Generous', 'Kind', 'Sympathetic'], correctAnswer: 0 },
+  { id: 'preset_l2_2', category: 'Language', marks: 2, question: 'Which word correctly completes the sentence: "Neither of the candidates _____ submitted their documents yet."', options: ['have', 'has', 'are', 'were'], correctAnswer: 1 },
+  { id: 'preset_l3_1', category: 'Language', marks: 3, question: 'Identify the correct passive voice transformation of: "The director approved the proposal."', options: ['The proposal was approved by the director.', 'The proposal is approved by the director.', 'The director approves the proposal.', 'The proposal had been approved by the director.'], correctAnswer: 0 },
+  { id: 'preset_l3_2', category: 'Language', marks: 3, question: 'What is the meaning of the idiom "to burn the midnight oil"?', options: ['To waste fuel recklessly', 'To work or study late into the night', 'To cause an accidental fire', 'To wake up early at dawn'], correctAnswer: 1 },
+  { id: 'preset_l4_1', category: 'Language', marks: 4, question: '[Passage]: "Recent institutional audits indicate that adopting automated verification workflows reduced processing delays by 40% over two fiscal quarters." According to the passage, what caused the reduction in processing delays?', options: ['Hiring additional auditors', 'Adopting automated verification workflows', 'Increasing budget allocations', 'Extending office hours'], correctAnswer: 1 },
+  { id: 'preset_l4_2', category: 'Language', marks: 4, question: 'Select the option with correct punctuation and agreement:', options: ['The manager, along with her assistants, is attending the summit.', 'The manager, along with her assistants, are attending the summit.', 'The manager along with her assistants, were attending the summit.', 'The manager, along with her assistants are attending the summit.'], correctAnswer: 0 },
+
+  // GENERAL & LOGIC
+  { id: 'preset_g2_1', category: 'General', marks: 2, question: 'Which number completes the logical pattern: 3, 6, 12, 24, ___?', options: ['30', '36', '48', '60'], correctAnswer: 2 },
+  { id: 'preset_g2_2', category: 'General', marks: 2, question: 'If all A are B, and all B are C, then:', options: ['All A are C', 'No A are C', 'Some C are not B', 'All C are A'], correctAnswer: 0 },
+  { id: 'preset_g3_1', category: 'General', marks: 3, question: 'A clock shows 3:15. What is the acute angle between the hour and minute hands?', options: ['0°', '7.5°', '15°', '30°'], correctAnswer: 1 },
+  { id: 'preset_g3_2', category: 'General', marks: 3, question: 'In a group of 30 staff members, 18 speak French and 15 speak Swahili. If 5 speak both, how many speak neither language?', options: ['2', '5', '7', '10'], correctAnswer: 0 },
+  { id: 'preset_g4_1', category: 'General', marks: 4, question: 'If 6 workers can complete an auditing task in 8 hours, how long will it take 4 workers to complete the same task at the same rate?', options: ['10 hours', '12 hours', '14 hours', '16 hours'], correctAnswer: 1 },
+  { id: 'preset_g4_2', category: 'General', marks: 4, question: 'Which conclusion logically follows? Premise 1: Every project manager has PMP certification. Premise 2: Jean is a project manager.', options: ['Jean has PMP certification.', 'Jean does not have PMP certification.', 'Some project managers do not have certification.', 'No conclusion can be drawn.'], correctAnswer: 0 }
+];
 
 export default function ExaminerPanel() {
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -55,6 +107,13 @@ export default function ExaminerPanel() {
   const [targetField, setTargetField] = useState<'question' | 'opt1' | 'opt2' | 'opt3' | 'opt4'>('question');
   const [showToolbarGuide, setShowToolbarGuide] = useState<boolean>(true);
 
+  // Preset Question Generator States
+  const [dbPresetQuestions, setDbPresetQuestions] = useState<GlobalQuestion[]>([]);
+  const [selectedPresetCategory, setSelectedPresetCategory] = useState<string>('General');
+  const [selectedPresetMarks, setSelectedPresetMarks] = useState<number>(3);
+  const [selectedPresetCount, setSelectedPresetCount] = useState<number>(3);
+  const [presetGenLoading, setPresetGenLoading] = useState<boolean>(false);
+
   // Field Refs for Cursor & Selection Management
   const questionRef = useRef<HTMLTextAreaElement | null>(null);
   const opt1Ref = useRef<HTMLInputElement | null>(null);
@@ -72,6 +131,17 @@ export default function ExaminerPanel() {
 
   const storedUserStr = localStorage.getItem('hirelink_user');
   const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+
+  // Subscribe to global preset questions catalog
+  useEffect(() => {
+    const unsubPresets = onSnapshot(collection(db, 'globalQuestions'), (snapshot) => {
+      const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as GlobalQuestion));
+      setDbPresetQuestions(list);
+    }, (err) => {
+      console.warn("Global questions snapshot warning:", err);
+    });
+    return () => unsubPresets();
+  }, []);
 
   // 1. Fetch jobs assigned to this examiner
   useEffect(() => {
@@ -327,6 +397,116 @@ export default function ExaminerPanel() {
       setMessage({ type: 'error', text: 'Failed to remove question.' });
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  // 4b. Auto-select and assign preset questions from the question bank
+  const handleGenerateFromPresetBank = async () => {
+    if (!exam || !selectedJob) return;
+
+    if (exam.status === 'submitted_for_review' || exam.status === 'approved') {
+      setMessage({ type: 'error', text: 'Exam suite is locked while under review or approved state. Modifying questions is disabled.' });
+      return;
+    }
+
+    setPresetGenLoading(true);
+    setMessage(null);
+
+    try {
+      const existingTexts = new Set(exam.questions.map(q => q.question.trim().toLowerCase()));
+
+      const combinedBank: {
+        id: string;
+        question: string;
+        options: string[];
+        correctAnswer: number;
+        category: string;
+        marks?: number;
+      }[] = [
+        ...dbPresetQuestions.map(q => ({
+          id: q.id,
+          question: q.question,
+          options: q.options,
+          correctAnswer: q.correctAnswer,
+          category: q.category,
+          marks: q.marks
+        })),
+        ...BUILT_IN_PRESET_BANK
+      ];
+
+      // Filter by category and exclude questions already present in the exam
+      let matchingPool = combinedBank.filter(q => {
+        const catLower = (q.category || '').toLowerCase();
+        const selLower = selectedPresetCategory.toLowerCase();
+        const textLower = q.question.trim().toLowerCase();
+        
+        if (existingTexts.has(textLower)) return false;
+
+        if (selLower === 'general') {
+          return catLower.includes('general') || catLower.includes('logic') || catLower.includes('cognitive');
+        } else if (selLower === 'language') {
+          return catLower.includes('language') || catLower.includes('comprehension') || catLower.includes('verbal') || catLower.includes('english');
+        } else if (selLower === 'physics') {
+          return catLower.includes('physic');
+        } else if (selLower === 'mathematics') {
+          return catLower.includes('math') || catLower.includes('calculus') || catLower.includes('algebra');
+        } else if (selLower === 'chemistry') {
+          return catLower.includes('chem');
+        } else if (selLower === 'biology') {
+          return catLower.includes('bio');
+        } else if (selLower === 'logic & reasoning') {
+          return catLower.includes('logic') || catLower.includes('reasoning') || catLower.includes('cognitive');
+        }
+        return catLower.includes(selLower);
+      });
+
+      if (matchingPool.length === 0) {
+        // Fallback to general pool if specific subcategory has no unused items
+        matchingPool = combinedBank.filter(q => !existingTexts.has(q.question.trim().toLowerCase()));
+      }
+
+      if (matchingPool.length === 0) {
+        setMessage({ type: 'error', text: `All available preset questions in the catalog have already been added to this exam suite.` });
+        return;
+      }
+
+      // Prioritize exact matching marks if available in pool
+      const exactMarksPool = matchingPool.filter(q => q.marks === selectedPresetMarks);
+      const poolToUse = exactMarksPool.length >= selectedPresetCount ? exactMarksPool : matchingPool;
+
+      // Randomly shuffle candidate questions
+      const shuffled = [...poolToUse].sort(() => Math.random() - 0.5);
+
+      // Select requested count
+      const chosenItems = shuffled.slice(0, selectedPresetCount);
+
+      const newExamQuestions: ExamQuestion[] = chosenItems.map((item, idx) => ({
+        id: `q_preset_${item.id}_${Date.now()}_${idx}`,
+        question: item.question,
+        options: item.options,
+        correctAnswer: item.correctAnswer,
+        marks: selectedPresetMarks, // Set to examiner's chosen marks (2, 3, or 4)
+        subjectCategory: (selectedPresetCategory as any) || 'General'
+      }));
+
+      const updatedExam: Exam = {
+        ...exam,
+        questions: [...exam.questions, ...newExamQuestions],
+        status: 'draft'
+      };
+
+      await setDoc(doc(db, 'exams', exam.id), updatedExam);
+      setExam(updatedExam);
+
+      setMessage({
+        type: 'success',
+        text: `Successfully auto-selected and assigned ${newExamQuestions.length} preset question(s) from category '${selectedPresetCategory}' at ${selectedPresetMarks} marks each.`
+      });
+    } catch (err: any) {
+      console.error(err);
+      setMessage({ type: 'error', text: `Failed to generate preset questions: ${err?.message || String(err)}` });
+    } finally {
+      setPresetGenLoading(false);
     }
   };
 
@@ -828,6 +1008,105 @@ export default function ExaminerPanel() {
                       {sym}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              {/* PRESET QUESTION BANK AUTO-SELECTOR CARD */}
+              <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 text-white rounded-2xl border border-indigo-800/80 p-6 space-y-4 shadow-xl">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-indigo-800/60 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-9 w-9 rounded-xl bg-indigo-600/30 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                        <span>Auto-Select Preset Questions from Bank</span>
+                        <span className="bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold">
+                          Standard Catalog
+                        </span>
+                      </h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5">
+                        Select category, number of questions, and required mark value (2, 3, or 4 marks). The system will automatically pull non-duplicate questions from the question bank.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  {/* Category Selector */}
+                  <div className="space-y-1.5">
+                    <label className="block font-bold text-slate-300">Target Category / Discipline</label>
+                    <select
+                      value={selectedPresetCategory}
+                      onChange={(e) => setSelectedPresetCategory(e.target.value)}
+                      className="w-full bg-slate-800/90 text-white border border-slate-700 rounded-xl p-2.5 font-bold focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    >
+                      <option value="General">General / Cognitive Logic</option>
+                      <option value="Physics">Physics</option>
+                      <option value="Mathematics">Mathematics</option>
+                      <option value="Chemistry">Chemistry</option>
+                      <option value="Biology">Biology</option>
+                      <option value="Language">Language & Comprehension</option>
+                      <option value="Logic & Reasoning">Logic & Reasoning</option>
+                    </select>
+                  </div>
+
+                  {/* Marks per Question (2, 3, or 4) */}
+                  <div className="space-y-1.5">
+                    <label className="block font-bold text-slate-300">Marks Per Question</label>
+                    <select
+                      value={selectedPresetMarks}
+                      onChange={(e) => setSelectedPresetMarks(Number(e.target.value))}
+                      className="w-full bg-slate-800/90 text-indigo-300 border border-slate-700 rounded-xl p-2.5 font-bold focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    >
+                      <option value={2}>2 Marks per question</option>
+                      <option value={3}>3 Marks per question</option>
+                      <option value={4}>4 Marks per question</option>
+                    </select>
+                  </div>
+
+                  {/* Quantity of Questions */}
+                  <div className="space-y-1.5">
+                    <label className="block font-bold text-slate-300">Number of Questions to Add</label>
+                    <select
+                      value={selectedPresetCount}
+                      onChange={(e) => setSelectedPresetCount(Number(e.target.value))}
+                      className="w-full bg-slate-800/90 text-white border border-slate-700 rounded-xl p-2.5 font-bold focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    >
+                      <option value={1}>1 Question</option>
+                      <option value={2}>2 Questions</option>
+                      <option value={3}>3 Questions</option>
+                      <option value={4}>4 Questions</option>
+                      <option value={5}>5 Questions</option>
+                      <option value={6}>6 Questions</option>
+                      <option value={8}>8 Questions</option>
+                      <option value={10}>10 Questions</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-1 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="text-[11px] text-slate-400 italic">
+                    Note: System automatically verifies questions in '{selectedPresetCategory}' matching {selectedPresetMarks} marks and assigns random non-repeats.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateFromPresetBank}
+                    disabled={presetGenLoading || exam.status === 'submitted_for_review' || exam.status === 'approved'}
+                    className="w-full sm:w-auto bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-extrabold py-2.5 px-5 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-wider disabled:opacity-50"
+                  >
+                    {presetGenLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Selecting Questions...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-4 w-4 text-amber-300" />
+                        <span>Auto-Select & Add Questions</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
 

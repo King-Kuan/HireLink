@@ -392,8 +392,11 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     jobApplicationsMap.set(app.jobId, existing);
   });
 
+  // Role check: Only Admin and Coordinator can see candidates who haven't applied yet
+  const canViewUnapplied = userRole === 'admin' || userRole === 'coordinator';
+
   // Identify unapplied candidates (registered candidates who have not applied to any job yet)
-  const unappliedCandidates = candidates.filter(c => !appliedCandidateIds.has(c.id));
+  const unappliedCandidates = canViewUnapplied ? candidates.filter(c => !appliedCandidateIds.has(c.id)) : [];
 
   // Count vacancies with/without applicants
   const vacanciesWithApplicantsCount = jobs.filter(j => (jobApplicationsMap.get(j.id)?.length || 0) > 0).length;
@@ -641,7 +644,9 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
                   {j.title} ({jobApplicationsMap.get(j.id)?.length || 0} applicants)
                 </option>
               ))}
-              <option value="unapplied_pool">⭐ Unapplied Candidate Directory ({unappliedCandidates.length})</option>
+              {canViewUnapplied && (
+                <option value="unapplied_pool">⭐ Unapplied Candidate Directory ({unappliedCandidates.length})</option>
+              )}
             </select>
           </div>
 
@@ -926,7 +931,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
         })}
 
         {/* SECTION B: UNAPPLIED CANDIDATE DIRECTORY (Allow Admin/Coordinator to download profile before applying!) */}
-        {(selectedVacancyId === 'all' || selectedVacancyId === 'unapplied_pool') && unappliedCandidates.length > 0 && (
+        {canViewUnapplied && (selectedVacancyId === 'all' || selectedVacancyId === 'unapplied_pool') && unappliedCandidates.length > 0 && (
           <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
             {/* Unapplied Pool Card Header */}
             <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 text-white p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
