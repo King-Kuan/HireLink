@@ -53,6 +53,8 @@ import {
 import { 
   Briefcase, 
   CheckCircle, 
+  CheckCircle2,
+  AlertCircle,
   XCircle, 
   AlertTriangle, 
   Upload, 
@@ -319,6 +321,22 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [activeOfferApp, setActiveOfferApp] = useState<Application | null>(null);
   const [signatureText, setSignatureText] = useState('');
 
+  // Enhanced Proctoring & Pre-Check States
+  const [faceWarningActive, setFaceWarningActive] = useState(false);
+  const [showEarlySubmitModal, setShowEarlySubmitModal] = useState(false);
+  const [preCheckVision, setPreCheckVision] = useState<{
+    faceDetected: boolean;
+    faceObscured: boolean;
+    isHeadTurned: boolean;
+    statusMessage: string;
+  }>({
+    faceDetected: false,
+    faceObscured: false,
+    isHeadTurned: false,
+    statusMessage: "Initializing camera feed for face verification..."
+  });
+  const sessionStartTimeRef = useRef(0);
+
   // Video streams
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -326,6 +344,39 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   // Tab switching surveillance refs
   const strikeCountRef = useRef(0);
   const strikeLogsRef = useRef<string[]>([]);
+
+  // Automatically attach media stream to videoRef whenever mounted
+  useEffect(() => {
+    if (videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [showQuizMode, activeQuiz]);
+
+  // Real-time pre-check face visibility loop (before exam starts)
+  useEffect(() => {
+    if (!activeQuiz || showQuizMode) return;
+    const interval = setInterval(() => {
+      if (videoRef.current && hiddenCanvasRef.current) {
+        const vision = analyzeVideoFrame(videoRef.current, hiddenCanvasRef.current, examEnvironmentMode);
+        if (vision.faceDetected && !vision.faceObscured) {
+          setPreCheckVision({
+            faceDetected: true,
+            faceObscured: false,
+            isHeadTurned: vision.isHeadTurned,
+            statusMessage: "✓ Face Detected & Visibility Confirmed. Camera lighting and position are optimal."
+          });
+        } else {
+          setPreCheckVision({
+            faceDetected: false,
+            faceObscured: true,
+            isHeadTurned: vision.isHeadTurned,
+            statusMessage: "⚠️ Face Not Detected / Low Contrast — Position your face clearly within the box and ensure good lighting."
+          });
+        }
+      }
+    }, 500);
+    return () => clearInterval(interval);
+  }, [activeQuiz, showQuizMode, examEnvironmentMode]);
 
   useEffect(() => {
     const checkDevice = () => {
@@ -1096,17 +1147,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
     // 3. Global Keyboard Trap & Lockdown
     const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
       if (
         e.altKey || 
         e.metaKey || 
         e.key === 'PrintScreen' || 
         e.key === 'F12' || 
         e.key === 'F11' || 
-        (e.ctrlKey && (e.key === 'c' || e.key === 'v' || e.key === 'x'))
+        ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'a', 'u', 's', 'p'].includes(key))
       ) {
         e.preventDefault();
         e.stopPropagation();
-        triggerStrike(`Restricted OS Key Combination Blocked (${e.key || 'Alt/Cmd/PrintScreen'})`);
+        triggerStrike(`Restricted OS Key Combination Blocked (${e.key || 'Alt/Cmd/Ctrl'})`);
       }
     };
 
@@ -1160,12 +1212,20 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
         if (vision.faceObscured) {
           faceObscuredCounterRef.current += 1;
+          // Show non-punitive warning banner after 3 missed frames (~2.4s) so candidate can realign camera
           if (faceObscuredCounterRef.current >= 3) {
+            setFaceWarningActive(true);
+          }
+          // Only trigger actual warning strike after 10 consecutive missed frames (~8s) and after initial 15s grace window
+          const elapsedSessionTime = Date.now() - sessionStartTimeRef.current;
+          if (faceObscuredCounterRef.current >= 10 && elapsedSessionTime > 15000) {
             triggerStrike("Face missing or obscured from camera viewport");
             faceObscuredCounterRef.current = 0;
+            setFaceWarningActive(false);
           }
         } else {
           faceObscuredCounterRef.current = 0;
+          setFaceWarningActive(false);
         }
 
         if (vision.isHeadTurned) {
@@ -1464,7 +1524,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       setQuizQuestions(questionsWithCoordinatorMarks);
       setShowQuizMode(true);
-      setQuizTimeLeft(1800); // 30 minutes for 50 questions
+      sessionStartTimeRef.current = Date.now();
+      setQuizTimeLeft(3300); // 55 minutes for 50 questions
       
       // Try starting hardware webcam view
       await startHardwareCheck();
@@ -1685,6 +1746,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       const targetJob = jobs.find(j => j.id === activeAppealApp.jobId);
       const claimText = appealClaimDetails.trim() || appealReason.trim() || 'No additional narrative provided.';
 
+      const isPsychometric = activeAppealApp.stage === 'psychometric' ||
+        activeAppealApp.psychometricPassed !== undefined ||
+        activeAppealApp.psychometricScore !== undefined ||
+        (activeAppealApp.stageHistory || []).some(sh => 
+          sh.note?.toLowerCase().includes('psychometric') || sh.stage === 'psychometric'
+        );
+
+      const relatedTestType = activeAppealApp.isScreenedOut 
+        ? 'screening' 
+        : (isPsychometric ? 'psychometric' : 'exam');
+
       const newAppeal: Appeal = {
         id: appealId,
         applicationId: activeAppealApp.id,
@@ -1694,7 +1766,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         jobId: activeAppealApp.jobId,
         jobTitle: targetJob?.title || "Selected Position",
         companyId: activeAppealApp.companyId,
-        relatedTestType: activeAppealApp.isScreenedOut ? 'screening' : (activeAppealApp.psychometricPassed === false ? 'psychometric' : 'exam'),
+        relatedTestType,
         claimCategory: appealCategory,
         claimReason: claimText,
         evidenceUrl: appealEvidenceUrl || undefined,
@@ -3208,7 +3280,39 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                         {app.stage === 'rejected' && (
                           <div className="space-y-2">
-                            {app.isScreenedOut ? (
+                            {app.appealSubmitted ? (
+                              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-2 text-amber-900 mt-2">
+                                <div className="flex justify-between items-center">
+                                  <p className="text-xs font-bold flex items-center gap-1.5 text-amber-800">
+                                    <ShieldAlert className="h-4 w-4 text-amber-600" />
+                                    Formal Appeal Claim Submitted
+                                  </p>
+                                  <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase ${
+                                    app.appealStatus === 'approved' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                                    app.appealStatus === 'declined' || app.appealStatus === 'rejected' ? 'bg-rose-100 text-rose-800 border border-rose-200' :
+                                    'bg-amber-100 text-amber-800 border border-amber-200'
+                                  }`}>
+                                    {app.appealStatus ? app.appealStatus.toUpperCase() : 'PENDING REVIEW'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-amber-700 leading-relaxed">
+                                  {app.appealStatus === 'approved'
+                                    ? '✓ Your appeal claim has been approved by management. You are re-authorized to retake the assessment.'
+                                    : app.appealStatus === 'declined' || app.appealStatus === 'rejected'
+                                    ? '✘ Your appeal claim was reviewed and declined by management.'
+                                    : 'Your appeal claim is currently under active review by the Recruiter and Organization Director.'}
+                                </p>
+                                {app.appealStatus === 'approved' && job && (
+                                  <button
+                                    onClick={() => enterPreCheck(job, app)}
+                                    className="mt-1 w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+                                  >
+                                    <Play className="h-3.5 w-3.5 fill-current" />
+                                    Retake Psychometric Assessment Now
+                                  </button>
+                                )}
+                              </div>
+                            ) : app.isScreenedOut ? (
                               <>
                                 <p className="text-xs text-rose-600 font-semibold bg-rose-50/50 p-2.5 rounded-xl border border-rose-150">
                                   ✘ Screened Out: Your CV, certificate, and experience requirements did not match the criteria set by the recruiter.
@@ -3219,7 +3323,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                                     <ScreeningCountdown screenedAt={app.screenedAt || new Date().toISOString()} />
                                     {new Date(app.screenedAt || '').getTime() + 2 * 24 * 60 * 60 * 1000 > Date.now() && (
                                       <button 
-                                        onClick={() => setActiveAppealApp(app)}
+                                        onClick={() => {
+                                          setAppealCategory('Proctoring Disqualification Error');
+                                          setActiveAppealApp(app);
+                                        }}
                                         className="text-xs text-rose-600 hover:text-rose-700 font-extrabold underline cursor-pointer"
                                       >
                                         Submit Appeal Claim
@@ -3231,18 +3338,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             ) : (
                               <>
                                 <p className="text-xs text-rose-600 font-semibold">
-                                  ✘ Assessment did not meet the company requirements.
+                                  ✘ Assessment did not meet the company requirements or was interrupted.
                                 </p>
                                 {app.psychometricScore !== undefined && (
                                   <p className="text-xs text-slate-500">
                                     Your Psychometric Score: {app.psychometricScore}% (Pass requirement: {job?.psychometricConfig?.passScore || 60}%)
                                   </p>
                                 )}
-                                {/* Check 4 day appeal window (mock is always active) */}
+                                {/* Check 4 day appeal window */}
                                 <div className="pt-2 border-t border-rose-100 flex justify-between items-center">
                                   <span className="text-[10px] text-slate-400">Appeal Window: 4 days remaining</span>
                                   <button 
-                                    onClick={() => setActiveAppealApp(app)}
+                                    onClick={() => {
+                                      setAppealCategory('Proctoring Disqualification Error');
+                                      setActiveAppealApp(app);
+                                    }}
                                     className="text-xs text-rose-600 hover:text-rose-700 font-semibold underline cursor-pointer"
                                   >
                                     Submit Official Appeal
@@ -3431,6 +3541,83 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     </p>
                   </div>
 
+                  {/* Live Webcam Face Visibility & Position Calibration Box */}
+                  <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3 shadow-lg">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                      <div>
+                        <h4 className="font-extrabold text-sm text-indigo-400 uppercase tracking-wide flex items-center gap-2">
+                          <Camera className="h-4 w-4 text-indigo-400" />
+                          Webcam Face Visibility & Position Verification
+                        </h4>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Verify your camera alignment right now. Ensure your face is centered before confirming and launching your test.
+                        </p>
+                      </div>
+                      
+                      <div className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 ${
+                        preCheckVision.faceDetected && !preCheckVision.faceObscured
+                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700'
+                          : 'bg-amber-950/80 text-amber-300 border-amber-700'
+                      }`}>
+                        {preCheckVision.faceDetected && !preCheckVision.faceObscured ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                            <span>✓ Face Clearly Visible</span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertCircle className="h-3.5 w-3.5 text-amber-400 animate-pulse" />
+                            <span>⚠️ Adjust Face & Lighting</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                      <div className="relative md:col-span-1 h-44 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+                        {streamRef.current ? (
+                          <video 
+                            ref={videoRef} 
+                            autoPlay 
+                            playsInline 
+                            muted 
+                            className="h-full w-full object-cover scale-x-[-1]" 
+                          />
+                        ) : (
+                          <div className="text-center p-3 text-slate-400 space-y-1">
+                            <Camera className="h-6 w-6 mx-auto animate-pulse text-indigo-400" />
+                            <p className="text-xs font-semibold">Webcam Feed Pending</p>
+                            <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline">Enable Camera</button>
+                          </div>
+                        )}
+                        <div className="absolute inset-2 border-2 border-dashed border-indigo-400/30 rounded-xl pointer-events-none flex items-center justify-center">
+                          <span className="text-[8px] text-indigo-300/50 uppercase tracking-widest font-mono bg-slate-950/60 px-1.5 py-0.5 rounded">
+                            Target Frame
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-2 space-y-2">
+                        <div className={`p-3 rounded-xl border text-xs font-medium ${
+                          preCheckVision.faceDetected && !preCheckVision.faceObscured
+                            ? 'bg-emerald-950/50 border-emerald-800/80 text-emerald-200'
+                            : 'bg-amber-950/50 border-amber-800/80 text-amber-200'
+                        }`}>
+                          <p className="font-bold mb-1 flex items-center gap-1.5">
+                            <Info className="h-4 w-4 shrink-0" />
+                            Real-Time Face Detector Calibration Status
+                          </p>
+                          <p className="text-[11px] leading-relaxed">{preCheckVision.statusMessage}</p>
+                        </div>
+                        <ul className="text-[11px] text-slate-300 space-y-1 list-disc pl-4">
+                          <li>Keep adequate frontal lighting so your features are clear to the camera.</li>
+                          <li>Sit centered in front of the screen. No anti-cheat warning strikes are registered during this setup.</li>
+                          <li>You will have <strong>55 minutes</strong> to complete all <strong>50 questions</strong>. Early submission is allowed at any time.</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Hardware Test Checklist */}
                     <div className="bg-slate-50 rounded-xl p-5 border border-slate-200/80 space-y-4">
@@ -3479,11 +3666,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         Intolerable Behaviors (Automatic Suspension)
                       </h4>
                       <ul className="text-xs space-y-1.5 list-disc pl-4 text-rose-900">
-                        <li><strong>Tab Switching & Minimizing:</strong> Navigating away from the active window triggers automatic strike warnings.</li>
-                        <li><strong>Face Absence / Obscuration:</strong> Leaving the web camera view or blocking the camera lens for over 3s.</li>
-                        <li><strong>Clipboard & OS Shortcuts:</strong> Using Alt+Tab, Cmd+Tab, Copy/Paste, PrintScreen, or Developer Tools (F12).</li>
-                        <li><strong>Secondary Displays & VMs:</strong> Using dual monitors, virtual machines, or remote desktop sharing.</li>
-                        <li><strong>Speech Assistance & Substitutions:</strong> Verbal answer prompting or another individual sitting in frame.</li>
+                        <li><strong>Tab Switching & Minimizing:</strong> Navigating away from active window triggers strike warnings.</li>
+                        <li><strong>Face Absence / Obscuration:</strong> Leaving the web camera view for over 8s triggers strikes.</li>
+                        <li><strong>Clipboard & OS Shortcuts:</strong> Ctrl+C, Ctrl+V, Alt+Tab, Cmd+Tab, PrintScreen, F12 disabled.</li>
+                        <li><strong>Secondary Displays & VMs:</strong> Dual monitors and remote desktop software are blocked.</li>
+                        <li><strong>Speech Assistance & Substitutions:</strong> Verbal answer prompting or secondary persons in frame.</li>
                       </ul>
                     </div>
                   </div>
@@ -3509,7 +3696,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         className="rounded border-slate-300 mt-0.5 text-indigo-600 focus:ring-indigo-500"
                       />
                       <span className="text-xs text-slate-700 font-medium leading-tight">
-                        I have read and agree to all behavioral guidelines. I understand that violating these rules will trigger warning strikes, and 3 strikes cause automatic test suspension and disqualification.
+                        I have verified my face in the live video preview above and agree to all behavioral guidelines. I understand that violating these rules will trigger warning strikes, and 3 strikes cause automatic test suspension.
                       </span>
                     </label>
 
@@ -3529,7 +3716,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             : "bg-slate-200 text-slate-400 cursor-not-allowed"
                         }`}
                       >
-                        Launch Proctored Exam
+                        Confirm Face Visibility & Launch 50-Question Exam (55 Mins)
                       </button>
                     </div>
                   </div>
@@ -3537,7 +3724,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               ) : (
                 
                 /* EXAM RUNNING MODE */
-                <div className="flex flex-col md:flex-row h-[550px] bg-slate-900 text-slate-100">
+                <div 
+                  onCopy={(e) => { e.preventDefault(); triggerStrike("Unauthorized Copy Attempt Blocked"); }}
+                  onCut={(e) => { e.preventDefault(); triggerStrike("Unauthorized Cut Attempt Blocked"); }}
+                  onPaste={(e) => { e.preventDefault(); triggerStrike("Unauthorized Paste Attempt Blocked"); }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="flex flex-col md:flex-row h-[550px] bg-slate-900 text-slate-100 select-none"
+                >
                   
                   {/* Left Side: Exam content */}
                   <div className="flex-1 flex flex-col p-6 overflow-y-auto">
@@ -3548,13 +3741,32 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         <h4 className="font-extrabold text-sm text-indigo-400">HireLink Proctor Exam Terminal</h4>
                         <p className="text-xs text-slate-400">{activeQuiz.job.title} Psychometric Quiz</p>
                       </div>
-                      <div className="bg-slate-800 border border-slate-700 px-3 py-1 rounded-xl text-sm font-mono flex items-center gap-2">
-                        <Clock className="h-4 w-4 text-amber-500" />
-                        <span>
-                          {Math.floor(quizTimeLeft / 60)}:{(quizTimeLeft % 60).toString().padStart(2, '0')}
-                        </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setShowEarlySubmitModal(true)}
+                          className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-3 py-1 rounded-xl border border-slate-700 font-semibold transition-colors cursor-pointer"
+                        >
+                          Submit Early
+                        </button>
+                        <div className="bg-slate-800 border border-slate-700 px-3 py-1 rounded-xl text-sm font-mono flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-amber-500" />
+                          <span>
+                            {Math.floor(quizTimeLeft / 60)}:{(quizTimeLeft % 60).toString().padStart(2, '0')}
+                          </span>
+                        </div>
                       </div>
                     </div>
+
+                    {/* Face Visibility Warning Banner (non-punitive alert to help candidate adjust camera position) */}
+                    {faceWarningActive && !isTerminated && !internetFailed && (
+                      <div className="mb-4 bg-amber-950/90 border border-amber-600/80 rounded-xl p-3 flex items-center gap-3 text-amber-200 animate-pulse shrink-0">
+                        <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />
+                        <div className="text-xs">
+                          <p className="font-bold text-amber-300">⚠️ Face Missing or Low Light Warning</p>
+                          <p className="text-[11px] text-amber-200/90">Please align your face directly toward the webcam. A strike will be registered if missing for over 8s.</p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Terminated View */}
                     {isTerminated ? (
@@ -3648,6 +3860,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs px-3.5 py-1.5 rounded-xl"
                           >
                             Previous
+                          </button>
+
+                          <button
+                            onClick={() => setShowEarlySubmitModal(true)}
+                            className="text-xs text-amber-400 hover:text-amber-300 font-semibold underline cursor-pointer"
+                          >
+                            Submit Early ({Object.keys(selectedAnswers).length}/{quizQuestions.length} Answered)
                           </button>
                           
                           {currentQuestionIndex < quizQuestions.length - 1 ? (
@@ -3825,6 +4044,58 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                 </div>
               )}
+
+              {/* Early Submission Confirmation Modal */}
+              <AnimatePresence>
+                {showEarlySubmitModal && (
+                  <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+                    <motion.div
+                      initial={{ scale: 0.9, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.9, opacity: 0 }}
+                      className="bg-slate-900 border border-slate-800 text-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
+                    >
+                      <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
+                        <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0" />
+                        <div>
+                          <h4 className="text-base font-bold text-white">Confirm Early Submission</h4>
+                          <p className="text-xs text-slate-400">Psychometric Assessment Early Finish</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-xs text-slate-300">
+                        <p>
+                          You have completed <strong className="text-emerald-400">{Object.keys(selectedAnswers).length}</strong> of <strong>{quizQuestions.length}</strong> questions.
+                        </p>
+                        <p className="text-slate-400">
+                          Remaining Time: <strong>{Math.floor(quizTimeLeft / 60)} minutes {quizTimeLeft % 60} seconds</strong>.
+                        </p>
+                        <p className="text-[11px] text-amber-300/90 bg-amber-950/60 p-2.5 rounded-xl border border-amber-900/60">
+                          💡 Once submitted, your answers will be finalized and evaluated against the minimum passing threshold set for this position.
+                        </p>
+                      </div>
+
+                      <div className="flex justify-end gap-3 pt-2">
+                        <button
+                          onClick={() => setShowEarlySubmitModal(false)}
+                          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
+                        >
+                          Continue Test
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowEarlySubmitModal(false);
+                            submitQuiz(false);
+                          }}
+                          className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                          Confirm Early Submission
+                        </button>
+                      </div>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
 
             </motion.div>
           </div>
