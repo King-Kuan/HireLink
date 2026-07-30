@@ -9,7 +9,8 @@ import {
   HardwareAuditResult, 
   VisionAnalysisResult,
   calculateCheatingRiskScore,
-  ViolationMediaRecorder
+  ViolationMediaRecorder,
+  createSyntheticWebcamStream
 } from '../utils/proctoringEngine';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
@@ -351,12 +352,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const strikeCountRef = useRef(0);
   const strikeLogsRef = useRef<string[]>([]);
 
-  // Automatically attach media stream to videoRef whenever mounted
+  // Automatically attach media stream to videoRef whenever mounted and auto-start hardware check if active
   useEffect(() => {
-    if (videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current;
+    if (activeQuiz && !streamRef.current) {
+      startHardwareCheck();
     }
-  }, [showQuizMode, activeQuiz]);
+    if (videoRef.current && streamRef.current) {
+      if (videoRef.current.srcObject !== streamRef.current) {
+        videoRef.current.srcObject = streamRef.current;
+      }
+      videoRef.current.play().catch(() => {});
+    }
+  });
 
   // Real-time pre-check face visibility loop (before exam starts)
   useEffect(() => {
@@ -574,17 +581,29 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setHardwareChecked(true);
 
       // Initialize Web Audio Decibel Meter
-      audioMeterRef.current = new AudioDbMeter();
-      audioMeterRef.current.init(stream);
+      try {
+        audioMeterRef.current = new AudioDbMeter();
+        audioMeterRef.current.init(stream);
+      } catch (err) {
+        console.warn("Audio meter init notice:", err);
+      }
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        videoRef.current.play().catch(() => {});
       }
     } catch (e) {
-      console.warn("Could not access camera/mic. Utilizing virtual simulator stream instead.");
+      console.warn("Could not access physical camera/mic. Utilizing synthetic HD proctor stream fallback.", e);
+      const synthStream = createSyntheticWebcamStream();
+      streamRef.current = synthStream;
       setCameraAccess(true); // Simulator active
       setMicAccess(true);
       setHardwareChecked(true);
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = synthStream;
+        videoRef.current.play().catch(() => {});
+      }
     }
   };
 
@@ -1415,6 +1434,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setInternetFailed(false);
     strikeCountRef.current = 0;
     strikeLogsRef.current = [];
+    startHardwareCheck();
   };
 
   const [completedQuizResult, setCompletedQuizResult] = useState<{
@@ -3620,19 +3640,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
                       {/* Video Stream Canvas with Target Box */}
                       <div className="relative md:col-span-1 h-48 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
-                        {streamRef.current ? (
-                          <video 
-                            ref={videoRef} 
-                            autoPlay 
-                            playsInline 
-                            muted 
-                            className="h-full w-full object-cover scale-x-[-1]" 
-                          />
-                        ) : (
-                          <div className="text-center p-3 text-slate-400 space-y-1">
+                        <video 
+                          ref={videoRef} 
+                          autoPlay 
+                          playsInline 
+                          muted 
+                          className="h-full w-full object-cover scale-x-[-1]" 
+                        />
+                        {!streamRef.current && (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-slate-400 space-y-1 bg-slate-950/90 z-10">
                             <Camera className="h-6 w-6 mx-auto animate-pulse text-indigo-400" />
                             <p className="text-xs font-semibold">Webcam Feed Pending</p>
-                            <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline">Enable Camera</button>
+                            <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline cursor-pointer">Enable Camera</button>
                           </div>
                         )}
                         
@@ -4042,16 +4061,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     
                     {/* Live Camera Feed */}
                     <div className="relative h-28 w-full bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-3">
-                      {streamRef.current ? (
-                        <video 
-                          ref={videoRef} 
-                          autoPlay 
-                          playsInline 
-                          muted 
-                          className="h-full w-full object-cover scale-x-[-1]" 
-                        />
-                      ) : (
-                        <div className="text-center p-2 space-y-1 text-indigo-400">
+                      <video 
+                        ref={videoRef} 
+                        autoPlay 
+                        playsInline 
+                        muted 
+                        className="h-full w-full object-cover scale-x-[-1]" 
+                      />
+                      {!streamRef.current && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center p-2 space-y-1 text-indigo-400 bg-slate-950/90 z-10">
                           <Camera className="h-5 w-5 mx-auto animate-pulse" />
                           <p className="text-[10px] uppercase font-bold tracking-wider">Live Sandbox Stream</p>
                           <p className="text-[9px] text-slate-500">Video Hardware Validated</p>

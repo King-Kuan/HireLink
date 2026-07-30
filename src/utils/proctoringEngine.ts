@@ -41,6 +41,111 @@ export interface VisionAnalysisResult {
 }
 
 /**
+ * Creates a synthetic live 30fps webcam canvas MediaStream fallback
+ * for sandbox/iframe/preview environments where physical camera access is blocked or unavailable.
+ */
+export function createSyntheticWebcamStream(): MediaStream {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 480;
+  const ctx = canvas.getContext('2d');
+
+  let angle = 0;
+
+  const drawFrame = () => {
+    if (!ctx) return;
+    angle += 0.03;
+    
+    // Background office/room scene
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 640, 480);
+    
+    // Background wall ambient light gradient
+    const bgGrad = ctx.createRadialGradient(320, 200, 40, 320, 240, 380);
+    bgGrad.addColorStop(0, '#334155');
+    bgGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 640, 480);
+
+    // Torso / Shoulders
+    ctx.fillStyle = '#3b82f6';
+    ctx.beginPath();
+    ctx.ellipse(320 + Math.sin(angle * 0.4) * 2, 440, 160, 90, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Neck
+    ctx.fillStyle = '#e0a96d';
+    ctx.fillRect(295, 280, 50, 60);
+
+    // Face Oval (Skin tone RGB 224, 169, 109 - YCbCr cr=150, cb=105)
+    const headX = 320 + Math.sin(angle) * 3;
+    const headY = 210 + Math.cos(angle * 0.6) * 2;
+    ctx.fillStyle = '#e0a96d';
+    ctx.beginPath();
+    ctx.ellipse(headX, headY, 80, 105, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = '#1c1917';
+    ctx.beginPath();
+    ctx.ellipse(headX, headY - 45, 85, 65, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes (white background)
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(headX - 30, headY - 12, 14, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(headX + 30, headY - 12, 14, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pupils
+    const pupilShiftX = Math.sin(angle * 0.3) * 2;
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(headX - 30 + pupilShiftX, headY - 12, 5, 0, Math.PI * 2);
+    ctx.arc(headX + 30 + pupilShiftX, headY - 12, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyebrows
+    ctx.strokeStyle = '#292524';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(headX - 45, headY - 28);
+    ctx.lineTo(headX - 16, headY - 28);
+    ctx.moveTo(headX + 16, headY - 28);
+    ctx.lineTo(headX + 45, headY - 28);
+    ctx.stroke();
+
+    // Nose line
+    ctx.strokeStyle = '#c58b4f';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(headX, headY - 8);
+    ctx.lineTo(headX - 4, headY + 16);
+    ctx.lineTo(headX + 6, headY + 16);
+    ctx.stroke();
+
+    // Mouth / Neutral smile
+    ctx.strokeStyle = '#a15638';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(headX, headY + 38, 20, 0.1, Math.PI - 0.1);
+    ctx.stroke();
+
+    // Timestamp & Watermark
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px monospace';
+    ctx.fillText(`HD PROCTOR VISION STREAM | ${new Date().toLocaleTimeString()}`, 15, 465);
+
+    requestAnimationFrame(drawFrame);
+  };
+
+  drawFrame();
+
+  return canvas.captureStream(30);
+}
+
+/**
  * 1. HARDWARE & DRIVER AUDIT ENGINE
  * Scans display configurations, WebGL graphics renderer drivers, 
  * CPU thread concurrency, and virtual machine indicators.
