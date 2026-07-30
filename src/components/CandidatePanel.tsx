@@ -13,6 +13,7 @@ import {
   createSyntheticWebcamStream
 } from '../utils/proctoringEngine';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
+import { FaceTrackerOverlay } from './FaceTrackerOverlay';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
 import { 
   collection, 
@@ -3670,7 +3671,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           </div>
                         )}
                         
-                        {/* Dynamic Face Alignment Targeting Box Overlay */}
+                        {streamRef.current && (
+                          <FaceTrackerOverlay 
+                            videoRef={videoRef}
+                            showHUD={true}
+                            onVisionUpdate={(res) => {
+                              setPreCheckVision(prev => ({
+                                ...prev,
+                                faceDetected: res.faceDetected,
+                                faceObscured: !res.faceDetected || res.isMultiFace,
+                                qualityScore: res.qualityScore,
+                                statusMessage: res.statusMessage
+                              }));
+                            }}
+                          />
+                        )}
                         <div className={`absolute inset-3 border-2 rounded-2xl pointer-events-none flex flex-col justify-between p-2 transition-all ${
                           preCheckVision.faceDetected && !preCheckVision.faceObscured
                             ? 'border-emerald-400/80 shadow-[0_0_15px_rgba(52,211,153,0.3)]'
@@ -4095,6 +4110,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           <p className="text-[10px] uppercase font-bold tracking-wider">Live Sandbox Stream</p>
                           <p className="text-[9px] text-slate-500">Video Hardware Validated</p>
                         </div>
+                      )}
+                      
+                      {streamRef.current && (
+                        <FaceTrackerOverlay
+                          videoRef={videoRef}
+                          isExamActive={showQuizMode}
+                          onViolation={(reason) => triggerStrike(reason)}
+                          showHUD={true}
+                        />
                       )}
                       
                       {/* Geometric Vision Tracking Overlay Badge */}
