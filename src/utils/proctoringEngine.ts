@@ -51,9 +51,11 @@ export function createSyntheticWebcamStream(): MediaStream {
   const ctx = canvas.getContext('2d');
 
   let angle = 0;
+  let animId = 0;
+  let isActive = true;
 
   const drawFrame = () => {
-    if (!ctx) return;
+    if (!ctx || !isActive) return;
     angle += 0.03;
     
     // Background office/room scene
@@ -137,12 +139,22 @@ export function createSyntheticWebcamStream(): MediaStream {
     ctx.font = '11px monospace';
     ctx.fillText(`HD PROCTOR VISION STREAM | ${new Date().toLocaleTimeString()}`, 15, 465);
 
-    requestAnimationFrame(drawFrame);
+    animId = requestAnimationFrame(drawFrame);
   };
 
   drawFrame();
 
-  return canvas.captureStream(30);
+  const stream = canvas.captureStream(20);
+  const stopStream = () => {
+    isActive = false;
+    cancelAnimationFrame(animId);
+  };
+  (stream as any)._customStop = stopStream;
+  stream.getTracks().forEach(track => {
+    track.addEventListener('ended', stopStream);
+  });
+
+  return stream;
 }
 
 /**
@@ -314,8 +326,12 @@ export class AudioDbMeter {
  * Captures 3-second WebM/MP4 video clips and high-res canvas frame snapshots when violations occur.
  */
 export class ViolationMediaRecorder {
-  public static async captureShortVideoClip(stream: MediaStream | null, durationMs: number = 3000): Promise<string | null> {
-    if (!stream || !window.MediaRecorder) return null;
+  private static isRecording = false;
+
+  public static async captureShortVideoClip(stream: MediaStream | null, durationMs: number = 2000): Promise<string | null> {
+    if (!stream || !window.MediaRecorder || ViolationMediaRecorder.isRecording) return null;
+    ViolationMediaRecorder.isRecording = true;
+
     return new Promise((resolve) => {
       try {
         const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
@@ -324,7 +340,7 @@ export class ViolationMediaRecorder {
           ? 'video/webm'
           : 'video/mp4';
 
-        const recorder = new MediaRecorder(stream, { mimeType });
+        const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 250000 });
         const chunks: Blob[] = [];
 
         recorder.ondataavailable = (e) => {
@@ -332,12 +348,16 @@ export class ViolationMediaRecorder {
         };
 
         recorder.onstop = () => {
+          ViolationMediaRecorder.isRecording = false;
           const blob = new Blob(chunks, { type: mimeType });
           const reader = new FileReader();
           reader.onloadend = () => {
             resolve(reader.result as string);
           };
-          reader.onerror = () => resolve(null);
+          reader.onerror = () => {
+            ViolationMediaRecorder.isRecording = false;
+            resolve(null);
+          };
           reader.readAsDataURL(blob);
         };
 
@@ -345,10 +365,13 @@ export class ViolationMediaRecorder {
         setTimeout(() => {
           if (recorder.state === 'recording') {
             recorder.stop();
+          } else {
+            ViolationMediaRecorder.isRecording = false;
           }
         }, durationMs);
       } catch (err) {
         console.warn("Evidentiary video recording fallback:", err);
+        ViolationMediaRecorder.isRecording = false;
         resolve(null);
       }
     });

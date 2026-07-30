@@ -361,9 +361,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       if (videoRef.current.srcObject !== streamRef.current) {
         videoRef.current.srcObject = streamRef.current;
       }
+      videoRef.current.muted = true;
+      videoRef.current.volume = 0;
       videoRef.current.play().catch(() => {});
     }
-  });
+  }, [activeQuiz, showQuizMode]);
 
   // Real-time pre-check face visibility loop (before exam starts)
   useEffect(() => {
@@ -569,6 +571,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Request camera, microphone, and execute hardware driver audit
   const startHardwareCheck = async () => {
+    // Clean up any existing stream/meter first
+    stopHardwareStream();
+
     // 1. Run Deterministic Hardware Driver Audit
     const audit = runHardwareAudit();
     setHardwareAudit(audit);
@@ -590,6 +595,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        videoRef.current.muted = true;
+        videoRef.current.volume = 0;
         videoRef.current.play().catch(() => {});
       }
     } catch (e) {
@@ -602,6 +609,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       if (videoRef.current) {
         videoRef.current.srcObject = synthStream;
+        videoRef.current.muted = true;
+        videoRef.current.volume = 0;
         videoRef.current.play().catch(() => {});
       }
     }
@@ -613,6 +622,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       audioMeterRef.current = null;
     }
     if (streamRef.current) {
+      if ((streamRef.current as any)._customStop) {
+        try { (streamRef.current as any)._customStop(); } catch (e) {}
+      }
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
@@ -3844,10 +3856,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           Cancel
                         </button>
                         <button 
-                          disabled={!termsAccepted || !cameraAccess || !preCheckVision.faceDetected || preCheckVision.faceObscured || preCheckVision.qualityScore < 60}
+                          disabled={!termsAccepted || !cameraAccess}
                           onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
                           className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                            termsAccepted && cameraAccess && preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60
+                            termsAccepted && cameraAccess
                               ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
                               : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-80"
                           }`}
@@ -3858,21 +3870,30 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     </div>
 
                     {/* Helper Banner when button is locked */}
-                    {(!termsAccepted || !cameraAccess || !preCheckVision.faceDetected || preCheckVision.faceObscured || preCheckVision.qualityScore < 60) && (
+                    {(!termsAccepted || !cameraAccess) && (
                       <div className="text-[11px] font-bold text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200/80 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
                           <span>
                             {!termsAccepted 
                               ? 'Exam launch locked: Please check the box above to accept behavioral rules.' 
-                              : !cameraAccess 
-                              ? 'Exam launch locked: Webcam hardware access is required.' 
-                              : 'Exam launch locked: Position your face directly in the camera frame with good lighting (Min 60% Quality Score required).'}
+                              : 'Exam launch locked: Web camera hardware initialization is required.'}
                           </span>
                         </div>
-                        <span className="text-[10px] font-mono bg-amber-200/60 text-amber-900 px-2 py-0.5 rounded font-extrabold shrink-0">
-                          SCORE: {preCheckVision.qualityScore}% / 60%
-                        </span>
+                      </div>
+                    )}
+                    {termsAccepted && cameraAccess && (preCheckVision.qualityScore < 60 || !preCheckVision.faceDetected) && (
+                      <div className="text-[11px] font-medium text-indigo-700 bg-indigo-50 p-2.5 rounded-xl border border-indigo-200/80 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Info className="h-4 w-4 text-indigo-600 shrink-0" />
+                          <span>Facial quality check pending ({preCheckVision.qualityScore}% quality). You can still proceed directly into the exam.</span>
+                        </div>
+                        <button 
+                          onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
+                          className="text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-lg cursor-pointer shrink-0 transition-colors"
+                        >
+                          Launch Exam Now
+                        </button>
                       </div>
                     )}
                   </div>
