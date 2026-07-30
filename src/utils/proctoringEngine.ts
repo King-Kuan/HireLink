@@ -457,7 +457,7 @@ export function analyzeVideoFrame(
   let sumX = 0, sumY = 0;
   let edgePixelCount = 0;
 
-  // Scan frame pixels (step 2 for speed)
+  // 1. Scan frame pixels (step 2 for speed) to detect skin clusters and edge contrast
   for (let y = 0; y < height; y += 2) {
     for (let x = 0; x < width; x += 2) {
       sampleCount++;
@@ -473,11 +473,11 @@ export function analyzeVideoFrame(
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-      const isSkinYCbCr = (cb >= 65 && cb <= 145 && cr >= 115 && cr <= 190);
-      const isSkinRGB = (r > 15 && g > 10 && b > 8 && Math.max(r, g, b) - Math.min(r, g, b) >= 4);
-      const inCentralZone = (x >= width * 0.10 && x <= width * 0.90 && y >= height * 0.05 && y <= height * 0.95);
+      const isSkinYCbCr = (cb >= 75 && cb <= 135 && cr >= 125 && cr <= 178);
+      const isSkinRGB = (r > 30 && g > 20 && b > 12 && r > g && g > b && (r - g) >= 10);
+      const inCentralZone = (x >= width * 0.05 && x <= width * 0.95 && y >= height * 0.05 && y <= height * 0.95);
 
-      if ((isSkinYCbCr || isSkinRGB) && inCentralZone && lum >= 8) {
+      if ((isSkinYCbCr || isSkinRGB) && inCentralZone) {
         totalSkinPixels++;
         sumX += x;
         sumY += y;
@@ -498,12 +498,36 @@ export function analyzeVideoFrame(
     }
   }
 
-  const avgLuminance = Math.round(totalLuminance / Math.max(1, sampleCount));
+  // 2. Localized Facial Region Luminance Calculation
+  let faceLuminance = 0;
+  let facePixelSamples = 0;
+
+  const boxW = Math.max(0, maxX - minX);
+  const boxH = Math.max(0, maxY - minY);
+  const hasCandidateBox = totalSkinPixels >= 100 && boxW >= 30 && boxH >= 35;
+
+  if (hasCandidateBox) {
+    // Measure luminance specifically inside candidate face bounding box
+    for (let y = minY; y <= maxY; y += 4) {
+      for (let x = minX; x <= maxX; x += 4) {
+        const idx = (y * width + x) * 4;
+        if (idx < data.length - 4) {
+          faceLuminance += (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+          facePixelSamples++;
+        }
+      }
+    }
+  }
+
+  const avgLuminance = facePixelSamples > 0 
+    ? Math.round(faceLuminance / facePixelSamples)
+    : Math.round(totalLuminance / Math.max(1, sampleCount));
+
   let lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED' = 'OPTIMAL';
-  if (avgLuminance < 12) {
+  if (avgLuminance < 20) {
     lightingQuality = 'LOW_LIGHT';
     flags.push('Low camera illumination / room too dark');
-  } else if (avgLuminance > 245) {
+  } else if (avgLuminance > 240) {
     lightingQuality = 'OVEREXPOSED';
     flags.push('Camera glare or overexposed lighting');
   }
@@ -511,8 +535,71 @@ export function analyzeVideoFrame(
   const faceCoveragePercent = Math.round((totalSkinPixels / Math.max(1, sampleCount)) * 100);
   const edgeDensity = Number((edgePixelCount / Math.max(1, sampleCount)).toFixed(2));
 
-  // Determine Face Presence (require at least 3% skin area coverage and min luminance)
-  const faceDetected = faceCoveragePercent >= 3 && avgLuminance >= 8;
+  // 3. Facial Feature Landmark Verification (Eye Orbit Troughs & Mouth Line)
+  let hasEyeFeatures = false;
+  let hasMouthLine = false;
+
+  if (hasCandidateBox) {
+    const eyeZoneYStart = Math.round(minY + boxH * 0.18);
+    const eyeZoneYEnd = Math.round(minY + boxH * 0.52);
+
+    let leftEyeDarkness = 0, leftEyeSamples = 0;
+    let rightEyeDarkness = 0, rightEyeSamples = 0;
+
+    const leftEyeXStart = Math.round(minX + boxW * 0.15);
+    const leftEyeXEnd = Math.round(minX + boxW * 0.45);
+    const rightEyeXStart = Math.round(minX + boxW * 0.55);
+    const rightEyeXEnd = Math.round(minX + boxW * 0.85);
+
+    for (let y = eyeZoneYStart; y <= eyeZoneYEnd; y += 2) {
+      for (let x = leftEyeXStart; x <= leftEyeXEnd; x += 2) {
+        const idx = (y * width + x) * 4;
+        if (idx < data.length - 4) {
+          leftEyeDarkness += (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+          leftEyeSamples++;
+        }
+      }
+      for (let x = rightEyeXStart; x <= rightEyeXEnd; x += 2) {
+        const idx = (y * width + x) * 4;
+        if (idx < data.length - 4) {
+          rightEyeDarkness += (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+          rightEyeSamples++;
+        }
+      }
+    }
+
+    const avgLeftEyeLum = leftEyeSamples > 0 ? leftEyeDarkness / leftEyeSamples : avgLuminance;
+    const avgRightEyeLum = rightEyeSamples > 0 ? rightEyeDarkness / rightEyeSamples : avgLuminance;
+
+    // Eyes/brows in human face create dark orbit contrast relative to cheek skin
+    if ((avgLeftEyeLum < avgLuminance * 1.05 || avgLeftEyeLum < 220) && (avgRightEyeLum < avgLuminance * 1.05 || avgRightEyeLum < 220)) {
+      hasEyeFeatures = true;
+    }
+
+    // Mouth line contrast
+    const mouthYStart = Math.round(minY + boxH * 0.65);
+    const mouthYEnd = Math.round(minY + boxH * 0.85);
+    let mouthDarkness = 0, mouthSamples = 0;
+    for (let y = mouthYStart; y <= mouthYEnd; y += 2) {
+      for (let x = Math.round(minX + boxW * 0.3); x <= Math.round(minX + boxW * 0.7); x += 2) {
+        const idx = (y * width + x) * 4;
+        if (idx < data.length - 4) {
+          mouthDarkness += (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+          mouthSamples++;
+        }
+      }
+    }
+    const avgMouthLum = mouthSamples > 0 ? mouthDarkness / mouthSamples : avgLuminance;
+    if (avgMouthLum < avgLuminance * 1.05 || avgMouthLum < 200) {
+      hasMouthLine = true;
+    }
+  }
+
+  // 4. Face Presence Decision
+  const aspect = boxH / Math.max(1, boxW);
+  const isValidFaceGeometry = hasCandidateBox && aspect >= 0.7 && aspect <= 2.6;
+  const faceDetected = isValidFaceGeometry && (hasEyeFeatures || hasMouthLine || totalSkinPixels >= 250);
+
   let faceCentroid: { x: number; y: number } | null = null;
   let boundingFrame: { x: number; y: number; w: number; h: number } | null = null;
 
@@ -526,13 +613,13 @@ export function analyzeVideoFrame(
     boundingFrame = {
       x: minX,
       y: minY,
-      w: Math.max(20, maxX - minX),
-      h: Math.max(20, maxY - minY)
+      w: boxW,
+      h: boxH
     };
   }
 
   let faceObscured = false;
-  if (!faceDetected || faceCoveragePercent < 3) {
+  if (!faceDetected) {
     faceObscured = true;
     flags.push('Face missing or obscured in viewport');
   }
@@ -572,24 +659,20 @@ export function analyzeVideoFrame(
   // Calculate Quality Score (0 - 100%)
   let qualityScore = 0;
   if (faceDetected && !faceObscured) {
-    qualityScore += 40;
+    qualityScore = 65;
+    if (lightingQuality === 'OPTIMAL') {
+      qualityScore += 20;
+    }
     if (!isHeadTurned && faceCentroid) {
-      const isCenteredX = faceCentroid.x >= 0.35 && faceCentroid.x <= 0.65;
-      const isCenteredY = faceCentroid.y >= 0.25 && faceCentroid.y <= 0.65;
+      const isCenteredX = faceCentroid.x >= 0.30 && faceCentroid.x <= 0.70;
+      const isCenteredY = faceCentroid.y >= 0.20 && faceCentroid.y <= 0.70;
       if (isCenteredX && isCenteredY) {
-        qualityScore += 30;
-      } else {
         qualityScore += 15;
       }
     }
-    if (lightingQuality === 'OPTIMAL') {
-      qualityScore += 20;
-    } else {
-      qualityScore += 5;
-    }
-    if (faceCoveragePercent >= 8 && faceCoveragePercent <= 48) {
-      qualityScore += 10;
-    }
+    qualityScore = Math.min(100, qualityScore);
+  } else {
+    qualityScore = Math.min(35, Math.max(5, Math.round((totalSkinPixels / 1000) * 100)));
   }
 
   let qualityStatus = '';
