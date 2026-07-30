@@ -3541,6 +3541,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       <AnimatePresence>
         {activeQuiz && (
           <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+            {/* Hidden Canvas for Offscreen Computer Vision Processing */}
+            <canvas ref={hiddenCanvasRef} width="320" height="240" className="hidden" />
+
             <motion.div 
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -4077,9 +4080,6 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       </span>
                     </div>
 
-                    {/* Hidden Canvas for Offscreen Computer Vision Processing */}
-                    <canvas ref={hiddenCanvasRef} width="320" height="240" className="hidden" />
-                    
                     {/* Live Camera Feed */}
                     <div className="relative h-28 w-full bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-3">
                       <video 

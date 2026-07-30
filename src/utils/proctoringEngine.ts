@@ -385,19 +385,25 @@ export class ViolationMediaRecorder {
  */
 export function analyzeVideoFrame(
   videoEl: HTMLVideoElement,
-  canvasEl: HTMLCanvasElement,
+  canvasEl?: HTMLCanvasElement | null,
   examMode: 'psychometric_remote' | 'technical_hall' = 'psychometric_remote'
 ): VisionAnalysisResult {
   const flags: string[] = [];
-  const ctx = canvasEl.getContext('2d');
+
+  // Create or reuse canvas element
+  let canvas = canvasEl;
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 240;
+  }
+
+  const ctx = canvas.getContext('2d');
   
-  // Strict check: if video element missing, unready, paused, or stream tracks muted/ended, mark face obscured
+  // Check if video stream is active and readable
   if (
     !ctx || 
     !videoEl || 
-    videoEl.readyState < 2 || 
-    videoEl.paused || 
-    videoEl.ended ||
     !videoEl.srcObject ||
     ((videoEl.srcObject as MediaStream).getVideoTracks && (videoEl.srcObject as MediaStream).getVideoTracks().some(t => !t.enabled || t.readyState === 'ended'))
   ) {
@@ -418,8 +424,8 @@ export function analyzeVideoFrame(
     };
   }
 
-  const width = canvasEl.width || 320;
-  const height = canvasEl.height || 240;
+  const width = canvas.width || 320;
+  const height = canvas.height || 240;
 
   try {
     ctx.drawImage(videoEl, 0, 0, width, height);
@@ -467,10 +473,11 @@ export function analyzeVideoFrame(
       const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-      const isSkinYCbCr = (cb >= 70 && cb <= 135 && cr >= 125 && cr <= 180);
-      const isSkinRGB = (r > 35 && g > 20 && b > 15 && Math.max(r, g, b) - Math.min(r, g, b) > 8 && r > b);
+      const isSkinYCbCr = (cb >= 65 && cb <= 145 && cr >= 115 && cr <= 190);
+      const isSkinRGB = (r > 15 && g > 10 && b > 8 && Math.max(r, g, b) - Math.min(r, g, b) >= 4);
+      const inCentralZone = (x >= width * 0.10 && x <= width * 0.90 && y >= height * 0.05 && y <= height * 0.95);
 
-      if (isSkinYCbCr || isSkinRGB) {
+      if ((isSkinYCbCr || isSkinRGB) && inCentralZone && lum >= 8) {
         totalSkinPixels++;
         sumX += x;
         sumY += y;
@@ -493,10 +500,10 @@ export function analyzeVideoFrame(
 
   const avgLuminance = Math.round(totalLuminance / Math.max(1, sampleCount));
   let lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED' = 'OPTIMAL';
-  if (avgLuminance < 30) {
+  if (avgLuminance < 12) {
     lightingQuality = 'LOW_LIGHT';
     flags.push('Low camera illumination / room too dark');
-  } else if (avgLuminance > 235) {
+  } else if (avgLuminance > 245) {
     lightingQuality = 'OVEREXPOSED';
     flags.push('Camera glare or overexposed lighting');
   }
@@ -504,14 +511,14 @@ export function analyzeVideoFrame(
   const faceCoveragePercent = Math.round((totalSkinPixels / Math.max(1, sampleCount)) * 100);
   const edgeDensity = Number((edgePixelCount / Math.max(1, sampleCount)).toFixed(2));
 
-  // Determine Face Presence (require at least 5% skin area coverage and min luminance)
-  const faceDetected = faceCoveragePercent >= 5 && avgLuminance >= 20;
+  // Determine Face Presence (require at least 3% skin area coverage and min luminance)
+  const faceDetected = faceCoveragePercent >= 3 && avgLuminance >= 8;
   let faceCentroid: { x: number; y: number } | null = null;
   let boundingFrame: { x: number; y: number; w: number; h: number } | null = null;
 
   if (faceDetected) {
-    const avgX = sumX / totalSkinPixels;
-    const avgY = sumY / totalSkinPixels;
+    const avgX = sumX / Math.max(1, totalSkinPixels);
+    const avgY = sumY / Math.max(1, totalSkinPixels);
     faceCentroid = {
       x: Number((avgX / width).toFixed(2)),
       y: Number((avgY / height).toFixed(2))
@@ -525,7 +532,7 @@ export function analyzeVideoFrame(
   }
 
   let faceObscured = false;
-  if (!faceDetected || faceCoveragePercent < 5) {
+  if (!faceDetected || faceCoveragePercent < 3) {
     faceObscured = true;
     flags.push('Face missing or obscured in viewport');
   }
