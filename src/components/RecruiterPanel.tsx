@@ -189,7 +189,27 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   // Examiner worker assignment and loading states
   const [examinerNames, setExaminerNames] = useState<{[jobId: string]: string}>({});
   const [examinerEmails, setExaminerEmails] = useState<{[jobId: string]: string}>({});
+  const [institutionExaminers, setInstitutionExaminers] = useState<{ name: string; email: string }[]>([]);
+  const [examinerMode, setExaminerMode] = useState<{[jobId: string]: 'existing' | 'new'}>({});
+  const [selectedExistingExaminer, setSelectedExistingExaminer] = useState<{[jobId: string]: string}>({});
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Computed deduplicated list of examiners across user database and jobs
+  const allExaminersList = React.useMemo(() => {
+    const map = new Map<string, { name: string; email: string }>();
+    institutionExaminers.forEach(ex => {
+      if (ex.email) map.set(ex.email.toLowerCase(), { name: ex.name, email: ex.email.toLowerCase() });
+    });
+    jobs.forEach(j => {
+      if (j.examinerEmail && j.examinerName) {
+        const cleanE = j.examinerEmail.toLowerCase();
+        if (!map.has(cleanE)) {
+          map.set(cleanE, { name: j.examinerName, email: cleanE });
+        }
+      }
+    });
+    return Array.from(map.values());
+  }, [institutionExaminers, jobs]);
 
   // New Job Form States
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -361,6 +381,21 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       setExams(map);
     });
 
+    // 8. Listen to registered examiners in users collection
+    const qExaminers = query(collection(db, 'users'), where('role', '==', 'examiner'));
+    const unsubExaminers = onSnapshot(qExaminers, (snapshot) => {
+      const userList = snapshot.docs.map(docSnap => {
+        const data = docSnap.data();
+        return {
+          name: data.name || data.email || 'Examiner',
+          email: (data.email || '').toLowerCase()
+        };
+      });
+      setInstitutionExaminers(userList);
+    }, (err) => {
+      console.warn("Users examiners snapshot warning:", err);
+    });
+
     setLoading(false);
 
     return () => {
@@ -371,6 +406,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       unsubAppeals();
       unsubCertificates();
       unsubExams();
+      unsubExaminers();
     };
   }, []);
 
@@ -680,38 +716,55 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     if (!name.trim() || !email.trim()) return;
     setActionLoading(true);
     try {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = name.trim();
+
       // 1. Update Job document
       const jobRef = doc(db, 'companies', companyId, 'jobs', jobId);
       await updateDoc(jobRef, {
-        examinerName: name.trim(),
-        examinerEmail: email.trim().toLowerCase()
+        examinerName: cleanName,
+        examinerEmail: cleanEmail
       });
 
-      // 2. Write to users collection
-      const examinerUid = `unclaimed_${Date.now()}`;
-      await setDoc(doc(db, 'users', examinerUid), {
-        uid: examinerUid,
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        role: 'examiner',
-        status: 'unclaimed',
-        companyId: companyId,
-        assignedJobId: jobId,
-        createdAt: new Date().toISOString()
-      });
+      // 2. Check if examiner user already exists in users collection
+      const existingQuery = query(collection(db, 'users'), where('email', '==', cleanEmail));
+      const existingSnap = await getDocs(existingQuery);
+
+      if (existingSnap.empty) {
+        // Register new unclaimed examiner user
+        const examinerUid = `unclaimed_${Date.now()}`;
+        await setDoc(doc(db, 'users', examinerUid), {
+          uid: examinerUid,
+          name: cleanName,
+          email: cleanEmail,
+          role: 'examiner',
+          status: 'unclaimed',
+          companyId: companyId,
+          assignedJobId: jobId,
+          createdAt: new Date().toISOString()
+        });
+
+        // Send email to new examiner informing them about profile creation & claim process
+        sendSystemNotificationEmail({
+          type: 'claim_profile',
+          recipientEmail: cleanEmail,
+          recipientName: cleanName,
+          institutionName: companyInfo?.name || 'Institutional Workspace',
+          role: 'examiner'
+        }).catch(err => console.warn("Background examiner email notification error:", err));
+      } else {
+        // Update assigned job on existing examiner user document
+        const existingDoc = existingSnap.docs[0];
+        await updateDoc(doc(db, 'users', existingDoc.id), {
+          assignedJobId: jobId,
+          name: cleanName
+        });
+      }
 
       // Clear inputs
       setExaminerNames(prev => ({ ...prev, [jobId]: '' }));
       setExaminerEmails(prev => ({ ...prev, [jobId]: '' }));
-
-      // Send email to new examiner informing them about profile creation & claim process
-      sendSystemNotificationEmail({
-        type: 'claim_profile',
-        recipientEmail: email.trim().toLowerCase(),
-        recipientName: name.trim(),
-        institutionName: 'Institutional Workspace',
-        role: 'examiner'
-      }).catch(err => console.warn("Background examiner email notification error:", err));
+      setSelectedExistingExaminer(prev => ({ ...prev, [jobId]: '' }));
     } catch (err) {
       console.error("Error assigning examiner:", err);
     } finally {
@@ -1424,42 +1477,127 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     </button>
                   ) : (
                     <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-2">
-                      <p className="font-bold text-slate-700 text-[11px] uppercase tracking-wide">Exam Staffing (Examiner)</p>
+                      <div className="flex justify-between items-center">
+                        <p className="font-bold text-slate-700 text-[11px] uppercase tracking-wide flex items-center gap-1.5">
+                          <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
+                          <span>Exam Staffing (Examiner)</span>
+                        </p>
+                        {allExaminersList.length > 0 && !job.examinerEmail && (
+                          <span className="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded-full border border-indigo-100">
+                            {allExaminersList.length} Existing Examiner(s)
+                          </span>
+                        )}
+                      </div>
+
                       {job.examinerEmail ? (
-                        <div className="space-y-0.5 text-[11px] text-slate-600">
+                        <div className="space-y-1 text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200">
                           <p>Name: <span className="font-bold text-slate-800">{job.examinerName}</span></p>
                           <p>Email: <span className="font-bold text-slate-800">{job.examinerEmail}</span></p>
                           <button
                             onClick={() => handleRemoveExaminer(job.id)}
                             className="mt-2 w-full py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
                           >
-                            Remove Examiner
+                            Remove / Change Examiner
                           </button>
                         </div>
                       ) : (
                         <div className="space-y-2 pt-1">
-                          <div className="grid grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              placeholder="Examiner Name"
-                              value={examinerNames[job.id] || ''}
-                              onChange={(e) => setExaminerNames(prev => ({ ...prev, [job.id]: e.target.value }))}
-                              className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none"
-                            />
-                            <input
-                              type="email"
-                              placeholder="Examiner Email"
-                              value={examinerEmails[job.id] || ''}
-                              onChange={(e) => setExaminerEmails(prev => ({ ...prev, [job.id]: e.target.value }))}
-                              className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none"
-                            />
-                          </div>
-                          <button
-                            onClick={() => handleAssignExaminer(job.id, examinerNames[job.id] || '', examinerEmails[job.id] || '')}
-                            className="w-full py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[10px] font-extrabold uppercase cursor-pointer"
-                          >
-                            Register & Assign Examiner
-                          </button>
+                          {allExaminersList.length > 0 && (
+                            <div className="flex rounded-lg bg-slate-200/80 p-0.5 text-[10px] font-bold">
+                              <button
+                                type="button"
+                                onClick={() => setExaminerMode(prev => ({ ...prev, [job.id]: 'existing' }))}
+                                className={`flex-1 py-1 rounded-md transition-all ${
+                                  (examinerMode[job.id] || 'existing') === 'existing'
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                Select Existing Examiner
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setExaminerMode(prev => ({ ...prev, [job.id]: 'new' }))}
+                                className={`flex-1 py-1 rounded-md transition-all ${
+                                  examinerMode[job.id] === 'new'
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                Register New Examiner
+                              </button>
+                            </div>
+                          )}
+
+                          {(examinerMode[job.id] || (allExaminersList.length > 0 ? 'existing' : 'new')) === 'existing' && allExaminersList.length > 0 ? (
+                            <div className="space-y-2">
+                              <label className="block text-[10px] font-semibold text-slate-500">
+                                Choose from registered examiners of this institution:
+                              </label>
+                              <select
+                                value={selectedExistingExaminer[job.id] || ''}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setSelectedExistingExaminer(prev => ({ ...prev, [job.id]: val }));
+                                  const found = allExaminersList.find(ex => ex.email === val);
+                                  if (found) {
+                                    setExaminerNames(prev => ({ ...prev, [job.id]: found.name }));
+                                    setExaminerEmails(prev => ({ ...prev, [job.id]: found.email }));
+                                  }
+                                }}
+                                className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none font-medium text-slate-800"
+                              >
+                                <option value="">-- Select Existing Examiner --</option>
+                                {allExaminersList.map(ex => (
+                                  <option key={ex.email} value={ex.email}>
+                                    {ex.name} ({ex.email})
+                                  </option>
+                                ))}
+                              </select>
+
+                              <button
+                                type="button"
+                                disabled={!selectedExistingExaminer[job.id] || actionLoading}
+                                onClick={() => {
+                                  const selEmail = selectedExistingExaminer[job.id];
+                                  const found = allExaminersList.find(ex => ex.email === selEmail);
+                                  if (found) {
+                                    handleAssignExaminer(job.id, found.name, found.email);
+                                  }
+                                }}
+                                className="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[10px] font-extrabold uppercase cursor-pointer transition-colors"
+                              >
+                                Assign Selected Institution Examiner
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Examiner Name"
+                                  value={examinerNames[job.id] || ''}
+                                  onChange={(e) => setExaminerNames(prev => ({ ...prev, [job.id]: e.target.value }))}
+                                  className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none"
+                                />
+                                <input
+                                  type="email"
+                                  placeholder="Examiner Email"
+                                  value={examinerEmails[job.id] || ''}
+                                  onChange={(e) => setExaminerEmails(prev => ({ ...prev, [job.id]: e.target.value }))}
+                                  className="w-full bg-white text-[11px] px-2.5 py-1.5 border border-slate-250 rounded-lg focus:outline-none"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => handleAssignExaminer(job.id, examinerNames[job.id] || '', examinerEmails[job.id] || '')}
+                                className="w-full py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-[10px] font-extrabold uppercase cursor-pointer"
+                              >
+                                Register & Assign New Examiner
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

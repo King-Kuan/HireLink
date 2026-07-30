@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Job, Exam, ExamQuestion, GlobalQuestion } from '../types';
+import { PSYCHOMETRIC_CATEGORIES, normalizeCategory } from '../utils/categoryUtils';
 import { 
   FileText, 
   Plus, 
@@ -38,53 +39,55 @@ import {
 } from 'lucide-react';
 
 const BUILT_IN_PRESET_BANK = [
-  // PHYSICS
-  { id: 'preset_p2_1', category: 'Physics', marks: 2, question: 'What is the SI unit of electric current?', options: ['Volt (V)', 'Ampere (A)', 'Ohm (Ω)', 'Watt (W)'], correctAnswer: 1 },
-  { id: 'preset_p2_2', category: 'Physics', marks: 2, question: 'Which law states that force equals mass times acceleration (F = ma)?', options: ['Newton\'s First Law', 'Newton\'s Second Law', 'Newton\'s Third Law', 'Law of Conservation of Energy'], correctAnswer: 1 },
-  { id: 'preset_p3_1', category: 'Physics', marks: 3, question: 'An object accelerates from rest at 4 m/s² for 5 seconds. What is its final velocity?', options: ['10 m/s', '15 m/s', '20 m/s', '25 m/s'], correctAnswer: 2 },
-  { id: 'preset_p3_2', category: 'Physics', marks: 3, question: 'What is the frequency of a wave with a speed of 300 m/s and a wavelength of 3 meters?', options: ['50 Hz', '100 Hz', '900 Hz', '300 Hz'], correctAnswer: 1 },
-  { id: 'preset_p4_1', category: 'Physics', marks: 4, question: 'Calculate the kinetic energy of a 2 kg object moving at a constant speed of 6 m/s.', options: ['12 Joules', '36 Joules', '72 Joules', '18 Joules'], correctAnswer: 1 },
-  { id: 'preset_p4_2', category: 'Physics', marks: 4, question: 'A transformer has 500 primary turns and 100 secondary turns. If the input voltage is 220V AC, what is the output voltage?', options: ['44 V', '110 V', '440 V', '55 V'], correctAnswer: 0 },
+  // Abstract Reasoning
+  { id: 'preset_ar_2_1', category: 'Abstract Reasoning', marks: 2, question: 'Which shape completes the sequence: Circle, Square, Triangle, Circle, Square, ___?', options: ['Hexagon', 'Triangle', 'Rectangle', 'Oval'], correctAnswer: 1 },
+  { id: 'preset_ar_3_1', category: 'Abstract Reasoning', marks: 3, question: 'In a 3x3 pattern matrix where each row rotates shapes by 90° clockwise, what orientation will a right-pointing arrow assume in the 3rd cell?', options: ['Upward', 'Downward', 'Left-pointing', 'Right-pointing'], correctAnswer: 1 },
+  { id: 'preset_ar_4_1', category: 'Abstract Reasoning', marks: 4, question: 'Identify the odd visual rule: Shape A adds 1 side, Shape B increases shading density by 25%, Shape C rotates 45°, Shape D reverses spatial orientation.', options: ['Rule A & B', 'Rule D', 'Shape C only', 'Rule B & D'], correctAnswer: 1 },
 
-  // MATHEMATICS
-  { id: 'preset_m2_1', category: 'Mathematics', marks: 2, question: 'What is the derivative of f(x) = 5x³ with respect to x?', options: ['15x²', '5x²', '15x', '3x²'], correctAnswer: 0 },
-  { id: 'preset_m2_2', category: 'Mathematics', marks: 2, question: 'What is the value of log₁₀(1000)?', options: ['1', '2', '3', '10'], correctAnswer: 2 },
-  { id: 'preset_m3_1', category: 'Mathematics', marks: 3, question: 'Solve for x in the exponential equation: 2^(x + 1) = 16.', options: ['x = 2', 'x = 3', 'x = 4', 'x = 5'], correctAnswer: 1 },
-  { id: 'preset_m3_2', category: 'Mathematics', marks: 3, question: 'In a right-angled triangle, if the legs measure 6 cm and 8 cm, what is the length of the hypotenuse?', options: ['9 cm', '10 cm', '12 cm', '14 cm'], correctAnswer: 1 },
-  { id: 'preset_m4_1', category: 'Mathematics', marks: 4, question: 'Evaluate the definite integral ∫ from 0 to 2 of (3x² + 2x) dx.', options: ['8', '10', '12', '14'], correctAnswer: 2 },
-  { id: 'preset_m4_2', category: 'Mathematics', marks: 4, question: 'Find the determinant of the 2x2 matrix [[4, 3], [2, 5]].', options: ['14', '20', '26', '10'], correctAnswer: 0 },
+  // Numerical Reasoning
+  { id: 'preset_nr_2_1', category: 'Numerical Reasoning', marks: 2, question: 'A company increases quarter-on-quarter revenue from $400,000 to $500,000. What is the percentage increase?', options: ['20%', '25%', '30%', '15%'], correctAnswer: 1 },
+  { id: 'preset_nr_3_1', category: 'Numerical Reasoning', marks: 3, question: 'If 6 analysts audit 120 accounts in 4 working days, how many accounts can 9 analysts audit in 6 working days at equal capacity?', options: ['180 accounts', '270 accounts', '240 accounts', '300 accounts'], correctAnswer: 1 },
+  { id: 'preset_nr_4_1', category: 'Numerical Reasoning', marks: 4, question: 'Calculate the compound annual growth rate (CAGR) required for an initial fund of $10,000 to double in 2 years.', options: ['41.4%', '50.0%', '25.0%', '33.3%'], correctAnswer: 0 },
 
-  // CHEMISTRY
-  { id: 'preset_c2_1', category: 'Chemistry', marks: 2, question: 'What is the chemical symbol for Gold?', options: ['Ag', 'Au', 'Fe', 'Cu'], correctAnswer: 1 },
-  { id: 'preset_c2_2', category: 'Chemistry', marks: 2, question: 'What is the pH value of pure water at 25°C?', options: ['0', '5', '7', '14'], correctAnswer: 2 },
-  { id: 'preset_c3_1', category: 'Chemistry', marks: 3, question: 'Which gas is produced when hydrochloric acid reacts with calcium carbonate?', options: ['Oxygen (O₂)', 'Hydrogen (H₂)', 'Carbon Dioxide (CO₂)', 'Nitrogen (N₂)'], correctAnswer: 2 },
-  { id: 'preset_c3_2', category: 'Chemistry', marks: 3, question: 'What type of chemical bond is formed by the sharing of electron pairs between atoms?', options: ['Ionic bond', 'Covalent bond', 'Metallic bond', 'Hydrogen bond'], correctAnswer: 1 },
-  { id: 'preset_c4_1', category: 'Chemistry', marks: 4, question: 'How many moles of NaCl are present in 2 liters of a 0.5 M solution?', options: ['0.25 moles', '0.5 moles', '1.0 mole', '2.0 moles'], correctAnswer: 2 },
-  { id: 'preset_c4_2', category: 'Chemistry', marks: 4, question: 'What is the oxidation state of Chromium in Potassium Dichromate (K₂Cr₂O₇)?', options: ['+3', '+4', '+6', '+7'], correctAnswer: 2 },
+  // Verbal Logic
+  { id: 'preset_vl_2_1', category: 'Verbal Logic', marks: 2, question: 'Choose the antonym for "EMPIRICAL":', options: ['Theoretical', 'Experimental', 'Factual', 'Practical'], correctAnswer: 0 },
+  { id: 'preset_vl_3_1', category: 'Verbal Logic', marks: 3, question: 'Premise 1: All compliance officers undergo security clearance. Premise 2: Sarah is a compliance officer. Which conclusion is valid?', options: ['Sarah has security clearance.', 'Sarah does not need clearance.', 'Clearance is optional for Sarah.', 'No valid conclusion can be drawn.'], correctAnswer: 0 },
+  { id: 'preset_vl_4_1', category: 'Verbal Logic', marks: 4, question: '[Passage]: "Operational efficiency improved by 35% after integrating unified audit workflows across multi-regional divisions." What directly caused the performance gain?', options: ['Increasing staff count', 'Integrating unified audit workflows', 'Budget expansion', 'Extending project deadlines'], correctAnswer: 1 },
 
-  // BIOLOGY
-  { id: 'preset_b2_1', category: 'Biology', marks: 2, question: 'Which organelle is responsible for cellular respiration and energy production?', options: ['Ribosome', 'Nucleus', 'Mitochondrion', 'Golgi Apparatus'], correctAnswer: 2 },
-  { id: 'preset_b2_2', category: 'Biology', marks: 2, question: 'Which molecule carries genetic information in living organisms?', options: ['RNA', 'DNA', 'ATP', 'Protein'], correctAnswer: 1 },
-  { id: 'preset_b3_1', category: 'Biology', marks: 3, question: 'Which type of blood vessel carries oxygen-rich blood away from the heart to body tissues?', options: ['Vein', 'Artery', 'Capillary', 'Venule'], correctAnswer: 1 },
-  { id: 'preset_b3_2', category: 'Biology', marks: 3, question: 'During plant photosynthesis, which gas is released as a byproduct into the atmosphere?', options: ['Carbon Dioxide (CO₂)', 'Oxygen (O₂)', 'Nitrogen (N₂)', 'Methane (CH₄)'], correctAnswer: 1 },
-  { id: 'preset_b4_1', category: 'Biology', marks: 4, question: 'Which metabolic process breaks down glucose into pyruvate in the cytoplasm?', options: ['Glycolysis', 'Krebs Cycle', 'Calvin Cycle', 'Electron Transport Chain'], correctAnswer: 0 },
-  { id: 'preset_b4_2', category: 'Biology', marks: 4, question: 'In human genetics, how many total chromosomes are in a normal diploid somatic cell?', options: ['23', '46', '44', '48'], correctAnswer: 1 },
+  // Situational Judgement
+  { id: 'preset_sj_2_1', category: 'Situational Judgement', marks: 2, question: 'A team member misses a critical deadline due to conflicting department priorities. What is the most constructive immediate response?', options: ['Escalate to HR immediately', 'Re-align tasks collaboratively and clarify priorities', 'Ignore the delay', 'Re-assign all their responsibilities'], correctAnswer: 1 },
+  { id: 'preset_sj_3_1', category: 'Situational Judgement', marks: 3, question: 'During a live system rollout, an unexpected minor validation discrepancy arises. How should you proceed?', options: ['Halt entire system rollout indefinitely', 'Log the bug, assess risk severity, and notify the tech lead', 'Bypass validation check silently', 'Blame external developers'], correctAnswer: 1 },
+  { id: 'preset_sj_4_1', category: 'Situational Judgement', marks: 4, question: 'You notice two key stakeholders disagreeing on core project requirements during a sprint planning meeting. What is your optimal action?', options: ['Side with the higher-ranking stakeholder', 'Facilitate a structured requirement review to map business impact and consensus', 'Cancel the project', 'Let them resolve it outside without project documentation'], correctAnswer: 1 },
 
-  // LANGUAGE
-  { id: 'preset_l2_1', category: 'Language', marks: 2, question: 'Choose the correct antonym for the word "BENEVOLENT":', options: ['Malevolent', 'Generous', 'Kind', 'Sympathetic'], correctAnswer: 0 },
-  { id: 'preset_l2_2', category: 'Language', marks: 2, question: 'Which word correctly completes the sentence: "Neither of the candidates _____ submitted their documents yet."', options: ['have', 'has', 'are', 'were'], correctAnswer: 1 },
-  { id: 'preset_l3_1', category: 'Language', marks: 3, question: 'Identify the correct passive voice transformation of: "The director approved the proposal."', options: ['The proposal was approved by the director.', 'The proposal is approved by the director.', 'The director approves the proposal.', 'The proposal had been approved by the director.'], correctAnswer: 0 },
-  { id: 'preset_l3_2', category: 'Language', marks: 3, question: 'What is the meaning of the idiom "to burn the midnight oil"?', options: ['To waste fuel recklessly', 'To work or study late into the night', 'To cause an accidental fire', 'To wake up early at dawn'], correctAnswer: 1 },
-  { id: 'preset_l4_1', category: 'Language', marks: 4, question: '[Passage]: "Recent institutional audits indicate that adopting automated verification workflows reduced processing delays by 40% over two fiscal quarters." According to the passage, what caused the reduction in processing delays?', options: ['Hiring additional auditors', 'Adopting automated verification workflows', 'Increasing budget allocations', 'Extending office hours'], correctAnswer: 1 },
-  { id: 'preset_l4_2', category: 'Language', marks: 4, question: 'Select the option with correct punctuation and agreement:', options: ['The manager, along with her assistants, is attending the summit.', 'The manager, along with her assistants, are attending the summit.', 'The manager along with her assistants, were attending the summit.', 'The manager, along with her assistants are attending the summit.'], correctAnswer: 0 },
+  // Cognitive Speed
+  { id: 'preset_cs_2_1', category: 'Cognitive Speed', marks: 2, question: 'Which pair of codes is EXACTLY identical? Pair A: TX-9042-88 vs TX-9042-88 | Pair B: TX-9042-88 vs TX-9024-88', options: ['Pair A only', 'Pair B only', 'Both Pairs', 'Neither Pair'], correctAnswer: 0 },
+  { id: 'preset_cs_3_1', category: 'Cognitive Speed', marks: 3, question: 'Rapidly check string alignment: "KY-88219-B" vs "KY-88219-B". Are they identical?', options: ['Yes, exactly identical', 'No, different character', 'No, missing hyphen', 'No, case mismatch'], correctAnswer: 0 },
+  { id: 'preset_cs_4_1', category: 'Cognitive Speed', marks: 4, question: 'Identify the total count of letter "E" in: "EFFICIENT AUDIT PROCESS ENHANCEMENT SYSTEM"', options: ['5', '6', '7', '8'], correctAnswer: 2 },
 
-  // GENERAL & LOGIC
-  { id: 'preset_g2_1', category: 'General', marks: 2, question: 'Which number completes the logical pattern: 3, 6, 12, 24, ___?', options: ['30', '36', '48', '60'], correctAnswer: 2 },
-  { id: 'preset_g2_2', category: 'General', marks: 2, question: 'If all A are B, and all B are C, then:', options: ['All A are C', 'No A are C', 'Some C are not B', 'All C are A'], correctAnswer: 0 },
-  { id: 'preset_g3_1', category: 'General', marks: 3, question: 'A clock shows 3:15. What is the acute angle between the hour and minute hands?', options: ['0°', '7.5°', '15°', '30°'], correctAnswer: 1 },
-  { id: 'preset_g3_2', category: 'General', marks: 3, question: 'In a group of 30 staff members, 18 speak French and 15 speak Swahili. If 5 speak both, how many speak neither language?', options: ['2', '5', '7', '10'], correctAnswer: 0 },
-  { id: 'preset_g4_1', category: 'General', marks: 4, question: 'If 6 workers can complete an auditing task in 8 hours, how long will it take 4 workers to complete the same task at the same rate?', options: ['10 hours', '12 hours', '14 hours', '16 hours'], correctAnswer: 1 },
-  { id: 'preset_g4_2', category: 'General', marks: 4, question: 'Which conclusion logically follows? Premise 1: Every project manager has PMP certification. Premise 2: Jean is a project manager.', options: ['Jean has PMP certification.', 'Jean does not have PMP certification.', 'Some project managers do not have certification.', 'No conclusion can be drawn.'], correctAnswer: 0 }
+  // General Technical
+  { id: 'preset_gt_2_1', category: 'General Technical', marks: 2, question: 'What is the primary function of an API in modern software architecture?', options: ['To format PDF files', 'To enable communication between disparate software systems', 'To store user passwords in plain text', 'To generate graphics'], correctAnswer: 1 },
+  { id: 'preset_gt_3_1', category: 'General Technical', marks: 3, question: 'In database management, what does the ACID acronym stand for?', options: ['Atomicity, Consistency, Isolation, Durability', 'Access, Control, Index, Data', 'Algorithm, Code, Input, Output', 'Array, Collection, Instance, Domain'], correctAnswer: 0 },
+  { id: 'preset_gt_4_1', category: 'General Technical', marks: 4, question: 'Which data structure operates on a First-In, First-Out (FIFO) basis?', options: ['Stack', 'Queue', 'Binary Tree', 'Hash Map'], correctAnswer: 1 },
+
+  // Work Ethic & Conscientiousness
+  { id: 'preset_we_2_1', category: 'Work Ethic & Conscientiousness', marks: 2, question: 'When reviewing routine documentation before final submission, how do you handle minor formatting irregularities?', options: ['Ignore if minor', 'Thoroughly correct all details to ensure institutional quality', 'Delegate to another peer', 'Leave for auditor to find'], correctAnswer: 1 },
+  { id: 'preset_we_3_1', category: 'Work Ethic & Conscientiousness', marks: 3, question: 'How do you approach assigned responsibilities when working independently under tight deadlines?', options: ['Wait for manager prompts', 'Prioritize systematically and maintain continuous focus', 'Take frequent unscheduled breaks', 'Rush without checking accuracy'], correctAnswer: 1 },
+  { id: 'preset_we_4_1', category: 'Work Ethic & Conscientiousness', marks: 4, question: 'If you discover an error in a report you submitted earlier today, what is your standard procedure?', options: ['Conceal error if unnoticed', 'Immediately rectify the error, update records, and notify affected lead', 'Blame technical tools', 'Wait until next annual review'], correctAnswer: 1 },
+
+  // Emotional Stability & Stress Tolerance
+  { id: 'preset_es_2_1', category: 'Emotional Stability & Stress Tolerance', marks: 2, question: 'How do you react when unexpected urgent tasks interrupt your planned daily schedule?', options: ['Become frustrated and freeze', 'Remain calm, re-prioritize tasks, and adapt', 'Complain to colleagues', 'Abandon all previous tasks permanently'], correctAnswer: 1 },
+  { id: 'preset_es_3_1', category: 'Emotional Stability & Stress Tolerance', marks: 3, question: 'When receiving critical feedback on your work during a peer review, how do you handle it?', options: ['Take it personally and get defensive', 'Analyze feedback objectively to extract actionable improvements', 'Ignore reviewer comments', 'Refuse to work with the reviewer'], correctAnswer: 1 },
+  { id: 'preset_es_4_1', category: 'Emotional Stability & Stress Tolerance', marks: 4, question: 'During high-stakes institutional presentations or audits under intense pressure, what mindset do you maintain?', options: ['Extreme anxiety', 'Steady composure, focus on facts and clear communication', 'Avoid questions', 'Delegate presentation midway'], correctAnswer: 1 },
+
+  // Agreeableness & Team Fit
+  { id: 'preset_at_2_1', category: 'Agreeableness & Team Fit', marks: 2, question: 'How do you contribute to cross-functional team discussions?', options: ['Dominate all dialogue', 'Listen actively, value diverse perspectives, and support group goals', 'Stay silent throughout', 'Reject non-technical ideas'], correctAnswer: 1 },
+  { id: 'preset_at_3_1', category: 'Agreeableness & Team Fit', marks: 3, question: 'When a teammate is struggling to complete their workload due to illness, what do you do?', options: ['Focus solely on your own tasks', 'Offer assistance or share workload to ensure team success', 'Report them for slowness', 'Complain about team performance'], correctAnswer: 1 },
+  { id: 'preset_at_4_1', category: 'Agreeableness & Team Fit', marks: 4, question: 'How do you foster a collaborative workplace environment?', options: ['Encourage open communication, mutual respect, and shared accountability', 'Create competitive siloes', 'Withhold information', 'Discourage team social interactions'], correctAnswer: 0 },
+
+  // Integrity & Compliance
+  { id: 'preset_ic_2_1', category: 'Integrity & Compliance', marks: 2, question: 'What is the appropriate action if presented with sensitive candidate data on an unsecured network?', options: ['Share via personal email', 'Immediately secure data according to privacy compliance protocols', 'Post on public channel', 'Ignore security guidelines'], correctAnswer: 1 },
+  { id: 'preset_ic_3_1', category: 'Integrity & Compliance', marks: 3, question: 'If asked to modify exam scores without formal institutional approval, how should you respond?', options: ['Comply silently', 'Politely decline, cite institutional policy, and report improper request', 'Negotiate a compromise', 'Delegate request to someone else'], correctAnswer: 1 },
+  { id: 'preset_ic_4_1', category: 'Integrity & Compliance', marks: 4, question: 'What principles guide ethical candidate assessment and examination management?', options: ['Objectivity, transparency, anti-cheating rigor, and strict confidentiality', 'Favoritism and speed', 'Arbitrary scoring', 'Minimizing verification checks'], correctAnswer: 0 }
 ];
 
 export default function ExaminerPanel() {
@@ -100,7 +103,7 @@ export default function ExaminerPanel() {
   const [option4, setOption4] = useState('');
   const [correctOption, setCorrectOption] = useState<number>(0);
   const [marks, setMarks] = useState<number>(5);
-  const [subjectCategory, setSubjectCategory] = useState<'Physics' | 'Mathematics' | 'Chemistry' | 'Biology' | 'Language' | 'General'>('General');
+  const [subjectCategory, setSubjectCategory] = useState<string>(PSYCHOMETRIC_CATEGORIES[0].id);
 
   // Toolbar & Symbol Palette States
   const [activeSymbolTab, setActiveSymbolTab] = useState<'math' | 'physics' | 'chemistry' | 'biology' | 'language'>('language');
@@ -109,7 +112,7 @@ export default function ExaminerPanel() {
 
   // Preset Question Generator States
   const [dbPresetQuestions, setDbPresetQuestions] = useState<GlobalQuestion[]>([]);
-  const [selectedPresetCategory, setSelectedPresetCategory] = useState<string>('General');
+  const [selectedPresetCategory, setSelectedPresetCategory] = useState<string>(PSYCHOMETRIC_CATEGORIES[0].id);
   const [selectedPresetMarks, setSelectedPresetMarks] = useState<number>(3);
   const [selectedPresetCount, setSelectedPresetCount] = useState<number>(3);
   const [presetGenLoading, setPresetGenLoading] = useState<boolean>(false);
@@ -434,30 +437,15 @@ export default function ExaminerPanel() {
         ...BUILT_IN_PRESET_BANK
       ];
 
-      // Filter by category and exclude questions already present in the exam
+      // Filter by psychometric category and exclude questions already present in the exam
       let matchingPool = combinedBank.filter(q => {
-        const catLower = (q.category || '').toLowerCase();
-        const selLower = selectedPresetCategory.toLowerCase();
         const textLower = q.question.trim().toLowerCase();
-        
         if (existingTexts.has(textLower)) return false;
 
-        if (selLower === 'general') {
-          return catLower.includes('general') || catLower.includes('logic') || catLower.includes('cognitive');
-        } else if (selLower === 'language') {
-          return catLower.includes('language') || catLower.includes('comprehension') || catLower.includes('verbal') || catLower.includes('english');
-        } else if (selLower === 'physics') {
-          return catLower.includes('physic');
-        } else if (selLower === 'mathematics') {
-          return catLower.includes('math') || catLower.includes('calculus') || catLower.includes('algebra');
-        } else if (selLower === 'chemistry') {
-          return catLower.includes('chem');
-        } else if (selLower === 'biology') {
-          return catLower.includes('bio');
-        } else if (selLower === 'logic & reasoning') {
-          return catLower.includes('logic') || catLower.includes('reasoning') || catLower.includes('cognitive');
-        }
-        return catLower.includes(selLower);
+        const normQ = normalizeCategory(q.category);
+        const normSel = normalizeCategory(selectedPresetCategory);
+
+        return normQ === normSel || (q.category || '').toLowerCase().includes(selectedPresetCategory.toLowerCase());
       });
 
       if (matchingPool.length === 0) {
@@ -1041,13 +1029,11 @@ export default function ExaminerPanel() {
                       onChange={(e) => setSelectedPresetCategory(e.target.value)}
                       className="w-full bg-slate-800/90 text-white border border-slate-700 rounded-xl p-2.5 font-bold focus:outline-none focus:ring-1 focus:ring-indigo-400"
                     >
-                      <option value="General">General / Cognitive Logic</option>
-                      <option value="Physics">Physics</option>
-                      <option value="Mathematics">Mathematics</option>
-                      <option value="Chemistry">Chemistry</option>
-                      <option value="Biology">Biology</option>
-                      <option value="Language">Language & Comprehension</option>
-                      <option value="Logic & Reasoning">Logic & Reasoning</option>
+                      {PSYCHOMETRIC_CATEGORIES.map(cat => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name} — {cat.subLabel}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -1129,15 +1115,14 @@ export default function ExaminerPanel() {
                     <label className="block font-bold text-slate-600 dark:text-slate-400">Question Discipline / Category</label>
                     <select
                       value={subjectCategory}
-                      onChange={(e) => setSubjectCategory(e.target.value as any)}
+                      onChange={(e) => setSubjectCategory(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold"
                     >
-                      <option value="General">General / Cognitive Logic</option>
-                      <option value="Language">Language & Comprehension (Grammar, Passages, Vocabulary)</option>
-                      <option value="Physics">Physics (Mechanics, Electricity, Thermodynamics)</option>
-                      <option value="Mathematics">Mathematics (Calculus, Algebra, Geometry, Statistics)</option>
-                      <option value="Chemistry">Chemistry (Organic, Inorganic, Stoichiometry)</option>
-                      <option value="Biology">Biology (Genetics, Microbiology, Anatomy)</option>
+                      {PSYCHOMETRIC_CATEGORIES.map(cat => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name} ({cat.subLabel})
+                        </option>
+                      ))}
                     </select>
                   </div>
 
