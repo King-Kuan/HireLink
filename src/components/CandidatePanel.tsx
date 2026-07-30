@@ -1757,19 +1757,22 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         ? 'screening' 
         : (isPsychometric ? 'psychometric' : 'exam');
 
-      const newAppeal: Appeal = {
+      const companyId = activeAppealApp.companyId || targetJob?.companyId || 'company_default';
+      const jobId = activeAppealApp.jobId || targetJob?.id || 'job_default';
+      const candidateId = profile.id || profile.uid || 'candidate_unknown';
+
+      const newAppealData: Record<string, any> = {
         id: appealId,
         applicationId: activeAppealApp.id,
-        candidateId: profile.id,
-        candidateName: profile.name,
+        candidateId,
+        candidateName: profile.name || 'Candidate',
         candidateEmail: profile.email || 'candidate@hirelink.rw',
-        jobId: activeAppealApp.jobId,
-        jobTitle: targetJob?.title || "Selected Position",
-        companyId: activeAppealApp.companyId,
+        jobId,
+        jobTitle: targetJob?.title || activeAppealApp.jobTitle || "Selected Position",
+        companyId,
         relatedTestType,
         claimCategory: appealCategory,
         claimReason: claimText,
-        evidenceUrl: appealEvidenceUrl || undefined,
         incidentDate: appealIncidentDate || new Date().toISOString(),
         submittedAt: new Date().toISOString(),
         appealDeadline: deadline.toISOString(),
@@ -1777,11 +1780,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         reason: `${appealCategory}: ${claimText}`
       };
 
-      await setDoc(doc(db, 'appeals', appealId), newAppeal);
+      if (appealEvidenceUrl && appealEvidenceUrl.trim() !== '') {
+        newAppealData.evidenceUrl = appealEvidenceUrl.trim();
+      }
+
+      // Ensure JSON serializability with zero undefined values
+      const cleanAppeal = JSON.parse(JSON.stringify(newAppealData));
+      await setDoc(doc(db, 'appeals', appealId), cleanAppeal);
 
       // Move application to appeal status tracker
       const updatedApp: Application = {
         ...activeAppealApp,
+        companyId,
+        jobId,
         appealSubmitted: true,
         appealId,
         appealStatus: 'pending',
@@ -1795,7 +1806,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           }
         ]
       };
-      await setDoc(doc(db, 'companies', activeAppealApp.companyId, 'jobs', activeAppealApp.jobId, 'applications', activeAppealApp.id), updatedApp);
+
+      const cleanApp = JSON.parse(JSON.stringify(updatedApp));
+
+      await setDoc(doc(db, 'companies', companyId, 'jobs', jobId, 'applications', activeAppealApp.id), cleanApp);
+
+      try {
+        await setDoc(doc(db, 'applications', activeAppealApp.id), cleanApp);
+      } catch (subErr) {
+        console.warn("Top level app doc sync skipped:", subErr);
+      }
+
+      setApplications(prev => prev.map(a => a.id === activeAppealApp.id ? updatedApp : a));
 
       setActiveAppealApp(null);
       setAppealReason('');
