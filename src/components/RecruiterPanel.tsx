@@ -16,7 +16,7 @@ import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
-import SearchableCertificateSelect from './SearchableCertificateSelect';
+import SearchableCertificateMultiSelect from './SearchableCertificateMultiSelect';
 import { PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
   Job, 
@@ -215,7 +215,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [requiredCertificate, setRequiredCertificate] = useState("None / No Certificate Required");
+  const [requiredCertificates, setRequiredCertificates] = useState<string[]>(["None / No Certificate Required"]);
   const [psychometricRequired, setPsychometricRequired] = useState(true);
   const [distribution, setDistribution] = useState<'balanced' | 'analytical' | 'intermediate' | 'contrast' | 'uniform'>('balanced');
   const [passScore, setPassScore] = useState(60);
@@ -236,7 +236,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
   // Editing Job States
   const [editingJob, setEditingJob] = useState<Job | null>(null);
-  const [editRequiredCertificate, setEditRequiredCertificate] = useState('');
+  const [editRequiredCertificates, setEditRequiredCertificates] = useState<string[]>(["None / No Certificate Required"]);
   const [editDeadline, setEditDeadline] = useState('');
   const [editExamDate, setEditExamDate] = useState('');
   const [editExamTime, setEditExamTime] = useState('');
@@ -499,6 +499,9 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     const jobId = `job_${Date.now()}`;
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random()*1000);
 
+    const cleanCerts = requiredCertificates.filter(c => c && c !== 'None' && c !== 'None / No Certificate Required');
+    const primaryCertStr = cleanCerts.length > 0 ? cleanCerts.join(', ') : "None / No Certificate Required";
+
     try {
       const newJob: Job = {
         id: jobId,
@@ -508,7 +511,8 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         slug,
         status: 'published',
         requirements: ["Proficient in core requirements", "Pass security proctored screening"],
-        requiredCertificate,
+        requiredCertificate: primaryCertStr,
+        requiredCertificates: cleanCerts.length > 0 ? cleanCerts : ["None / No Certificate Required"],
         psychometricRequired,
         psychometricConfig: {
           distribution,
@@ -527,7 +531,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examInstructions: examInstructions || undefined,
         seoMeta: {
           title: `${title} Job opportunity in Kigali, Rwanda | HireLink`,
-          description: `Apply for ${title} position. Minimum requirement: ${requiredCertificate}.`,
+          description: `Apply for ${title} position. Minimum requirement: ${primaryCertStr}.`,
           keywords: [title.toLowerCase(), "rwanda jobs", "hirelink careers"]
         },
         createdAt: new Date().toISOString(),
@@ -559,10 +563,14 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
     e.preventDefault();
     if (!editingJob) return;
 
+    const editCleanCerts = editRequiredCertificates.filter(c => c && c !== 'None' && c !== 'None / No Certificate Required');
+    const editPrimaryCertStr = editCleanCerts.length > 0 ? editCleanCerts.join(', ') : "None / No Certificate Required";
+
     try {
       const updatedJob: Job = {
         ...editingJob,
-        requiredCertificate: editRequiredCertificate,
+        requiredCertificate: editPrimaryCertStr,
+        requiredCertificates: editCleanCerts.length > 0 ? editCleanCerts : ["None / No Certificate Required"],
         deadline: editDeadline || undefined,
         examDate: editExamDate || undefined,
         examTime: editExamTime || undefined,
@@ -1114,16 +1122,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     <option value="short-time">short-time</option>
                   </select>
                 </div>
-                <div>
-                  <SearchableCertificateSelect
-                    label="Required Certificate Degree (Loaded from Database)"
+                <div className="md:col-span-2">
+                  <SearchableCertificateMultiSelect
+                    label="Acceptable Required Certificate Degrees (Select 1 or More Degrees)"
                     options={dbCertificates.filter(c => c.status === 'active').map(c => c.name).sort((a, b) => a.localeCompare(b))}
-                    value={requiredCertificate}
-                    onChange={(val) => setRequiredCertificate(val)}
+                    selectedValues={requiredCertificates}
+                    onChange={(vals) => setRequiredCertificates(vals)}
                     allowNone={true}
                     noneLabel="None / No Certificate Required"
-                    placeholder="Search certificate degree requirement..."
+                    placeholder="Search and select all acceptable certificate degrees..."
                   />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    💡 Candidates possessing ANY ONE of the selected certificate degrees will be eligible to apply for this vacancy.
+                  </p>
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-bold text-slate-600 mb-1">Job Description</label>
@@ -1608,7 +1619,10 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   <button
                     onClick={() => {
                       setEditingJob(job);
-                      setEditRequiredCertificate(job.requiredCertificate || '');
+                      const existingCerts = job.requiredCertificates && job.requiredCertificates.length > 0
+                        ? job.requiredCertificates
+                        : (job.requiredCertificate ? job.requiredCertificate.split(', ') : ["None / No Certificate Required"]);
+                      setEditRequiredCertificates(existingCerts);
                       setEditDeadline(job.deadline || '');
                       setEditExamDate(job.examDate || '');
                       setEditExamTime(job.examTime || '');
@@ -2628,16 +2642,19 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
             <form onSubmit={handleUpdateJob} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <SearchableCertificateSelect
-                    label="Required Certificate Degree"
+                <div className="md:col-span-2">
+                  <SearchableCertificateMultiSelect
+                    label="Acceptable Required Certificate Degrees (Select 1 or More Degrees)"
                     options={dbCertificates.filter(c => c.status === 'active').map(c => c.name).sort((a, b) => a.localeCompare(b))}
-                    value={editRequiredCertificate}
-                    onChange={(val) => setEditRequiredCertificate(val)}
+                    selectedValues={editRequiredCertificates}
+                    onChange={(vals) => setEditRequiredCertificates(vals)}
                     allowNone={true}
                     noneLabel="None / No Certificate Required"
-                    placeholder="Search certificate degree..."
+                    placeholder="Search certificate degrees..."
                   />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    💡 Candidates possessing ANY ONE of the selected certificate degrees will be eligible to apply for this vacancy.
+                  </p>
                 </div>
 
                 <div>

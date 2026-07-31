@@ -27,10 +27,14 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
     }
   }
 
-  // Pre-process string to normalize BBCode and HTML tags to standard markup
+  // Pre-process string to normalize BBCode and HTML tags to standard markup while stripping inline style color conflicts
   const normalizeTags = (input: string) => {
     if (!input) return '';
     return input
+      // Remove inline style, color, bgcolor attributes that cause white text / white background invisibility
+      .replace(/style\s*=\s*["'][^"']*["']/gi, '')
+      .replace(/color\s*=\s*["'][^"']*["']/gi, '')
+      .replace(/bgcolor\s*=\s*["'][^"']*["']/gi, '')
       .replace(/\[bold\]/gi, '**').replace(/\[\/bold\]/gi, '**')
       .replace(/\[b\]/gi, '**').replace(/\[\/b\]/gi, '**')
       .replace(/<strong>/gi, '**').replace(/<\/strong>/gi, '**')
@@ -45,7 +49,10 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       .replace(/\[highlight\]/gi, '<mark>').replace(/\[\/highlight\]/gi, '</mark>')
       .replace(/\[hl\]/gi, '<mark>').replace(/\[\/hl\]/gi, '</mark>')
       .replace(/\[mark\]/gi, '<mark>').replace(/\[\/mark\]/gi, '</mark>')
-      .replace(/<highlight>/gi, '<mark>').replace(/<\/highlight>/gi, '</mark>');
+      .replace(/<highlight>/gi, '<mark>').replace(/<\/highlight>/gi, '</mark>')
+      .replace(/<p[^>]*>/gi, '').replace(/<\/p>/gi, '\n')
+      .replace(/<div[^>]*>/gi, '').replace(/<\/div>/gi, '\n')
+      .replace(/<span[^>]*>/gi, '').replace(/<\/span>/gi, '');
   };
 
   const parseInline = (rawStr: string) => {
@@ -62,7 +69,7 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       // Bold: **text**
       if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
         return (
-          <strong key={i} className="font-extrabold text-indigo-950 dark:text-indigo-100 bg-indigo-50/90 dark:bg-indigo-950/80 px-1 rounded border border-indigo-200/80 dark:border-indigo-700/80">
+          <strong key={i} className="font-extrabold text-indigo-900 dark:text-indigo-100 bg-indigo-100/80 dark:bg-indigo-950/90 px-1 rounded border border-indigo-300 dark:border-indigo-700">
             {part.slice(2, -2)}
           </strong>
         );
@@ -70,7 +77,7 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       // Italic: *text*
       if (part.startsWith('*') && part.endsWith('*') && part.length >= 2 && !part.startsWith('**')) {
         return (
-          <em key={i} className="italic text-slate-800 dark:text-slate-200 font-serif">
+          <em key={i} className="italic text-slate-800 dark:text-slate-100 font-serif font-medium">
             {part.slice(1, -1)}
           </em>
         );
@@ -78,7 +85,7 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       // Underline: <u>text</u>
       if (part.startsWith('<u>') && part.endsWith('</u>')) {
         return (
-          <u key={i} className="underline decoration-indigo-500 decoration-2 font-semibold">
+          <u key={i} className="underline decoration-indigo-500 decoration-2 font-semibold text-slate-900 dark:text-white">
             {part.slice(3, -4)}
           </u>
         );
@@ -87,7 +94,7 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
       if ((part.startsWith('<code>') && part.endsWith('</code>')) || (part.startsWith('`') && part.endsWith('`'))) {
         const codeContent = part.startsWith('<code>') ? part.slice(6, -7) : part.slice(1, -1);
         return (
-          <code key={i} className="font-mono text-[11px] bg-slate-100 dark:bg-slate-800 text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 font-bold">
+          <code key={i} className="font-mono text-[11px] bg-slate-100 dark:bg-slate-800 text-purple-800 dark:text-purple-200 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 font-bold">
             {codeContent}
           </code>
         );
@@ -111,25 +118,25 @@ export default function FormattedQuestionText({ text, className = '' }: Formatte
         );
       }
 
-      return <span key={i}>{part}</span>;
+      return <span key={i} className="text-slate-900 dark:text-slate-100">{part}</span>;
     });
   };
 
   return (
     <div className={`space-y-2 ${className}`}>
       {passagePart && (
-        <div className="bg-amber-50/90 dark:bg-amber-950/30 border-l-4 border-amber-500 p-3.5 rounded-r-xl text-xs space-y-1.5 my-2 shadow-xs">
-          <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-extrabold uppercase text-[10px] tracking-wider">
-            <BookOpen className="h-3.5 w-3.5 text-amber-600" />
+        <div className="bg-amber-950/80 border-l-4 border-amber-500 p-4 rounded-r-xl text-xs space-y-2 my-2 shadow-md text-amber-50">
+          <div className="flex items-center gap-1.5 text-amber-400 font-extrabold uppercase text-[10px] tracking-wider">
+            <BookOpen className="h-4 w-4 text-amber-400" />
             <span>Reading Comprehension Passage</span>
           </div>
-          <p className="font-serif text-slate-800 dark:text-slate-200 leading-relaxed italic text-xs whitespace-pre-wrap">
+          <p className="font-serif text-slate-100 dark:text-slate-100 leading-relaxed italic text-xs whitespace-pre-wrap bg-slate-900/60 p-3 rounded-lg border border-amber-500/30">
             "{parseInline(passagePart)}"
           </p>
         </div>
       )}
       {mainText && (
-        <div className="leading-relaxed whitespace-pre-wrap">
+        <div className="leading-relaxed whitespace-pre-wrap text-slate-900 dark:text-slate-100">
           {parseInline(mainText)}
         </div>
       )}

@@ -357,6 +357,93 @@ export default function SecurityProctoringDashboard({ userRole, companyId }: Sec
         </div>
       </div>
 
+      {/* Exam Files / Vacancy Folders Selection Grid */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 text-slate-100 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Layers className="h-4 w-4 text-indigo-400" />
+            <h3 className="text-xs font-black uppercase tracking-wider text-white">
+              Exam File Folders ({accessibleJobs.length} Exam Files)
+            </h3>
+          </div>
+          <span className="text-[11px] text-slate-400 font-medium">
+            Click an exam file folder below to view ONLY incidents for that specific assessment
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          {/* All Exams Folder Option */}
+          <button
+            type="button"
+            onClick={() => setSelectedJobId('all')}
+            className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              selectedJobId === 'all'
+                ? 'bg-indigo-600 text-white border-indigo-500 shadow-lg shadow-indigo-950'
+                : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Briefcase className="h-4 w-4 shrink-0 text-indigo-300" />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">All Exam Files</p>
+                <p className="text-[10px] opacity-80">{filteredEvents.length} Total Incidents</p>
+              </div>
+            </div>
+            {selectedJobId === 'all' && <CheckCircle2 className="h-4 w-4 shrink-0 text-white" />}
+          </button>
+
+          {/* Individual Exam Folders */}
+          {accessibleJobs.map(j => {
+            const count = events.filter(e => e.jobId === j.id).length;
+            const isSelected = selectedJobId === j.id;
+            return (
+              <button
+                key={j.id}
+                type="button"
+                onClick={() => setSelectedJobId(j.id)}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                  isSelected
+                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-lg shadow-indigo-950'
+                    : count > 0
+                    ? 'bg-slate-950 text-slate-200 border-rose-900/60 hover:border-rose-700'
+                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Video className={`h-4 w-4 shrink-0 ${count > 0 ? 'text-rose-400 animate-pulse' : 'text-slate-400'}`} />
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold truncate" title={j.title}>{j.title}</p>
+                    <p className="text-[10px] opacity-80 flex items-center gap-1">
+                      <span>{count} {count === 1 ? 'Incident' : 'Incidents'}</span>
+                      {count > 0 && <span className="font-bold text-rose-300">(Video Recorded)</span>}
+                    </p>
+                  </div>
+                </div>
+                {isSelected && <CheckCircle2 className="h-4 w-4 shrink-0 text-white" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Video Incident Retention Info Banner */}
+      <div className="bg-indigo-950/60 border border-indigo-500/30 p-3.5 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-indigo-200">
+        <div className="flex items-center gap-2">
+          <Video className="h-4 w-4 text-indigo-400 shrink-0" />
+          <span>
+            <strong>Evidentiary Video Clips:</strong> All test incidents are automatically recorded with short 3-second evidentiary video clips and webcam snapshots for audit review.
+          </span>
+        </div>
+        {selectedJobId !== 'all' && (
+          <button
+            onClick={() => setSelectedJobId('all')}
+            className="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[10px] font-bold cursor-pointer shrink-0"
+          >
+            Show All Exam Files
+          </button>
+        )}
+      </div>
+
       {/* Filter Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

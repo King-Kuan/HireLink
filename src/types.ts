@@ -63,6 +63,7 @@ export interface Job {
   status: 'draft' | 'published' | 'closed' | 'deletion_requested' | 'deleted';
   requirements: string[];
   requiredCertificate: string;
+  requiredCertificates?: string[];
   psychometricRequired: boolean;
   psychometricConfig: {
     distribution: 'balanced' | 'analytical' | 'intermediate' | 'contrast' | 'uniform';

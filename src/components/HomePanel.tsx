@@ -208,8 +208,13 @@ export default function HomePanel({
       const docId = `app_${Date.now()}`;
       const candidateCert = candidateProfile?.certificateName || '';
       
-      // Qualification logic
-      const hasMatch = candidateCert.toLowerCase().trim() === selectedJob.requiredCertificate.toLowerCase().trim();
+      // Qualification logic supporting multiple accepted certificates
+      const reqList = selectedJob.requiredCertificates && selectedJob.requiredCertificates.length > 0
+        ? selectedJob.requiredCertificates
+        : (selectedJob.requiredCertificate ? selectedJob.requiredCertificate.split(', ') : []);
+
+      const validReqs = reqList.filter(r => r && r !== "None / No Certificate Required" && r !== "None");
+      const hasMatch = validReqs.length === 0 || validReqs.some(r => r.toLowerCase().trim() === candidateCert.toLowerCase().trim());
       
       const newApp: Application = {
         id: docId,
@@ -266,7 +271,8 @@ export default function HomePanel({
 
     const matchesCertificate = 
       selectedCertificate === 'all' || 
-      job.requiredCertificate.toLowerCase() === selectedCertificate.toLowerCase();
+      job.requiredCertificate.toLowerCase().includes(selectedCertificate.toLowerCase()) ||
+      (job.requiredCertificates && job.requiredCertificates.some(c => c.toLowerCase() === selectedCertificate.toLowerCase()));
 
     const matchesProctor = 
       proctorRequiredFilter === 'all' || 
@@ -738,15 +744,22 @@ export default function HomePanel({
                         {candidateProfile?.certificateName ? (
                           <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850 flex items-center justify-between">
                             <span className="text-[10px] font-bold text-slate-400 uppercase">Degree Verification:</span>
-                            {candidateProfile.certificateName.toLowerCase().trim() === selectedJob.requiredCertificate.toLowerCase().trim() ? (
-                              <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-black px-2 py-0.5 rounded uppercase">
-                                Verified Match
-                              </span>
-                            ) : (
-                              <span className="text-[10px] bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 font-black px-2 py-0.5 rounded uppercase">
-                                Credentials Mismatch
-                              </span>
-                            )}
+                            {(() => {
+                              const reqs = selectedJob.requiredCertificates && selectedJob.requiredCertificates.length > 0
+                                ? selectedJob.requiredCertificates
+                                : (selectedJob.requiredCertificate ? selectedJob.requiredCertificate.split(', ') : []);
+                              const validReqs = reqs.filter(r => r && r !== "None / No Certificate Required" && r !== "None");
+                              const isMatch = validReqs.length === 0 || validReqs.some(r => r.toLowerCase().trim() === candidateProfile.certificateName.toLowerCase().trim());
+                              return isMatch ? (
+                                <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-black px-2 py-0.5 rounded uppercase">
+                                  Verified Match
+                                </span>
+                              ) : (
+                                <span className="text-[10px] bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 font-black px-2 py-0.5 rounded uppercase">
+                                  Credentials Mismatch
+                                </span>
+                              );
+                            })()}
                           </div>
                         ) : (
                           <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850">

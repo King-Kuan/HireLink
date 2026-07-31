@@ -974,13 +974,24 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   };
 
   // Job Qualification logic helper
-  const isQualified = (candidateCerts: CandidateCertificate[], legacyCertName: string, jobReq: string) => {
-    if (!jobReq || jobReq === "None / No Certificate Required") return true;
-    const certNames = candidateCerts.map(c => c.name.toLowerCase().trim());
-    if (legacyCertName) {
-      certNames.push(legacyCertName.toLowerCase().trim());
+  const isQualified = (candidateCerts: CandidateCertificate[], legacyCertName: string, jobReq: string, jobReqs?: string[]) => {
+    const reqList: string[] = [];
+    if (Array.isArray(jobReqs) && jobReqs.length > 0) {
+      reqList.push(...jobReqs);
+    } else if (jobReq) {
+      reqList.push(...jobReq.split(',').map(s => s.trim()));
     }
-    return certNames.includes(jobReq.toLowerCase().trim());
+
+    const validReqs = reqList.filter(r => r && r !== "None / No Certificate Required" && r !== "None");
+    if (validReqs.length === 0) return true;
+
+    const candidateNames = candidateCerts.map(c => c.name.toLowerCase().trim());
+    if (legacyCertName) {
+      candidateNames.push(legacyCertName.toLowerCase().trim());
+    }
+
+    // Check if candidate has ANY matching certificate in validReqs
+    return validReqs.some(req => candidateNames.includes(req.toLowerCase().trim()));
   };
 
   const isProfileCompleteForApplication = () => {
@@ -1063,7 +1074,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setActionLoading(true);
     try {
       const docId = `app_${Date.now()}`;
-      const hasMatch = isQualified(candidateCertificates, profile.certificateName || '', job.requiredCertificate);
+      const hasMatch = isQualified(candidateCertificates, profile.certificateName || '', job.requiredCertificate, job.requiredCertificates);
       const firstCert = candidateCertificates[0];
       const newApp: Application = {
         id: docId,
@@ -3601,7 +3612,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 let isEligible = false;
 
                 if (candidateCertificates.length > 0 || profile?.certificateName) {
-                  const match = isQualified(candidateCertificates, profile?.certificateName || '', job.requiredCertificate);
+                  const match = isQualified(candidateCertificates, profile?.certificateName || '', job.requiredCertificate, job.requiredCertificates);
                   if (match) {
                     badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200";
                     badgeText = "✅ Qualified";
