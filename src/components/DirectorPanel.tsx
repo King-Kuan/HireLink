@@ -49,7 +49,10 @@ import {
   Calendar,
   Save,
   Plus,
-  Sparkles
+  Sparkles,
+  Upload,
+  Camera,
+  Image as ImageIcon
 } from 'lucide-react';
 
 export const KNOWN_SCHOOL_PROGRAMS = [
@@ -76,7 +79,10 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [activeTab, setActiveTab] = useState<'overview' | 'dossiers' | 'security' | 'schoolProfile'>('overview');
 
   // School / Institution Profile Management States
+  const [institutionType, setInstitutionType] = useState<'educational' | 'corporate' | 'healthcare' | 'government' | 'general'>('educational');
   const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoFileInputRef = React.useRef<HTMLInputElement>(null);
   const [schoolName, setSchoolName] = useState('');
   const [schoolSubjects, setSchoolSubjects] = useState('');
   const [schoolLocation, setSchoolLocation] = useState('');
@@ -141,6 +147,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         setActivePlan(cData.plan);
 
         if (!isProfileInitialized) {
+          setInstitutionType(cData.institutionType || 'educational');
           setSchoolLogoUrl(cData.logoUrl || '');
           setSchoolName(cData.name || '');
           setSchoolSubjects(cData.subjects || '');
@@ -437,6 +444,91 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     }
   };
 
+  // Upload logo directly from director's device to ImageKit
+  const handleLogoDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingLogo(true);
+    try {
+      const publicKey = (import.meta as any).env?.VITE_IMAGEKIT_PUBLIC_KEY;
+      const privateKey = (import.meta as any).env?.VITE_IMAGEKIT_PRIVATE_KEY;
+      const urlEndpoint = (import.meta as any).env?.VITE_IMAGEKIT_URL_ENDPOINT;
+
+      let finalUrl = '';
+
+      if (publicKey && privateKey && urlEndpoint) {
+        try {
+          const token = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+          const expire = Math.floor(Date.now() / 1000) + 1800;
+
+          const encoder = new TextEncoder();
+          const keyBuffer = encoder.encode(privateKey);
+          const dataBuffer = encoder.encode(token + expire);
+
+          const cryptoKey = await window.crypto.subtle.importKey(
+            "raw",
+            keyBuffer,
+            { name: "HMAC", hash: "SHA-1" },
+            false,
+            ["sign"]
+          );
+
+          const signatureBuffer = await window.crypto.subtle.sign(
+            "HMAC",
+            cryptoKey,
+            dataBuffer
+          );
+
+          const signature = Array.from(new Uint8Array(signatureBuffer))
+            .map(b => b.toString(16).padStart(2, '0'))
+            .join('');
+
+          const formData = new FormData();
+          formData.append("file", file);
+          formData.append("fileName", `logo_${companyId || 'comp'}_${Date.now()}_${file.name}`);
+          formData.append("publicKey", publicKey);
+          formData.append("signature", signature);
+          formData.append("expire", expire.toString());
+          formData.append("token", token);
+
+          const response = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
+            method: "POST",
+            body: formData
+          });
+
+          if (response.ok) {
+            const resData = await response.json();
+            finalUrl = resData.url;
+          } else {
+            throw new Error("ImageKit direct upload failed");
+          }
+        } catch (err) {
+          console.warn("ImageKit live upload fallback to DataURL:", err);
+          finalUrl = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.readAsDataURL(file);
+          });
+        }
+      } else {
+        // Instant preview fallback Data URL
+        finalUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      setSchoolLogoUrl(finalUrl);
+    } catch (err) {
+      console.error("Error uploading logo:", err);
+      alert("Failed to upload image. Please try again.");
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   // Save School / Institution Profile
   const handleSaveSchoolProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -445,6 +537,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     setSavingSchoolProfile(true);
     try {
       const updatedData: Partial<Company> = {
+        institutionType,
         name: schoolName,
         logoUrl: schoolLogoUrl,
         subjects: schoolSubjects,
@@ -825,43 +918,129 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
               </h3>
 
               <form onSubmit={handleSaveSchoolProfile} className="space-y-4">
-                {/* School Name */}
+                {/* Institution Category Type Selector */}
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Institution Organization Category <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {[
+                      { type: 'educational', label: '🏫 Educational (School/College)', desc: 'Academic & Schools' },
+                      { type: 'corporate', label: '🏢 Corporate Enterprise', desc: 'Companies & Businesses' },
+                      { type: 'healthcare', label: '🏥 Healthcare / Medical', desc: 'Hospitals & Clinics' },
+                      { type: 'government', label: '🏛️ Government / NGO', desc: 'Public & Non-Profits' },
+                      { type: 'general', label: '⚡ General Organization', desc: 'Other Institutions' }
+                    ].map(item => (
+                      <button
+                        key={item.type}
+                        type="button"
+                        onClick={() => setInstitutionType(item.type as any)}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          institutionType === item.type
+                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-md ring-2 ring-indigo-400/30'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300'
+                        }`}
+                      >
+                        <p className="text-xs font-extrabold truncate">{item.label}</p>
+                        <p className={`text-[9px] mt-0.5 ${institutionType === item.type ? 'text-indigo-100' : 'text-slate-400'}`}>{item.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* School / Company Name */}
                 <div>
                   <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
-                    Institution / School Name <span className="text-rose-500">*</span>
+                    {institutionType === 'educational' ? 'Institution / School Name' : 'Organization / Company Name'} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={schoolName}
                     onChange={(e) => setSchoolName(e.target.value)}
-                    placeholder="e.g., International School of Kigali"
+                    placeholder={institutionType === 'educational' ? "e.g., International School of Kigali" : "e.g., Kigali Tech Innovations Ltd"}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 
-                {/* Logo URL */}
+                {/* Device Logo Upload (ImageKit) & URL Input */}
                 <div>
                   <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
-                    School Logo Image URL
+                    Institution Emblem / Logo
                   </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="url"
-                      value={schoolLogoUrl}
-                      onChange={(e) => setSchoolLogoUrl(e.target.value)}
-                      placeholder="https://example.com/logo.png"
-                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setSchoolLogoUrl('https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=200&auto=format&fit=crop')}
-                      className="px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                    >
-                      Demo Logo
-                    </button>
+                  
+                  <input
+                    type="file"
+                    ref={logoFileInputRef}
+                    accept="image/*"
+                    onChange={handleLogoDeviceUpload}
+                    className="hidden"
+                  />
+
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                    {schoolLogoUrl ? (
+                      <div className="relative shrink-0">
+                        <img
+                          src={schoolLogoUrl}
+                          alt="Institution Logo Preview"
+                          referrerPolicy="no-referrer"
+                          className="h-14 w-14 rounded-xl object-cover border-2 border-indigo-500/40 shadow-sm bg-white p-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSchoolLogoUrl('')}
+                          className="absolute -top-1.5 -right-1.5 p-0.5 bg-rose-600 text-white rounded-full hover:bg-rose-700 shadow-md cursor-pointer"
+                          title="Remove logo"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="h-14 w-14 rounded-xl bg-indigo-950/40 border border-indigo-800/50 flex items-center justify-center text-indigo-400 shrink-0">
+                        <ImageIcon className="h-6 w-6" />
+                      </div>
+                    )}
+
+                    <div className="flex-1 space-y-2 w-full">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={uploadingLogo}
+                          onClick={() => logoFileInputRef.current?.click()}
+                          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {uploadingLogo ? (
+                            <>
+                              <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                              <span>Uploading to ImageKit...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="h-3.5 w-3.5" />
+                              <span>Upload Logo from Device</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSchoolLogoUrl('https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=200&auto=format&fit=crop')}
+                          className="px-2.5 py-2 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold hover:bg-slate-300 dark:hover:bg-slate-700 cursor-pointer"
+                        >
+                          Demo Logo
+                        </button>
+                      </div>
+
+                      <input
+                        type="url"
+                        value={schoolLogoUrl}
+                        onChange={(e) => setSchoolLogoUrl(e.target.value)}
+                        placeholder="Or enter logo web image URL (e.g. https://...)"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] font-semibold"
+                      />
+                    </div>
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-1">Provide an official web image URL for your school emblem/logo.</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Upload a high-resolution logo from your device. It will upload automatically to ImageKit and reflect across all job postings.</p>
                 </div>
 
                 {/* Location & Founded Year */}
@@ -911,7 +1090,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                       type="email"
                       value={schoolContactEmail}
                       onChange={(e) => setSchoolContactEmail(e.target.value)}
-                      placeholder="info@school.edu.rw"
+                      placeholder="info@institution.rw"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
                     />
                   </div>
@@ -937,18 +1116,31 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                       type="text"
                       value={schoolWebsite}
                       onChange={(e) => setSchoolWebsite(e.target.value)}
-                      placeholder="https://school.edu.rw"
+                      placeholder="https://institution.rw"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
                     />
                   </div>
                 </div>
 
-                {/* Educational Programs Selectors */}
+                {/* Educational Programs Selectors (Selective for Educational Institutions) */}
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Curriculum Programs Offered <span className="text-rose-500">*</span>
-                  </label>
-                  <p className="text-[10px] text-slate-400 mb-2">Select all accredited educational curriculum programs taught at your institution:</p>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300">
+                      {institutionType === 'educational' ? 'Curriculum Programs Offered' : 'Specialized Operational Programs & Certifications'}
+                    </label>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      institutionType === 'educational'
+                        ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
+                        : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                    }`}>
+                      {institutionType === 'educational' ? 'Required for Schools' : 'Optional for Non-Educational'}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mb-2">
+                    {institutionType === 'educational'
+                      ? 'Select accredited curriculum programs taught at your educational school:'
+                      : 'Optionally select or add key operational programs, standards, or industry certifications:'}
+                  </p>
                   
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl scrollbar-thin">
                     {KNOWN_SCHOOL_PROGRAMS.map(prog => {
@@ -977,7 +1169,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                       type="text"
                       value={customProgramInput}
                       onChange={(e) => setCustomProgramInput(e.target.value)}
-                      placeholder="Add another program name..."
+                      placeholder={institutionType === 'educational' ? "Add custom curriculum program..." : "Add custom certification / operational program..."}
                       className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs"
                     />
                     <button
@@ -994,16 +1186,16 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                 {/* Optional Subjects & Departments */}
                 <div>
                   <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
-                    Academic Subjects & Departments (Optional)
+                    {institutionType === 'educational' ? 'Academic Subjects & Departments (Optional)' : 'Departments & Key Focus Areas (Optional)'}
                   </label>
                   <input
                     type="text"
                     value={schoolSubjects}
                     onChange={(e) => setSchoolSubjects(e.target.value)}
-                    placeholder="e.g., Mathematics, Physics, Chemistry, Tech & ICT, Literature, Languages"
+                    placeholder={institutionType === 'educational' ? "e.g., Mathematics, Physics, Chemistry, Tech & ICT, Literature" : "e.g., Software Engineering, Data Science, HR, Finance, Operations"}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Specify key subjects or academic focus areas offered at your institution.</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Specify key departments or specialization areas offered at your organization.</p>
                 </div>
 
                 {/* General Description */}
@@ -1016,7 +1208,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                     required
                     value={schoolDescription}
                     onChange={(e) => setSchoolDescription(e.target.value)}
-                    placeholder="Provide a detailed description of your school, student body size, educational philosophy, achievements, and facilities..."
+                    placeholder={institutionType === 'educational' ? "Provide a detailed description of your school, student body size, educational philosophy, achievements..." : "Provide a comprehensive overview of your organization, services, company culture, and achievements..."}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>

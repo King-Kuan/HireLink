@@ -164,6 +164,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           hobbies: hobbies || profile.hobbies,
           bio: candidateBio || profile.bio,
           parentsInfo: parentsInfo || profile.parentsInfo,
+          languages: candidateLanguages.length > 0 ? candidateLanguages : (profile.languages || []),
           cvUrl: profile.cvUrl,
           idCardUrl: profile.idCardUrl,
           passportPhotoUrl: profile.passportPhotoUrl
@@ -223,6 +224,34 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [refName, setRefName] = useState('');
   const [refRelationship, setRefRelationship] = useState('');
   const [refPhone, setRefPhone] = useState('');
+
+  // Languages sector state
+  const [candidateLanguages, setCandidateLanguages] = useState<string[]>([]);
+  const [customLanguageInput, setCustomLanguageInput] = useState('');
+  const [languageProficiency, setLanguageProficiency] = useState<'Native' | 'Fluent' | 'Intermediate' | 'Basic'>('Fluent');
+
+  const PRESET_LANGUAGES = ['Kinyarwanda', 'English', 'French', 'Swahili', 'Spanish', 'German', 'Mandarin Chinese', 'Arabic', 'Portuguese'];
+
+  const handleAddPresetLanguage = (langName: string) => {
+    const langEntry = `${langName} (${languageProficiency})`;
+    if (!candidateLanguages.includes(langEntry) && !candidateLanguages.some(l => l.startsWith(langName))) {
+      setCandidateLanguages(prev => [...prev, langEntry]);
+    }
+  };
+
+  const handleAddCustomLanguage = () => {
+    if (!customLanguageInput.trim()) return;
+    const trimmed = customLanguageInput.trim();
+    const langEntry = `${trimmed} (${languageProficiency})`;
+    if (!candidateLanguages.includes(langEntry)) {
+      setCandidateLanguages(prev => [...prev, langEntry]);
+    }
+    setCustomLanguageInput('');
+  };
+
+  const handleRemoveLanguage = (langToRemove: string) => {
+    setCandidateLanguages(prev => prev.filter(l => l !== langToRemove));
+  };
 
   const handleAddReference = () => {
     if (!refName.trim() || !refRelationship.trim() || !refPhone.trim()) {
@@ -450,6 +479,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setFamilyMembers(cData.familyMembers || []);
           setIdCardNumber(cData.idCardNumber || '');
           setReferences(cData.references || []);
+          setCandidateLanguages(cData.languages || []);
           setIsProfileFormExpanded(!cData.profileComplete);
 
           let initialCerts = cData.certificates || [];
@@ -748,6 +778,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         certificates: sortedCerts,
         idCardNumber: idCardNumber.trim(),
         references: references,
+        languages: candidateLanguages,
         profileComplete: true
       };
       await updateDoc(doc(db, 'candidates', profile.id), updated);
@@ -1026,6 +1057,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!hobbies.trim() &&
       (familyMembers.length > 0 || !!parentsInfo.trim()) &&
       !!candidateBio.trim() &&
+      candidateLanguages.length > 0 &&
       !!profile.cvUrl &&
       !!profile.idCardUrl &&
       !!profile.passportPhotoUrl &&
@@ -1063,6 +1095,11 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
     if (!candidateDob || !maritalStatus.trim() || !hobbies.trim() || !candidateBio.trim()) {
       alert("⚠️ Personal information (Date of Birth, Marital Status, Hobbies, Bio) is required. Please complete your profile before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (candidateLanguages.length === 0) {
+      alert("⚠️ Spoken & Written Languages sector is mandatory. Please edit your profile and add at least one language before applying.");
       setIsProfileFormExpanded(true);
       return;
     }
@@ -2410,6 +2447,25 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   )}
                 </div>
 
+                {/* Spoken & Written Languages */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Languages Spoken & Written ({candidateLanguages.length})</p>
+                    <span className="text-[10px] font-bold text-rose-500">* Mandatory</span>
+                  </div>
+                  {candidateLanguages.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {candidateLanguages.map((lang, idx) => (
+                        <span key={idx} className="bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold px-2.5 py-1 rounded-lg text-[10px]">
+                          🌐 {lang}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-rose-500 font-medium">⚠️ No languages added. Specify your spoken/written languages to complete your profile.</p>
+                  )}
+                </div>
+
                 {/* Other Documents */}
                 <div className="space-y-3">
                   <p className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">Other Documents Status</p>
@@ -2622,6 +2678,96 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     >
                       <Plus className="h-3 w-3" /> Add Family Member
                     </button>
+                  </div>
+                </div>
+
+                {/* Languages Sector */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-extrabold text-slate-700">
+                      Spoken & Written Languages <span className="text-rose-600 font-bold">* (Mandatory)</span>
+                    </label>
+                    <span className="text-[10px] text-indigo-600 font-bold">{candidateLanguages.length} Selected</span>
+                  </div>
+
+                  {/* Added languages tags */}
+                  {candidateLanguages.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 p-2 bg-indigo-50/60 rounded-xl border border-indigo-100">
+                      {candidateLanguages.map((lang, idx) => (
+                        <span
+                          key={idx}
+                          className="bg-white text-indigo-800 border border-indigo-200 font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-xs"
+                        >
+                          <span>🌐 {lang}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLanguage(lang)}
+                            className="text-rose-600 hover:text-rose-800 cursor-pointer p-0.5"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Language Selector Controls */}
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold text-slate-600 shrink-0">Proficiency Level:</span>
+                      <select
+                        value={languageProficiency}
+                        onChange={(e) => setLanguageProficiency(e.target.value as any)}
+                        className="text-[11px] px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
+                      >
+                        <option value="Native">Native / Primary</option>
+                        <option value="Fluent">Fluent / Mastered</option>
+                        <option value="Intermediate">Professional / Intermediate</option>
+                        <option value="Basic">Basic / Working Knowledge</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-500 mb-1.5">Quick Add Known Languages:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PRESET_LANGUAGES.map(lang => {
+                          const isAlreadyAdded = candidateLanguages.some(l => l.startsWith(lang));
+                          return (
+                            <button
+                              key={lang}
+                              type="button"
+                              disabled={isAlreadyAdded}
+                              onClick={() => handleAddPresetLanguage(lang)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                isAlreadyAdded
+                                  ? 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed'
+                                  : 'bg-white hover:bg-indigo-600 hover:text-white text-slate-700 border-slate-300'
+                              }`}
+                            >
+                              + {lang}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={customLanguageInput}
+                        onChange={(e) => setCustomLanguageInput(e.target.value)}
+                        placeholder="Add another language name..."
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCustomLanguage}
+                        className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 cursor-pointer flex items-center gap-1"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 

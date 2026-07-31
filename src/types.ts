@@ -44,6 +44,7 @@ export interface Company {
   lastVacancyResetYear?: number;
 
   // School / Institution Information Profile
+  institutionType?: 'educational' | 'corporate' | 'healthcare' | 'government' | 'general';
   logoUrl?: string;
   subjects?: string; // Optional: e.g. Mathematics, Sciences, Tech, Humanities
   location?: string; // e.g., Kigali, Gasabo, Rwanda
@@ -279,6 +280,7 @@ export interface Candidate {
   experiences?: WorkExperience[];
   educations?: EducationBackground[];
   certificates?: CandidateCertificate[];
+  languages?: string[];
   banned?: boolean;
   banReason?: string;
 }

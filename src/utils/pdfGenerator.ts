@@ -364,6 +364,9 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
   const dob = cand.dob || app.dob || 'N/A';
   const marital = cand.maritalStatus || app.maritalStatus || 'Single';
   const bio = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies, committed to educational excellence and team leadership.';
+  const languagesList = cand.languages && Array.isArray(cand.languages) && cand.languages.length > 0 
+    ? cand.languages 
+    : (app.languages || ['Kinyarwanda (Native)', 'English (Fluent)']);
   
   const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
   const companyName = job.companyName || app.companyName || 'Partner Institution';
@@ -457,6 +460,9 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
           </span>
           <span style="background-color: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1;">
             📅 DOB: ${dob} (${marital})
+          </span>
+          <span style="background-color: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 1px solid #fde68a;">
+            🌐 Languages: ${Array.isArray(languagesList) ? languagesList.join(', ') : languagesList}
           </span>
         </div>
       </div>
