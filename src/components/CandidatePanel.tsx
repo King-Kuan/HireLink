@@ -169,8 +169,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           idCardUrl: profile.idCardUrl,
           passportPhotoUrl: profile.passportPhotoUrl
         },
-        application: undefined,
-        job: { title: "Executive Candidate Dossier", department: "Talent Profile", companyId: "HireLink" },
+        application: applications[0] || undefined,
+        allApplications: applications,
+        job: { title: applications[0]?.jobTitle || "Executive Candidate Dossier", department: "Talent Profile", companyId: "HireLink" },
         educations,
         experiences,
         references,

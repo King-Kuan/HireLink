@@ -107,6 +107,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
         setBulkZipProgress(`Generating Dossier PDF ${count} of ${targetApps.length}: ${cName}...`);
 
+        const candidateApps = applications.filter(a => 
+          (a.candidateId && a.candidateId === app.candidateId) ||
+          (a.candidateEmail && a.candidateEmail === app.candidateEmail) ||
+          (app.candidatePhone && a.candidatePhone === app.candidatePhone)
+        );
+
         const dossierData = {
           candidate: {
             ...cand,
@@ -121,9 +127,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
             parentsInfo: cand.parentsInfo || app.parentsInfo || '',
             cvUrl: cand.cvUrl || app.cvUrl,
             idCardUrl: cand.idCardUrl || app.idCardUrl,
-            passportPhotoUrl: cand.passportPhotoUrl || app.passportPhotoUrl
+            passportPhotoUrl: cand.passportPhotoUrl || app.passportPhotoUrl,
+            languages: cand.languages || app.languages || []
           },
           application: app,
+          allApplications: candidateApps.length > 0 ? candidateApps : [app],
           job: job || { title: jTitle, department: "Talent Pool", companyId: companyId },
           educations: cand.educations || app.educations || [],
           experiences: cand.experiences || app.experiences || [],
@@ -2814,14 +2822,29 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     if (document.getElementById('dossier_page_cv')) pageIds.push('dossier_page_cv');
                     if (document.getElementById('dossier_page_certs')) pageIds.push('dossier_page_certs');
 
+                    const candidateApps = applications.filter(a => 
+                      (a.candidateId && a.candidateId === dossierApp.candidateId) ||
+                      (a.candidateEmail && a.candidateEmail === dossierApp.candidateEmail) ||
+                      (dossierApp.candidatePhone && a.candidatePhone === dossierApp.candidatePhone)
+                    );
+
                     await generateCandidateDossierPDF(
                       pageIds, 
                       cand.name || dossierApp.candidateName, 
                       job?.title || 'Job_Vacancy',
                       {
                         application: dossierApp,
-                        candidate: cand,
-                        job: job
+                        allApplications: candidateApps.length > 0 ? candidateApps : [dossierApp],
+                        candidate: {
+                          ...cand,
+                          languages: cand.languages || dossierApp.languages || []
+                        },
+                        job: job,
+                        educations: cand.educations || dossierApp.educations || [],
+                        experiences: cand.experiences || dossierApp.experiences || [],
+                        references: cand.references || dossierApp.references || [],
+                        certificates: cand.certificates || dossierApp.certificates || [],
+                        familyMembers: cand.familyMembers || dossierApp.familyMembers || []
                       }
                     );
                     setGeneratingPdf(false);

@@ -5,6 +5,12 @@ export interface DossierData {
   application?: any;
   candidate?: any;
   job?: any;
+  allApplications?: any[];
+  educations?: any[];
+  experiences?: any[];
+  references?: any[];
+  certificates?: any[];
+  familyMembers?: any[];
 }
 
 /**
@@ -359,39 +365,71 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
   const name = cand.name || app.candidateName || 'Candidate Full Name';
   const email = cand.email || app.candidateEmail || 'N/A';
   const phone = cand.phone || app.candidatePhone || 'N/A';
-  const idCard = cand.idCardNumber || app.candidateIdCardNumber || '1200680042029292';
+  const idCard = cand.idCardNumber || app.candidateIdCardNumber || 'Not Specified';
   const gender = cand.gender || app.gender || 'N/A';
   const dob = cand.dob || app.dob || 'N/A';
-  const marital = cand.maritalStatus || app.maritalStatus || 'Single';
-  const bio = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies, committed to educational excellence and team leadership.';
-  const languagesList = cand.languages && Array.isArray(cand.languages) && cand.languages.length > 0 
+  const marital = cand.maritalStatus || app.maritalStatus || 'N/A';
+  const bio = cand.bio || app.bio || 'Candidate profile registered on HireLink platform.';
+  const languagesList = (cand.languages && Array.isArray(cand.languages) && cand.languages.length > 0) 
     ? cand.languages 
-    : (app.languages || ['Kinyarwanda (Native)', 'English (Fluent)']);
+    : ((app.languages && Array.isArray(app.languages) && app.languages.length > 0) ? app.languages : ['Not Specified']);
   
-  const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
-  const companyName = job.companyName || app.companyName || 'Partner Institution';
-  const empType = job.employmentType || 'Under-Contract';
-  const requiredCert = job.requiredCertificate || 'Advanced Qualification';
+  const targetRole = job.title || app.jobTitle || 'Executive Candidate Profile';
+  const companyName = job.companyName || app.companyName || 'HireLink Partner Network';
+  const empType = job.employmentType || 'Standard Contract';
+  const requiredCert = job.requiredCertificate || 'Relevant Qualification';
 
   const rawAvatarUrl = cand.passportPhotoUrl || cand.profilePicUrl || app.passportPhotoUrl || '';
   const avatarDataUrl = await urlToDataUrl(rawAvatarUrl, name);
 
-  const experiences = cand.experiences || app.experiences || [
-    { role: 'Languages Educator', company: 'Kingdom Of Solomon School', duration: '2025 - Present', description: 'Delivered curriculum in French and English with responsibilities in lesson planning and assessment design.' }
-  ];
+  const experiences = dossierData.experiences || cand.experiences || app.experiences || [];
+  const educations = dossierData.educations || cand.educations || app.educations || [];
+  const references = dossierData.references || cand.references || app.references || [];
 
-  const educations = cand.educations || app.educations || [
-    { degree: 'Certificate in Languages Education', institution: 'TTC MUHANGA', year: '2025' }
-  ];
+  // Assignment Performance & Pipeline Status computation
+  const psychScoreRaw = app.psychometricScore !== undefined && app.psychometricScore !== null 
+    ? app.psychometricScore 
+    : (cand.psychometricScore !== undefined && cand.psychometricScore !== null ? cand.psychometricScore : null);
 
-  const references = cand.references || app.references || [
-    { name: 'Dr. Jean Mukasa', relationship: 'Former Principal', contactPhone: '+250788123456' },
-    { name: 'Mme. Claire Uwase', relationship: 'Head of Department', contactPhone: '+250788654321' }
-  ];
+  const examScoreRaw = app.examScore !== undefined && app.examScore !== null 
+    ? app.examScore 
+    : (cand.examScore !== undefined && cand.examScore !== null ? cand.examScore : null);
 
-  const psychometricScore = app.psychometricScore !== undefined ? app.psychometricScore : 85;
-  const examScore = app.examScore !== undefined ? `${app.examScore}%` : 'Passed / Code Issued';
-  const stage = (app.stage || 'VERIFIED').toUpperCase();
+  // Raw stage processing
+  const rawStage = (app.stage || cand.stage || (dossierData.application ? 'applied' : 'verified')).toString();
+
+  const getStageDisplay = (stg: string) => {
+    const s = stg.toLowerCase();
+    switch (s) {
+      case 'applied':
+        return { title: 'APPLIED', sub: 'Application Submitted', bg: '#eff6ff', border: '#bfdbfe', text: '#1d4ed8' };
+      case 'verified':
+        return { title: 'VERIFIED', sub: 'Profile Authenticated', bg: '#ecfdf5', border: '#a7f3d0', text: '#047857' };
+      case 'psychometric_passed':
+        return { title: 'PSYCHOMETRIC PASSED', sub: 'Pre-selected for Exam', bg: '#f5f3ff', border: '#ddd6fe', text: '#6d28d9' };
+      case 'exam_invited':
+        return { title: 'EXAM CODE ISSUED', sub: 'Ready for Exam', bg: '#fffbe6', border: '#fef08a', text: '#b45309' };
+      case 'exam_completed':
+        return { title: 'EXAM COMPLETED', sub: 'Evaluation Logged', bg: '#e0e7ff', border: '#c7d2fe', text: '#3730a3' };
+      case 'shortlisted':
+        return { title: 'SHORTLISTED', sub: 'Selected for Defense', bg: '#e0e7ff', border: '#c7d2fe', text: '#3730a3' };
+      case 'interview_scheduled':
+        return { title: 'INTERVIEW SCHEDULED', sub: 'Interview Oral Defense', bg: '#f0f9ff', border: '#bae6fd', text: '#0369a1' };
+      case 'hired':
+        return { title: 'HIRED', sub: 'Offer Accepted & Appointed', bg: '#ecfdf5', border: '#6ee7b7', text: '#047857' };
+      case 'rejected':
+        return { title: 'NOT SELECTED', sub: 'Application Archived', bg: '#fef2f2', border: '#fecaca', text: '#b91c1c' };
+      default:
+        return { title: stg.toUpperCase().replace(/_/g, ' '), sub: 'Status Authenticated', bg: '#f8fafc', border: '#e2e8f0', text: '#334155' };
+    }
+  };
+
+  const stageDisplay = getStageDisplay(rawStage);
+
+  // Candidate All Applications List (Candidate Multiple Applications Handling)
+  const allApps = dossierData.allApplications && Array.isArray(dossierData.allApplications) && dossierData.allApplications.length > 0
+    ? dossierData.allApplications
+    : (cand.applications && Array.isArray(cand.applications) && cand.applications.length > 0 ? cand.applications : (app.id ? [app] : []));
 
   const container = document.createElement('div');
   container.id = 'executive_cv_container';
@@ -429,7 +467,7 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
         </div>
       </div>
       <div style="text-align: right; font-size: 9px; font-family: monospace; color: #cbd5e1;">
-        Ref: HL-DOSSIER-${app.id || '1784634582520'}<br/>
+        Ref: HL-DOSSIER-${app.id || cand.id || Date.now()}<br/>
         Date: ${new Date().toLocaleDateString()}
       </div>
     </div>
@@ -514,16 +552,20 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
       <div>
         <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
           <span style="display: inline-block; width: 8px; height: 8px; background-color: #4f46e5; border-radius: 2px;"></span>
-          Professional Experience
+          Professional Experience (${experiences.length})
         </div>
         <div style="border-left: 2px solid #cbd5e1; padding-left: 12px; display: flex; flex-direction: column; gap: 10px;">
-          ${experiences.map((exp: any) => `
+          ${experiences.length > 0 ? experiences.map((exp: any) => `
             <div style="position: relative; margin-bottom: 8px;">
               <div style="font-size: 11px; font-weight: 800; color: #0f172a;">${exp.role || exp.title || 'Role'}</div>
               <div style="font-size: 10px; font-weight: 700; color: #4f46e5;">${exp.company || exp.institution || 'Organization'} • <span style="color: #64748b;">${exp.duration || exp.years || 'Recent'}</span></div>
               ${exp.description ? `<div style="font-size: 10px; color: #475569; margin-top: 2px; line-height: 1.4;">${exp.description}</div>` : ''}
             </div>
-          `).join('')}
+          `).join('') : `
+            <div style="font-size: 10px; color: #64748b; font-style: italic; background-color: #f8fafc; padding: 8px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              No prior formal work experience listed in profile.
+            </div>
+          `}
         </div>
       </div>
 
@@ -531,61 +573,120 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
       <div>
         <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
           <span style="display: inline-block; width: 8px; height: 8px; background-color: #10b981; border-radius: 2px;"></span>
-          Education & Qualifications
+          Education & Qualifications (${educations.length})
         </div>
         <div style="border-left: 2px solid #cbd5e1; padding-left: 12px; display: flex; flex-direction: column; gap: 10px;">
-          ${educations.map((edu: any) => `
+          ${educations.length > 0 ? educations.map((edu: any) => `
             <div style="position: relative; margin-bottom: 8px;">
               <div style="font-size: 11px; font-weight: 800; color: #0f172a;">${edu.degree || 'Degree / Certificate'}</div>
               <div style="font-size: 10px; font-weight: 700; color: #047857;">${edu.institution || edu.school || 'Institution'} • <span style="color: #64748b;">${edu.year || 'Graduated'}</span></div>
             </div>
-          `).join('')}
+          `).join('') : `
+            <div style="font-size: 10px; color: #64748b; font-style: italic; background-color: #f8fafc; padding: 8px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              Education credentials detailed in attached verified certificates.
+            </div>
+          `}
         </div>
       </div>
 
     </div>
 
-    <!-- Assessment Performance & Verification Strip -->
+    <!-- Assessment Performance & Pipeline Status Strip (REAL DYNAMIC DATA) -->
     <div style="margin-bottom: 20px;">
       <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
         <span style="display: inline-block; width: 8px; height: 8px; background-color: #f59e0b; border-radius: 2px;"></span>
-        Assessment Performance & Pipeline Status
+        Assignment Performance & Pipeline Status
       </div>
       <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
-        <div style="background-color: #e0e7ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 10px 12px; text-align: center;">
-          <div style="font-size: 9px; font-weight: 800; color: #3730a3; text-transform: uppercase;">Psychometric Test</div>
-          <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin: 2px 0;">${psychometricScore} / 100</div>
-          <div style="font-size: 9px; font-weight: 700; color: #047857;">✓ Passed Threshold</div>
+        
+        <!-- Psychometric Test -->
+        <div style="background-color: ${psychScoreRaw !== null ? '#ecfdf5' : '#f8fafc'}; border: 1px solid ${psychScoreRaw !== null ? '#a7f3d0' : '#e2e8f0'}; border-radius: 10px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 9px; font-weight: 800; color: ${psychScoreRaw !== null ? '#047857' : '#64748b'}; text-transform: uppercase;">Psychometric Test</div>
+          <div style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 3px 0;">
+            ${psychScoreRaw !== null ? `${psychScoreRaw} / 100` : 'Pending / Not Taken'}
+          </div>
+          <div style="font-size: 9px; font-weight: 700; color: ${psychScoreRaw !== null ? (psychScoreRaw >= 70 ? '#047857' : '#b45309') : '#94a3b8'};">
+            ${psychScoreRaw !== null ? (psychScoreRaw >= 70 ? '✓ Passed Threshold' : '⚠️ Below Threshold') : '⏳ Assessment Pending'}
+          </div>
         </div>
 
-        <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px; text-align: center;">
-          <div style="font-size: 9px; font-weight: 800; color: #047857; text-transform: uppercase;">Technical Examination</div>
-          <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin: 2px 0;">${examScore}</div>
-          <div style="font-size: 9px; font-weight: 700; color: #047857;">✓ Official Result Recorded</div>
+        <!-- Technical Examination -->
+        <div style="background-color: ${examScoreRaw !== null ? '#e0e7ff' : '#f8fafc'}; border: 1px solid ${examScoreRaw !== null ? '#c7d2fe' : '#e2e8f0'}; border-radius: 10px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 9px; font-weight: 800; color: ${examScoreRaw !== null ? '#3730a3' : '#64748b'}; text-transform: uppercase;">Technical Examination</div>
+          <div style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 3px 0;">
+            ${examScoreRaw !== null ? (typeof examScoreRaw === 'number' ? `${examScoreRaw}%` : examScoreRaw) : 'Pending / Not Taken'}
+          </div>
+          <div style="font-size: 9px; font-weight: 700; color: ${examScoreRaw !== null ? '#047857' : '#94a3b8'};">
+            ${examScoreRaw !== null ? '✓ Result Recorded' : '⏳ Exam Pending'}
+          </div>
         </div>
 
-        <div style="background-color: #fef3c7; border: 1px solid #fde68a; border-radius: 10px; padding: 10px 12px; text-align: center;">
-          <div style="font-size: 9px; font-weight: 800; color: #92400e; text-transform: uppercase;">Pipeline Stage</div>
-          <div style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 4px 0;">${stage}</div>
-          <div style="font-size: 9px; font-weight: 700; color: #78350f;">Verified Candidate</div>
+        <!-- Pipeline Stage -->
+        <div style="background-color: ${stageDisplay.bg}; border: 1px solid ${stageDisplay.border}; border-radius: 10px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 9px; font-weight: 800; color: ${stageDisplay.text}; text-transform: uppercase;">Pipeline Stage</div>
+          <div style="font-size: 14px; font-weight: 900; color: #0f172a; margin: 3px 0;">
+            ${stageDisplay.title}
+          </div>
+          <div style="font-size: 9px; font-weight: 700; color: ${stageDisplay.text};">
+            ${stageDisplay.sub}
+          </div>
         </div>
+
       </div>
     </div>
+
+    <!-- Candidate Multiple Vacancy Applications History (If Applied to >1 Job) -->
+    ${allApps.length > 0 ? `
+      <div style="margin-bottom: 20px;">
+        <div style="font-size: 11px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
+          <span>Applied Vacancies & Applications History (${allApps.length})</span>
+          <span style="font-size: 9px; font-weight: 700; color: #4f46e5;">Active Candidate Submissions</span>
+        </div>
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px;">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            ${allApps.map((a: any) => {
+              const jName = a.jobTitle || a.title || targetRole;
+              const cComp = a.companyName || companyName;
+              const aStage = getStageDisplay(a.stage || 'applied').title;
+              const aExam = a.examScore !== undefined && a.examScore !== null ? `Score: ${a.examScore}%` : '';
+              return `
+                <div style="display: flex; align-items: center; justify-content: space-between; font-size: 10px; border-bottom: 1px solid #f1f5f9; padding-bottom: 3px;">
+                  <div>
+                    <strong style="color: #0f172a;">${jName}</strong>
+                    <span style="color: #64748b; font-size: 9px;"> (${cComp})</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    ${aExam ? `<span style="font-size: 9px; font-weight: 700; color: #047857;">${aExam}</span>` : ''}
+                    <span style="background-color: #e2e8f0; color: #334155; font-size: 8px; font-weight: 800; padding: 2px 6px; border-radius: 4px;">${aStage}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    ` : ''}
 
     <!-- Character References Block -->
     <div style="margin-bottom: 20px;">
       <div style="font-size: 12px; font-weight: 900; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px;">
         Verified Character References (${references.length})
       </div>
-      <div style="display: grid; grid-template-columns: repeat(${Math.min(references.length, 3)}, 1fr); gap: 10px;">
-        ${references.slice(0, 3).map((ref: any) => `
-          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 10px;">
-            <div style="font-weight: 800; color: #0f172a;">${ref.name}</div>
-            <div style="color: #4f46e5; font-weight: 600;">${ref.relationship}</div>
-            <div style="color: #64748b; font-family: monospace; font-weight: 600; margin-top: 2px;">📞 ${ref.contactPhone}</div>
-          </div>
-        `).join('')}
-      </div>
+      ${references.length > 0 ? `
+        <div style="display: grid; grid-template-columns: repeat(${Math.min(references.length, 3)}, 1fr); gap: 10px;">
+          ${references.slice(0, 3).map((ref: any) => `
+            <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 10px;">
+              <div style="font-weight: 800; color: #0f172a;">${ref.name}</div>
+              <div style="color: #4f46e5; font-weight: 600;">${ref.relationship}</div>
+              <div style="color: #64748b; font-family: monospace; font-weight: 600; margin-top: 2px;">📞 ${ref.contactPhone || ref.phone || 'Contact provided'}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : `
+        <div style="font-size: 10px; color: #64748b; font-style: italic; background-color: #f8fafc; padding: 8px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+          Character references available upon request.
+        </div>
+      `}
     </div>
 
     <!-- Official Seal Footer -->
@@ -612,9 +713,9 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
   const name = cand.name || app.candidateName || 'Candidate Full Name';
   const email = cand.email || app.candidateEmail || 'N/A';
   const phone = cand.phone || app.candidatePhone || 'N/A';
-  const idCard = cand.idCardNumber || app.candidateIdCardNumber || '1200680042029292';
+  const idCard = cand.idCardNumber || app.candidateIdCardNumber || 'Not Specified';
   const gender = cand.gender || app.gender || 'N/A';
-  const targetRole = job.title || app.jobTitle || 'Target Vacancy Position';
+  const targetRole = job.title || app.jobTitle || 'Executive Candidate Profile';
 
   // Top Banner
   page.drawRectangle({
@@ -676,8 +777,8 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     color: rgb(0.06, 0.09, 0.16)
   });
 
-  const bioText = cand.bio || app.bio || 'Dedicated professional with strong pedagogical and technical competencies.';
-  page.drawText(bioText, {
+  const bioText = cand.bio || app.bio || 'Candidate profile registered on HireLink platform.';
+  page.drawText(bioText.substring(0, 120), {
     x: 40,
     y: 645,
     size: 10,
@@ -685,7 +786,7 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     color: rgb(0.2, 0.25, 0.33)
   });
 
-  // Assessment Scores
+  // Assessment Scores (Real calculation)
   page.drawRectangle({
     x: 40,
     y: 540,
@@ -696,7 +797,7 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     borderWidth: 1
   });
 
-  page.drawText('VERIFIED ASSESSMENT PERFORMANCE', {
+  page.drawText('VERIFIED ASSIGNMENT PERFORMANCE & PIPELINE STATUS', {
     x: 55,
     y: 588,
     size: 10,
@@ -704,7 +805,11 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     color: rgb(0.06, 0.09, 0.16)
   });
 
-  page.drawText(`Psychometric Score: ${app.psychometricScore || 85}%`, {
+  const psychScore = app.psychometricScore !== undefined && app.psychometricScore !== null ? `${app.psychometricScore}/100` : 'Pending';
+  const examScore = app.examScore !== undefined && app.examScore !== null ? (typeof app.examScore === 'number' ? `${app.examScore}%` : app.examScore) : 'Pending';
+  const stageText = (app.stage || cand.stage || 'APPLIED').toString().toUpperCase().replace(/_/g, ' ');
+
+  page.drawText(`Psychometric: ${psychScore}`, {
     x: 55,
     y: 565,
     size: 10,
@@ -712,7 +817,7 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     color: rgb(0.02, 0.47, 0.34)
   });
 
-  page.drawText(`Exam Score: ${app.examScore || 'Passed'}`, {
+  page.drawText(`Exam: ${examScore}`, {
     x: 230,
     y: 565,
     size: 10,
@@ -720,8 +825,8 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     color: rgb(0.02, 0.47, 0.34)
   });
 
-  page.drawText(`Pipeline Status: ${(app.stage || 'VERIFIED').toUpperCase()}`, {
-    x: 390,
+  page.drawText(`Pipeline Stage: ${stageText}`, {
+    x: 370,
     y: 565,
     size: 10,
     font: font,

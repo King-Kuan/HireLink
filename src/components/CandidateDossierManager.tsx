@@ -198,6 +198,18 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     const candPhone = candidate?.phone || application?.candidatePhone || '';
     const candIdNum = candidate?.idCardNumber || application?.candidateIdCardNumber || '';
 
+    // Find all applications submitted by this candidate
+    const candidateApps = applications.filter(a => 
+      (candidate?.id && a.candidateId === candidate.id) ||
+      (candidate?.email && a.candidateEmail === candidate.email) ||
+      (candPhone && a.candidatePhone === candPhone) ||
+      (candName && a.candidateName === candName)
+    );
+
+    const allApps = candidateApps.length > 0 
+      ? candidateApps 
+      : (application ? [application] : []);
+
     return {
       candidate: {
         ...candidate,
@@ -212,13 +224,15 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
         parentsInfo: candidate?.parentsInfo || application?.parentsInfo || '',
         cvUrl: candidate?.cvUrl || application?.cvUrl,
         idCardUrl: candidate?.idCardUrl || application?.idCardUrl,
-        passportPhotoUrl: candidate?.passportPhotoUrl || application?.passportPhotoUrl
+        passportPhotoUrl: candidate?.passportPhotoUrl || application?.passportPhotoUrl,
+        languages: candidate?.languages || (application as any)?.languages || []
       },
-      application: application,
+      application: application || allApps[0],
+      allApplications: allApps,
       job: job || {
-        title: application?.jobTitle || "Executive Candidate Profile",
+        title: application?.jobTitle || allApps[0]?.jobTitle || "Executive Candidate Profile",
         department: "Talent Pool",
-        companyId: application?.companyId || "HireLink"
+        companyId: application?.companyId || allApps[0]?.companyId || "HireLink"
       },
       educations: candidate?.educations || application?.educations || [],
       experiences: candidate?.experiences || application?.experiences || [],
