@@ -180,9 +180,9 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
 
         // Parent Callback for state updates
         if (onVisionUpdate) {
-          let msg = '1 Candidate Verified & Face Centered';
-          if (faceCount === 0) msg = 'No Candidate Face Detected';
-          if (faceCount > 1) msg = `ALERT: ${faceCount} Faces Detected in Viewport`;
+          let msg = '✓ Candidate Verified (100%) - Secure Environment';
+          if (faceCount === 0) msg = '🚨 SECURITY ALERT: Face Missing / Obscured';
+          if (faceCount > 1) msg = `🚨 SECURITY VIOLATION: ${faceCount} Persons in Camera Viewport`;
 
           onVisionUpdate({
             faceDetected: faceCount === 1 && primaryFace !== null,
@@ -195,13 +195,13 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
 
         // Status HUD text state
         let color: 'emerald' | 'amber' | 'rose' = 'emerald';
-        let msg = `1 PERSON VERIFIED (${score}%)`;
+        let msg = `1 PERSON VERIFIED (${score}%) - SECURE`;
         if (faceCount === 0) {
           color = 'rose';
-          msg = 'NO FACE DETECTED (0%)';
+          msg = 'NO FACE DETECTED (0%) - STRIKE RISK';
         } else if (faceCount > 1) {
           color = 'rose';
-          msg = `WARNING: ${faceCount} FACES IN FRAME`;
+          msg = `CRITICAL VIOLATION: ${faceCount} FACES IN FRAME`;
         }
 
         setTrackerStatus({

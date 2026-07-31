@@ -87,7 +87,8 @@ import {
   Eye,
   Download,
   AlertOctagon,
-  Volume2
+  Volume2,
+  Maximize2
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
@@ -328,6 +329,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [faceWarningActive, setFaceWarningActive] = useState(false);
   const [audioWarningActive, setAudioWarningActive] = useState(false);
   const [showEarlySubmitModal, setShowEarlySubmitModal] = useState(false);
+  const [isStartingQuiz, setIsStartingQuiz] = useState(false);
+  const [startingQuizStep, setStartingQuizStep] = useState('Initializing Proctor Vision & Security Seals...');
+  const [isFullscreenLocked, setIsFullscreenLocked] = useState(true);
   const [preCheckVision, setPreCheckVision] = useState<{
     faceDetected: boolean;
     faceObscured: boolean;
@@ -1225,7 +1229,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     // 5. Fullscreen Exit Interception
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
+        setIsFullscreenLocked(false);
         triggerStrike("Fullscreen Mode Exited");
+      } else {
+        setIsFullscreenLocked(true);
       }
     };
 
@@ -1395,6 +1402,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     setIsTerminated(true);
     setTerminationReason(reason);
     stopHardwareStream();
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setIsFullscreenLocked(true);
 
     if (activeQuiz) {
       const { application, job } = activeQuiz;
@@ -1519,6 +1530,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Start actual proctored test
   const startQuiz = async (job: Job, app: Application) => {
+    setIsStartingQuiz(true);
+    setStartingQuizStep('Validating active session & hardware configuration...');
     const sessionKey = `psychometric_quiz_${job.id}_${app.id}`;
 
     // 0. Check if an active attempt session is already saved in sessionStorage to prevent reset on refresh
@@ -1536,7 +1549,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setQuizTimeLeft(remainingTime);
           setShowQuizMode(true);
           sessionStartTimeRef.current = parsed.sessionStartTime || Date.now();
+          setStartingQuizStep('Engaging Mandatory Fullscreen Sandbox Lockdown...');
+          try {
+            if (document.documentElement.requestFullscreen) {
+              await document.documentElement.requestFullscreen().catch(() => {});
+            }
+          } catch (e) {}
+          setIsFullscreenLocked(!!document.fullscreenElement);
           await startHardwareCheck();
+          setIsStartingQuiz(false);
           return;
         }
       } catch (err) {
@@ -1546,6 +1567,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
     // Load psychometric questions from globalQuestions (fallback to seedQuestions)
     try {
+      setStartingQuizStep('Fetching Psychometric Question Pool & Anti-Cheat Maps...');
       const qSnap = await getDocs(collection(db, 'globalQuestions'));
       let dbQuestions = qSnap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })) as any[];
       
@@ -1616,6 +1638,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
       if (final50.length < 50) {
         alert(`⚠️ CANNOT START PSYCHOMETRIC TEST:\n\nThe system requires EXACTLY 50 questions for this assessment, but only ${final50.length} questions could be loaded.\n\nPlease notify the test coordinator to upload questions.`);
+        setIsStartingQuiz(false);
         return;
       }
 
@@ -1638,6 +1661,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         }
       }
 
+      setStartingQuizStep('Randomizing Question Sequences & Option Maps...');
       // 5. Shuffle questions and options per candidate attempt
       const randomizedQuestions = shuffleQuestionsAndOptions(questionsWithCoordinatorMarks);
 
@@ -1655,11 +1679,22 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       };
       sessionStorage.setItem(sessionKey, JSON.stringify(initialSessionData));
 
+      setStartingQuizStep('Engaging Mandatory Fullscreen Sandbox Lockdown...');
+      try {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } catch (e) {}
+      setIsFullscreenLocked(!!document.fullscreenElement);
+
+      setStartingQuizStep('Initializing MediaPipe AI Vision & Acoustic Decibel Gate...');
       // Try starting hardware webcam view
       await startHardwareCheck();
     } catch (e) {
       console.error(e);
       alert("Error starting test session. Please try again.");
+    } finally {
+      setIsStartingQuiz(false);
     }
   };
 
@@ -1669,6 +1704,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     const { job, application } = activeQuiz;
     sessionStorage.removeItem(`psychometric_quiz_${job.id}_${application.id}`);
     stopHardwareStream();
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setIsFullscreenLocked(true);
     setShowQuizMode(false);
 
     try {
@@ -3641,6 +3680,69 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             {/* Hidden Canvas for Offscreen Computer Vision Processing */}
             <canvas ref={hiddenCanvasRef} width="320" height="240" className="hidden" />
 
+            {/* Loading Overlay Modal when Launching Psychometric Test */}
+            {isStartingQuiz && (
+              <div className="fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white">
+                <div className="relative mb-6">
+                  <div className="h-24 w-24 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin" />
+                  <ShieldAlert className="h-10 w-10 text-indigo-400 absolute inset-0 m-auto animate-pulse" />
+                </div>
+                <h3 className="text-xl font-extrabold tracking-wide uppercase text-white mb-2">
+                  Initializing Secure Proctor Terminal
+                </h3>
+                <p className="text-sm font-semibold text-indigo-300 max-w-md mb-6 animate-pulse">
+                  {startingQuizStep}
+                </p>
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 max-w-md w-full space-y-2.5 text-left text-xs text-slate-300 shadow-xl">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <span>Loading 50-Question Psychometric Assessment Pool</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <span>Anti-Cheating Random Option & Sequence Encryption</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <span>WebAssembly MediaPipe Facial Tracker & Sound Gate</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-indigo-400 shrink-0 animate-spin" />
+                    <span>Enforcing Strict Fullscreen Sandbox Lockdown</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Mandatory Fullscreen Re-Lock Overlay Modal */}
+            {showQuizMode && !isFullscreenLocked && !isTerminated && !internetFailed && (
+              <div className="fixed inset-0 z-[90] bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white">
+                <AlertOctagon className="h-16 w-16 text-rose-500 mb-4 animate-bounce" />
+                <h3 className="text-2xl font-black uppercase tracking-wide text-rose-400 mb-2">
+                  ⚠️ MANDATORY FULLSCREEN LOCK VIOLATION
+                </h3>
+                <p className="text-sm text-slate-300 max-w-lg mb-6 leading-relaxed">
+                  The proctored psychometric examination requires uninterrupted <strong>Full-Screen Mode</strong>. Leaving or exiting full-screen mode has been recorded as a security compliance deviation on your proctoring log.
+                </p>
+                <button
+                  onClick={async () => {
+                    try {
+                      if (document.documentElement.requestFullscreen) {
+                        await document.documentElement.requestFullscreen();
+                        setIsFullscreenLocked(true);
+                      }
+                    } catch (e) {
+                      setIsFullscreenLocked(true);
+                    }
+                  }}
+                  className="px-8 py-3.5 bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold uppercase tracking-wider rounded-xl shadow-lg shadow-rose-900/40 transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="h-5 w-5" />
+                  RETURN TO MANDATORY FULLSCREEN MODE NOW
+                </button>
+              </div>
+            )}
+
             <motion.div 
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -3876,6 +3978,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           </div>
                         </div>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Mandatory Tab-Closing Order Notice Banner */}
+                  <div className="bg-amber-50 border-2 border-amber-300/80 rounded-xl p-4 flex items-start gap-3 text-amber-950">
+                    <ShieldAlert className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="text-xs space-y-1">
+                      <p className="font-extrabold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
+                        ⚠️ MANDATORY SECURITY DIRECTIVE: CLOSE ALL OTHER WINDOWS & TABS
+                      </p>
+                      <p className="text-amber-900/90 leading-relaxed font-medium">
+                        You are strictly required to close all other browser tabs, background applications, communication tools (Slack, Teams, WhatsApp, Discord), and secondary screens before starting. Navigating away or losing window focus during the exam triggers instant proctoring strikes.
+                      </p>
                     </div>
                   </div>
 
