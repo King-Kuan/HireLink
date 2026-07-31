@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import SchoolInfoSection from './SchoolInfoSection';
 import { 
   collection, 
   getDocs, 
@@ -135,6 +136,19 @@ export default function HomePanel({
               jData.companyName = compData.name;
               // Add custom billing tier category for filtering
               (jData as any).companyCategory = compData.plan || 'Free';
+              (jData as any).companyInfo = {
+                id: compDoc.id,
+                name: compData.name,
+                logoUrl: compData.logoUrl,
+                subjects: compData.subjects,
+                location: compData.location,
+                programs: compData.programs,
+                contactEmail: compData.contactEmail,
+                contactPhone: compData.contactPhone,
+                website: compData.website,
+                foundedYear: compData.foundedYear,
+                description: compData.description
+              };
               allJobs.push(jData);
             }
           });
@@ -711,6 +725,12 @@ export default function HomePanel({
                     <h3 className="text-lg font-black text-slate-900 dark:text-white">Confirm Application</h3>
                     <p className="text-xs text-slate-400 mt-1 uppercase font-bold tracking-wider">{selectedJob.companyName}</p>
                   </div>
+
+                  {/* Institution Master Profile Summary */}
+                  <SchoolInfoSection
+                    company={(selectedJob as any).companyInfo || { name: selectedJob.companyName }}
+                    darkTheme={true}
+                  />
 
                   <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-850 space-y-3">
                     <div>

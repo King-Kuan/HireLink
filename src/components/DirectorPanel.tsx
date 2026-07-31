@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
+import SchoolInfoSection from './SchoolInfoSection';
 import { 
   collection, 
   getDocs, 
@@ -38,8 +39,31 @@ import {
   ShieldAlert,
   AlertTriangle,
   Eye,
-  BookOpen
+  BookOpen,
+  Building2,
+  GraduationCap,
+  Globe,
+  Mail,
+  Phone,
+  MapPin,
+  Calendar,
+  Save,
+  Plus,
+  Sparkles
 } from 'lucide-react';
+
+export const KNOWN_SCHOOL_PROGRAMS = [
+  'International Baccalaureate (IB)',
+  'Cambridge Assessment International Education (CAIE)',
+  'National Local Curriculum (REB / WDA)',
+  'Advanced Placement (AP)',
+  'Pearson Edexcel',
+  'TVET / Technical & Vocational Education',
+  'French Baccalauréat (AEFE)',
+  'Montessori & Early Childhood',
+  'STEM & Robotics Specialized Program',
+  'Bilingual / Dual High School Diploma Program'
+];
 
 export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
   const storedUserStr = localStorage.getItem('hirelink_user');
@@ -49,7 +73,23 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [jobs, setJobs] = useState<Job[]>([]);
   const [company, setCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'security'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'dossiers' | 'security' | 'schoolProfile'>('overview');
+
+  // School / Institution Profile Management States
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
+  const [schoolName, setSchoolName] = useState('');
+  const [schoolSubjects, setSchoolSubjects] = useState('');
+  const [schoolLocation, setSchoolLocation] = useState('');
+  const [schoolPrograms, setSchoolPrograms] = useState<string[]>([]);
+  const [customProgramInput, setCustomProgramInput] = useState('');
+  const [schoolContactEmail, setSchoolContactEmail] = useState('');
+  const [schoolContactPhone, setSchoolContactPhone] = useState('');
+  const [schoolWebsite, setSchoolWebsite] = useState('');
+  const [schoolFoundedYear, setSchoolFoundedYear] = useState('');
+  const [schoolDescription, setSchoolDescription] = useState('');
+  const [savingSchoolProfile, setSavingSchoolProfile] = useState(false);
+  const [schoolProfileSaved, setSchoolProfileSaved] = useState(false);
+  const [isProfileInitialized, setIsProfileInitialized] = useState(false);
 
   // Recruiter form states
   const [recruiterName, setRecruiterName] = useState('');
@@ -99,6 +139,20 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         cData.id = companyId;
         setCompany(cData);
         setActivePlan(cData.plan);
+
+        if (!isProfileInitialized) {
+          setSchoolLogoUrl(cData.logoUrl || '');
+          setSchoolName(cData.name || '');
+          setSchoolSubjects(cData.subjects || '');
+          setSchoolLocation(cData.location || 'Kigali, Rwanda');
+          setSchoolPrograms(cData.programs && cData.programs.length > 0 ? cData.programs : ['National Local Curriculum (REB / WDA)', 'Cambridge Assessment International Education (CAIE)']);
+          setSchoolContactEmail(cData.contactEmail || loggedInUser?.email || '');
+          setSchoolContactPhone(cData.contactPhone || loggedInUser?.phone || '');
+          setSchoolWebsite(cData.website || '');
+          setSchoolFoundedYear(cData.foundedYear ? String(cData.foundedYear) : '2005');
+          setSchoolDescription(cData.description || '');
+          setIsProfileInitialized(true);
+        }
       }
     });
 
@@ -381,6 +435,55 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
     } catch (err) {
       console.error("Error submitting upgrade request:", err);
     }
+  };
+
+  // Save School / Institution Profile
+  const handleSaveSchoolProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyId) return;
+
+    setSavingSchoolProfile(true);
+    try {
+      const updatedData: Partial<Company> = {
+        name: schoolName,
+        logoUrl: schoolLogoUrl,
+        subjects: schoolSubjects,
+        location: schoolLocation,
+        programs: schoolPrograms,
+        contactEmail: schoolContactEmail,
+        contactPhone: schoolContactPhone,
+        website: schoolWebsite,
+        foundedYear: schoolFoundedYear,
+        description: schoolDescription
+      };
+
+      await setDoc(doc(db, 'companies', companyId), updatedData, { merge: true });
+
+      setSchoolProfileSaved(true);
+      setTimeout(() => setSchoolProfileSaved(false), 4000);
+    } catch (err) {
+      console.error("Error saving school profile:", err);
+      alert("Failed to save school profile: " + (err as Error).message);
+    } finally {
+      setSavingSchoolProfile(false);
+    }
+  };
+
+  const toggleProgram = (prog: string) => {
+    if (schoolPrograms.includes(prog)) {
+      setSchoolPrograms(schoolPrograms.filter(p => p !== prog));
+    } else {
+      setSchoolPrograms([...schoolPrograms, prog]);
+    }
+  };
+
+  const addCustomProgram = () => {
+    if (!customProgramInput.trim()) return;
+    const trimmed = customProgramInput.trim();
+    if (!schoolPrograms.includes(trimmed)) {
+      setSchoolPrograms([...schoolPrograms, trimmed]);
+    }
+    setCustomProgramInput('');
   };
 
   // Submit Cancellation Request to Coordinator and Admin
@@ -680,7 +783,302 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
           <ShieldAlert className="h-4 w-4 text-amber-300" />
           <span>Vacancy Security & Proctoring Audit</span>
         </button>
+        <button
+          onClick={() => setActiveTab('schoolProfile')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'schoolProfile'
+              ? 'bg-purple-600 text-white shadow-md'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Building2 className="h-4 w-4 text-purple-300" />
+          <span>School / Institution Profile</span>
+        </button>
       </div>
+
+      {activeTab === 'schoolProfile' && (
+        <div className="space-y-6">
+          {/* Information & Compliance Banner */}
+          <div className="bg-purple-950/40 border border-purple-800/60 p-5 rounded-2xl text-purple-100 space-y-2 shadow-sm">
+            <div className="flex items-center gap-2 text-purple-300 font-extrabold text-sm uppercase tracking-wider">
+              <Building2 className="h-5 w-5 text-purple-400" />
+              <span>School & Academic Institution Master Profile</span>
+            </div>
+            <p className="text-xs text-purple-200/90 leading-relaxed">
+              Directors are required to populate all school-related details below. Candidates are presented with your institution's verified logo, academic programs (International, Cambridge, REB Local, etc.), contacts, and general description <strong>before clicking to apply</strong> on any vacancy posted by your institution.
+            </p>
+          </div>
+
+          {schoolProfileSaved && (
+            <div className="p-4 bg-emerald-950/80 border border-emerald-500/50 rounded-2xl flex items-center gap-3 text-emerald-200 text-xs font-bold animate-fade-in shadow-lg">
+              <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+              <span>✓ School Profile updated successfully! Candidates can now view your institution's complete profile on all posted vacancies.</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Form Column */}
+            <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+              <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                <GraduationCap className="h-4 w-4 text-indigo-500" />
+                <span>Edit Institution Details</span>
+              </h3>
+
+              <form onSubmit={handleSaveSchoolProfile} className="space-y-4">
+                {/* School Name */}
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                    Institution / School Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={schoolName}
+                    onChange={(e) => setSchoolName(e.target.value)}
+                    placeholder="e.g., International School of Kigali"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                {/* Logo URL */}
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                    School Logo Image URL
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={schoolLogoUrl}
+                      onChange={(e) => setSchoolLogoUrl(e.target.value)}
+                      placeholder="https://example.com/logo.png"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSchoolLogoUrl('https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=200&auto=format&fit=crop')}
+                      className="px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      Demo Logo
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">Provide an official web image URL for your school emblem/logo.</p>
+                </div>
+
+                {/* Location & Founded Year */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                      Location / Physical Address <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <MapPin className="h-4 w-4 text-rose-500 absolute left-3 top-3" />
+                      <input
+                        type="text"
+                        required
+                        value={schoolLocation}
+                        onChange={(e) => setSchoolLocation(e.target.value)}
+                        placeholder="e.g. Kigali, Gasabo District, Rwanda"
+                        className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                      Year Founded <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <Calendar className="h-4 w-4 text-amber-500 absolute left-3 top-3" />
+                      <input
+                        type="text"
+                        required
+                        value={schoolFoundedYear}
+                        onChange={(e) => setSchoolFoundedYear(e.target.value)}
+                        placeholder="e.g. 1998"
+                        className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Contact Email, Phone & Website */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                      Contact Email
+                    </label>
+                    <input
+                      type="email"
+                      value={schoolContactEmail}
+                      onChange={(e) => setSchoolContactEmail(e.target.value)}
+                      placeholder="info@school.edu.rw"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                      Contact Phone
+                    </label>
+                    <input
+                      type="text"
+                      value={schoolContactPhone}
+                      onChange={(e) => setSchoolContactPhone(e.target.value)}
+                      placeholder="+250 788 000 000"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                      Official Website
+                    </label>
+                    <input
+                      type="text"
+                      value={schoolWebsite}
+                      onChange={(e) => setSchoolWebsite(e.target.value)}
+                      placeholder="https://school.edu.rw"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
+                    />
+                  </div>
+                </div>
+
+                {/* Educational Programs Selectors */}
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Curriculum Programs Offered <span className="text-rose-500">*</span>
+                  </label>
+                  <p className="text-[10px] text-slate-400 mb-2">Select all accredited educational curriculum programs taught at your institution:</p>
+                  
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl scrollbar-thin">
+                    {KNOWN_SCHOOL_PROGRAMS.map(prog => {
+                      const isChecked = schoolPrograms.includes(prog);
+                      return (
+                        <button
+                          key={prog}
+                          type="button"
+                          onClick={() => toggleProgram(prog)}
+                          className={`p-2 rounded-lg text-xs font-bold text-left transition-all flex items-center justify-between cursor-pointer border ${
+                            isChecked
+                              ? 'bg-purple-600 text-white border-purple-500 shadow-xs'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-purple-300'
+                          }`}
+                        >
+                          <span className="truncate pr-1">{prog}</span>
+                          {isChecked && <CheckCircle2 className="h-4 w-4 shrink-0 text-white" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Add Custom Program */}
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="text"
+                      value={customProgramInput}
+                      onChange={(e) => setCustomProgramInput(e.target.value)}
+                      placeholder="Add another program name..."
+                      className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={addCustomProgram}
+                      className="px-3 py-1.5 bg-purple-600 text-white rounded-xl text-xs font-bold hover:bg-purple-700 cursor-pointer flex items-center gap-1"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Optional Subjects & Departments */}
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                    Academic Subjects & Departments (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={schoolSubjects}
+                    onChange={(e) => setSchoolSubjects(e.target.value)}
+                    placeholder="e.g., Mathematics, Physics, Chemistry, Tech & ICT, Literature, Languages"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">Specify key subjects or academic focus areas offered at your institution.</p>
+                </div>
+
+                {/* General Description */}
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                    General Institution Overview & Mission <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={schoolDescription}
+                    onChange={(e) => setSchoolDescription(e.target.value)}
+                    placeholder="Provide a detailed description of your school, student body size, educational philosophy, achievements, and facilities..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                {/* Save Button */}
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingSchoolProfile}
+                    className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-black rounded-xl text-xs transition-all shadow-lg shadow-purple-950/20 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    {savingSchoolProfile ? (
+                      <>
+                        <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Saving School Profile...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" />
+                        <span>Save & Publish School Master Profile</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Live Candidate Preview Column */}
+            <div className="lg:col-span-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
+                  <Eye className="h-4 w-4 text-purple-400" />
+                  <span>Candidate Application Preview</span>
+                </h4>
+                <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                  Live View
+                </span>
+              </div>
+
+              <p className="text-[11px] text-slate-400">
+                This card preview displays how candidates will see your institution's verified details prior to submitting their application:
+              </p>
+
+              <SchoolInfoSection
+                company={{
+                  name: schoolName || 'Your School Name',
+                  logoUrl: schoolLogoUrl,
+                  subjects: schoolSubjects,
+                  location: schoolLocation || 'Kigali, Rwanda',
+                  programs: schoolPrograms.length > 0 ? schoolPrograms : ['National Local Curriculum (REB / WDA)', 'Cambridge Assessment International Education (CAIE)'],
+                  contactEmail: schoolContactEmail,
+                  contactPhone: schoolContactPhone,
+                  website: schoolWebsite,
+                  foundedYear: schoolFoundedYear || '2005',
+                  description: schoolDescription || 'Provide your school overview description above...'
+                }}
+                darkTheme={true}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeTab === 'dossiers' && (
         <CandidateDossierManager companyIdFilter={companyId} userRole="director" />

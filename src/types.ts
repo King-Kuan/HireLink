@@ -42,6 +42,17 @@ export interface Company {
   // Vacancy Posting Tracker
   vacancyCountThisYear?: number;
   lastVacancyResetYear?: number;
+
+  // School / Institution Information Profile
+  logoUrl?: string;
+  subjects?: string; // Optional: e.g. Mathematics, Sciences, Tech, Humanities
+  location?: string; // e.g., Kigali, Gasabo, Rwanda
+  programs?: string[]; // e.g., ['International (IB)', 'Cambridge (CAIE)', 'Local Curriculum (REB)', 'Advanced Placement (AP)']
+  contactEmail?: string;
+  contactPhone?: string;
+  website?: string;
+  foundedYear?: string | number;
+  description?: string;
 }
 
 export interface OrgUser {

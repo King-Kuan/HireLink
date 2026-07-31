@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
+import SchoolInfoSection from './SchoolInfoSection';
 import { isCategoryMatch } from '../utils/categoryUtils';
 import { calculateQuestionScore } from '../utils/psychometricScoring';
 import { 
@@ -88,7 +89,8 @@ import {
   Download,
   AlertOctagon,
   Volume2,
-  Maximize2
+  Maximize2,
+  Building2
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
@@ -136,6 +138,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [exams, setExams] = useState<{ [jobId: string]: Exam }>({});
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [selectedJobForModal, setSelectedJobForModal] = useState<Job | null>(null);
 
   // Profile Form States
   const [candidateName, setCandidateName] = useState('');
@@ -537,6 +540,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             jData.id = doc.id;
             jData.companyId = companyDoc.id;
             jData.companyName = compData.name;
+            (jData as any).companyInfo = {
+              id: companyDoc.id,
+              name: compData.name,
+              logoUrl: compData.logoUrl,
+              subjects: compData.subjects,
+              location: compData.location,
+              programs: compData.programs,
+              contactEmail: compData.contactEmail,
+              contactPhone: compData.contactPhone,
+              website: compData.website,
+              foundedYear: compData.foundedYear,
+              description: compData.description
+            };
             jobsList.push(jData);
           });
         }
@@ -3642,10 +3658,18 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             <span>{badgeText}</span>
                           </div>
                         </div>
-                        <p className="text-xs text-slate-500 font-medium mb-3">
+                        <p className="text-xs text-slate-500 font-medium mb-1.5">
                           {job.companyName} • Requires: <span className="font-bold text-slate-700">{job.requiredCertificate}</span>
                         </p>
                         <p className="text-xs text-slate-600 line-clamp-2">{job.description}</p>
+                        
+                        <button
+                          onClick={() => setSelectedJobForModal(job)}
+                          className="mt-2 text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Building2 className="h-3.5 w-3.5 text-indigo-500" />
+                          <span>View Institution Profile & Details</span>
+                        </button>
                       </div>
 
                        <div className="shrink-0 self-end sm:self-center">
@@ -3683,6 +3707,64 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
         </div>
       </div>
+
+      {/* Institution Master Profile & Vacancy Details Modal */}
+      {selectedJobForModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 text-white rounded-2xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl scrollbar-thin">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white">{selectedJobForModal.title}</h3>
+                <p className="text-xs text-indigo-400 font-semibold">{selectedJobForModal.companyName}</p>
+              </div>
+              <button
+                onClick={() => setSelectedJobForModal(null)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">School & Institution Master Profile Details:</p>
+
+            <SchoolInfoSection
+              company={(selectedJobForModal as any).companyInfo || { name: selectedJobForModal.companyName }}
+              darkTheme={true}
+            />
+
+            <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2 text-xs">
+              <p className="font-bold text-white uppercase tracking-wider text-[10px]">Vacancy Position Description:</p>
+              <p className="text-slate-300 leading-relaxed">{selectedJobForModal.description}</p>
+              <div className="pt-2 border-t border-slate-850 flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Required Certificate:</span>
+                <span className="font-extrabold text-indigo-400">{selectedJobForModal.requiredCertificate}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                onClick={() => setSelectedJobForModal(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Close
+              </button>
+              {!applications.some(app => app.jobId === selectedJobForModal.id) && (
+                <button
+                  onClick={() => {
+                    const j = selectedJobForModal;
+                    setSelectedJobForModal(null);
+                    handleApply(j);
+                  }}
+                  disabled={!isProfileCompleteForApplication()}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md disabled:bg-slate-800 disabled:text-slate-500"
+                >
+                  Proceed to Apply Now
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ===================== PROCTORING EXAM OVERLAYS ===================== */}
       <AnimatePresence>
@@ -4436,42 +4518,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         </div>
                       </div>
 
-                      {/* Interactive sandbox triggers */}
-                      <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                        <p className="text-[9px] text-slate-500 font-semibold text-center uppercase tracking-wider">
-                          Test Cheat Sandbox Triggers
-                        </p>
-                        <div className="grid grid-cols-2 gap-1">
-                          <button 
-                            disabled={isTerminated || internetFailed}
-                            onClick={() => triggerStrike("Minor look-away detected")}
-                            className="bg-slate-900 hover:bg-slate-850 text-slate-300 border border-slate-800 py-1 rounded text-[9px] cursor-pointer"
-                          >
-                            Look Away (Warning)
-                          </button>
-                          <button 
-                            disabled={isTerminated || internetFailed}
-                            onClick={() => terminateQuiz("Major Violation: Candidate opened a second communication browser tab.")}
-                            className="bg-slate-900 hover:bg-rose-950/30 text-rose-400 border border-slate-800 py-1 rounded text-[9px] cursor-pointer"
-                          >
-                            Switch Tab (Instant Fail)
-                          </button>
-                          <button 
-                            disabled={isTerminated || internetFailed}
-                            onClick={() => terminateQuiz("Major Violation: Another person entered the room.")}
-                            className="bg-slate-900 hover:bg-rose-950/30 text-rose-400 border border-slate-800 py-1 rounded text-[9px] cursor-pointer col-span-2"
-                          >
-                            Enter Room (Instant Fail)
-                          </button>
-                          <button 
-                            disabled={isTerminated || internetFailed}
-                            onClick={simulateInternetFailure}
-                            className="bg-amber-950/40 hover:bg-amber-900/30 text-amber-300 border border-amber-900 py-1 rounded text-[9px] cursor-pointer col-span-2"
-                          >
-                            🔌 Drop Internet (Test Recovery)
-                          </button>
-                        </div>
-                      </div>
+
                     </div>
                   </div>
 
