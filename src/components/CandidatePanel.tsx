@@ -86,7 +86,8 @@ import {
   Info,
   Eye,
   Download,
-  AlertOctagon
+  AlertOctagon,
+  Volume2
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
@@ -325,6 +326,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Enhanced Proctoring & Pre-Check States
   const [faceWarningActive, setFaceWarningActive] = useState(false);
+  const [audioWarningActive, setAudioWarningActive] = useState(false);
   const [showEarlySubmitModal, setShowEarlySubmitModal] = useState(false);
   const [preCheckVision, setPreCheckVision] = useState<{
     faceDetected: boolean;
@@ -387,6 +389,21 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }, 400);
     return () => clearInterval(interval);
   }, [activeQuiz, showQuizMode, examEnvironmentMode]);
+
+  // Persist quiz progress to sessionStorage so browser refresh does not reset question set or answers
+  useEffect(() => {
+    if (showQuizMode && activeQuiz && quizQuestions.length > 0) {
+      const sessionKey = `psychometric_quiz_${activeQuiz.job.id}_${activeQuiz.application.id}`;
+      const sessionData = {
+        questions: quizQuestions,
+        currentQuestionIndex,
+        selectedAnswers,
+        quizTimeLeft,
+        sessionStartTime: sessionStartTimeRef.current,
+      };
+      sessionStorage.setItem(sessionKey, JSON.stringify(sessionData));
+    }
+  }, [showQuizMode, activeQuiz, currentQuestionIndex, selectedAnswers, quizTimeLeft, quizQuestions]);
 
   useEffect(() => {
     const checkDevice = () => {
@@ -1228,12 +1245,15 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         setLiveAudioDb(db);
         if (isSpike) {
           spikeCounterRef.current += 1;
+          // Warn candidate first on sound spike
+          setAudioWarningActive(true);
           if (spikeCounterRef.current >= 2) {
-            triggerStrike(`Acoustic Noise Spike (${db} dB) detected`);
+            triggerStrike(`Acoustic Noise Spike (${db} dB) detected in Psychometric Test`);
             spikeCounterRef.current = 0;
           }
         } else {
           spikeCounterRef.current = 0;
+          setAudioWarningActive(false);
         }
       }
 
@@ -1378,6 +1398,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
     if (activeQuiz) {
       const { application, job } = activeQuiz;
+      sessionStorage.removeItem(`psychometric_quiz_${job.id}_${application.id}`);
       try {
         // Record Attempt as failed/terminated
         const attemptId = `att_${Date.now()}`;
@@ -1459,8 +1480,70 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     jobTitle: string;
   } | null>(null);
 
+  // Helper to randomly shuffle questions and options to prevent question sequence leaks
+  const shuffleQuestionsAndOptions = (questions: any[]) => {
+    const shuffled = [...questions];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    return shuffled.map(q => {
+      if (!q.options || !Array.isArray(q.options) || q.options.length <= 1) return q;
+
+      const originalOptions: string[] = [...q.options];
+      let originalCorrectValue: string | number = q.correctAnswer;
+      if (typeof q.correctAnswer === 'number' && originalOptions[q.correctAnswer] !== undefined) {
+        originalCorrectValue = originalOptions[q.correctAnswer];
+      }
+
+      const shuffledOpts = [...originalOptions];
+      for (let i = shuffledOpts.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffledOpts[i], shuffledOpts[j]] = [shuffledOpts[j], shuffledOpts[i]];
+      }
+
+      let newCorrectIdx = typeof q.correctAnswer === 'number' ? q.correctAnswer : 0;
+      if (typeof originalCorrectValue === 'string') {
+        const foundIdx = shuffledOpts.findIndex(o => o.trim().toLowerCase() === (originalCorrectValue as string).trim().toLowerCase());
+        if (foundIdx !== -1) newCorrectIdx = foundIdx;
+      }
+
+      return {
+        ...q,
+        options: shuffledOpts,
+        correctAnswer: newCorrectIdx
+      };
+    });
+  };
+
   // Start actual proctored test
   const startQuiz = async (job: Job, app: Application) => {
+    const sessionKey = `psychometric_quiz_${job.id}_${app.id}`;
+
+    // 0. Check if an active attempt session is already saved in sessionStorage to prevent reset on refresh
+    const savedSession = sessionStorage.getItem(sessionKey);
+    if (savedSession) {
+      try {
+        const parsed = JSON.parse(savedSession);
+        const elapsedSecs = Math.floor((Date.now() - (parsed.sessionStartTime || Date.now())) / 1000);
+        const remainingTime = Math.max(0, (parsed.quizTimeLeft || 3300) - elapsedSecs);
+
+        if (remainingTime > 0 && parsed.questions && parsed.questions.length > 0) {
+          setQuizQuestions(parsed.questions);
+          setSelectedAnswers(parsed.selectedAnswers || {});
+          setCurrentQuestionIndex(parsed.currentQuestionIndex || 0);
+          setQuizTimeLeft(remainingTime);
+          setShowQuizMode(true);
+          sessionStartTimeRef.current = parsed.sessionStartTime || Date.now();
+          await startHardwareCheck();
+          return;
+        }
+      } catch (err) {
+        console.warn("Could not restore saved quiz session:", err);
+      }
+    }
+
     // Load psychometric questions from globalQuestions (fallback to seedQuestions)
     try {
       const qSnap = await getDocs(collection(db, 'globalQuestions'));
@@ -1555,11 +1638,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         }
       }
 
-      setQuizQuestions(questionsWithCoordinatorMarks);
+      // 5. Shuffle questions and options per candidate attempt
+      const randomizedQuestions = shuffleQuestionsAndOptions(questionsWithCoordinatorMarks);
+
+      setQuizQuestions(randomizedQuestions);
       setShowQuizMode(true);
       sessionStartTimeRef.current = Date.now();
       setQuizTimeLeft(3300); // 55 minutes for 50 questions
-      
+
+      const initialSessionData = {
+        questions: randomizedQuestions,
+        currentQuestionIndex: 0,
+        selectedAnswers: {},
+        quizTimeLeft: 3300,
+        sessionStartTime: Date.now()
+      };
+      sessionStorage.setItem(sessionKey, JSON.stringify(initialSessionData));
+
       // Try starting hardware webcam view
       await startHardwareCheck();
     } catch (e) {
@@ -1572,6 +1667,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const submitQuiz = async (timeExpired = false) => {
     if (!activeQuiz || !profile) return;
     const { job, application } = activeQuiz;
+    sessionStorage.removeItem(`psychometric_quiz_${job.id}_${application.id}`);
     stopHardwareStream();
     setShowQuizMode(false);
 
@@ -3951,6 +4047,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         </div>
                       </div>
                     </div>
+
+                    {/* Acoustic Noise Warning Banner (Warns candidate first on louder sounds) */}
+                    {audioWarningActive && !isTerminated && !internetFailed && (
+                      <div className="mb-4 bg-rose-950/90 border border-rose-600/80 rounded-xl p-3 flex items-center gap-3 text-rose-200 animate-pulse shrink-0">
+                        <Volume2 className="h-5 w-5 text-rose-400 shrink-0 animate-bounce" />
+                        <div className="text-xs">
+                          <p className="font-bold text-rose-300">⚠️ HIGH ACOUSTIC NOISE WARNING ({liveAudioDb} dB)</p>
+                          <p className="text-[11px] text-rose-200/90">Louder sound detected. Psychometric proctoring requires a silent exam room. Please remain quiet!</p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Face Visibility Warning Banner (non-punitive alert to help candidate adjust camera position) */}
                     {faceWarningActive && !isTerminated && !internetFailed && (
