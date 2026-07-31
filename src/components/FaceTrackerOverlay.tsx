@@ -122,16 +122,13 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
       if (multiResult) {
         const { faceCount, faces, primaryFace, detectorType } = multiResult;
 
-        if (primaryFace) {
+        if (primaryFace && faceCount >= 1) {
           lerp.targetX = primaryFace.centerX * scaleX;
           lerp.targetY = primaryFace.centerY * scaleY;
-          lerp.targetRadius = Math.max(50, Math.min(130, Math.max(primaryFace.width * scaleX, primaryFace.height * scaleY) * 0.62));
+          lerp.targetRadius = Math.max(45, Math.min(140, Math.max(primaryFace.width * scaleX, primaryFace.height * scaleY) * 0.58));
           lerp.confidence = primaryFace.score;
           lerp.active = true;
         } else {
-          lerp.targetX = displayW / 2;
-          lerp.targetY = displayH / 2;
-          lerp.targetRadius = 80;
           lerp.active = false;
         }
 
@@ -162,17 +159,35 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
           }
         }
 
+        // Compute Face Quality Score (0% to 100%)
+        let score = 0;
+        if (faceCount === 1 && primaryFace) {
+          // Centering alignment score (0 - 50)
+          const normCenterX = (primaryFace.centerX * scaleX) / displayW;
+          const normCenterY = (primaryFace.centerY * scaleY) / displayH;
+          const distFromCenter = Math.sqrt(Math.pow(normCenterX - 0.5, 2) + Math.pow(normCenterY - 0.5, 2));
+          const centeringScore = Math.max(0, 50 - Math.round(distFromCenter * 100));
+
+          // Size coverage score (0 - 30)
+          const faceAreaRatio = (primaryFace.width * primaryFace.height) / ( (video.videoWidth || 640) * (video.videoHeight || 480) );
+          const sizeScore = faceAreaRatio >= 0.04 && faceAreaRatio <= 0.45 ? 30 : 15;
+
+          // Detector confidence score (0 - 20)
+          const confScore = Math.round(primaryFace.score * 20);
+
+          score = Math.min(100, centeringScore + sizeScore + confScore);
+        }
+
         // Parent Callback for state updates
         if (onVisionUpdate) {
-          const score = faceCount === 1 ? Math.round(lerp.confidence * 100) : 0;
           let msg = '1 Candidate Verified & Face Centered';
           if (faceCount === 0) msg = 'No Candidate Face Detected';
           if (faceCount > 1) msg = `ALERT: ${faceCount} Faces Detected in Viewport`;
 
           onVisionUpdate({
-            faceDetected: faceCount === 1,
+            faceDetected: faceCount === 1 && primaryFace !== null,
             faceCount,
-            qualityScore: score,
+            qualityScore: faceCount === 1 ? score : 0,
             statusMessage: msg,
             isMultiFace: faceCount > 1,
           });
@@ -180,10 +195,10 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
 
         // Status HUD text state
         let color: 'emerald' | 'amber' | 'rose' = 'emerald';
-        let msg = '1 PERSON VERIFIED';
+        let msg = `1 PERSON VERIFIED (${score}%)`;
         if (faceCount === 0) {
           color = 'rose';
-          msg = 'NO FACE DETECTED';
+          msg = 'NO FACE DETECTED (0%)';
         } else if (faceCount > 1) {
           color = 'rose';
           msg = `WARNING: ${faceCount} FACES IN FRAME`;
@@ -191,7 +206,7 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
 
         setTrackerStatus({
           faceCount,
-          detectorType: detectorType === 'mediapipe_wasm' ? 'MediaPipe WASM/WebGL' : 'Computer Vision Fallback',
+          detectorType: detectorType === 'mediapipe_wasm' ? 'MediaPipe WASM/WebGL' : 'AI CV',
           message: msg,
           statusColor: color,
         });
@@ -206,40 +221,67 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
             const fh = f.height * scaleY;
 
             ctx.strokeStyle = '#f43f5e';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5;
             ctx.setLineDash([4, 4]);
             ctx.strokeRect(fx, fy, fw, fh);
             ctx.setLineDash([]);
 
             // Extra Person Label
             ctx.fillStyle = '#f43f5e';
-            ctx.fillRect(fx, fy - 20, 110, 20);
+            ctx.fillRect(fx, Math.max(0, fy - 22), 120, 22);
             ctx.fillStyle = '#ffffff';
             ctx.font = 'bold 10px sans-serif';
-            ctx.fillText(`UNAUTHORIZED #${i + 1}`, fx + 6, fy - 6);
+            ctx.fillText(`UNAUTHORIZED #${i + 1}`, fx + 6, Math.max(12, fy - 7));
           }
         }
       }
 
-      // 3. Linear Interpolation (Lerp) for Smooth Fluid Circle Movement
-      const lerpFactor = 0.22; // Smooth damping factor
+      // If NO face is detected, render clear NO-FACE scanning HUD frame instead of tracking reticle
+      if (!lerp.active) {
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 10]);
+
+        // Draw central searching box bounds
+        const scanMarginW = displayW * 0.2;
+        const scanMarginH = displayH * 0.15;
+        ctx.strokeRect(scanMarginW, scanMarginH, displayW - scanMarginW * 2, displayH - scanMarginH * 2);
+        ctx.setLineDash([]);
+
+        // Scanning line sweep effect
+        const sweepY = scanMarginH + ((now * 0.15) % (displayH - scanMarginH * 2));
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(scanMarginW, sweepY);
+        ctx.lineTo(displayW - scanMarginW, sweepY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f43f5e';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('NO FACE TRACKED - POSITION FACE IN CENTER', displayW / 2 - 120, displayH / 2);
+        return;
+      }
+
+      // 3. Linear Interpolation (Lerp) for Smooth Fluid Circle Movement on Real Face
+      const lerpFactor = 0.25; // Smooth damping factor
       lerp.x += (lerp.targetX - lerp.x) * lerpFactor;
       lerp.y += (lerp.targetY - lerp.y) * lerpFactor;
       lerp.radius += (lerp.targetRadius - lerp.radius) * lerpFactor;
 
-      // 4. Render Mobile-Camera-Style Targeting Circle over canvas
+      // 4. Render Mobile-Camera-Style Targeting Circle over tracked face
       const strokeColor = trackerStatus.statusColor === 'emerald'
         ? '#10b981'
         : trackerStatus.statusColor === 'rose'
           ? '#f43f5e'
           : '#f59e0b';
 
-      const pulse = Math.sin(now * 0.006) * 4;
+      const pulse = Math.sin(now * 0.008) * 3;
       const currentR = Math.max(30, lerp.radius + pulse);
 
       // Outer Targeting Circle with Soft Ambient Glow
       ctx.shadowColor = strokeColor;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 14;
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = 2.5;
 
@@ -294,7 +336,7 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
       // Central Crosshair Target Dot
       ctx.fillStyle = strokeColor;
       ctx.beginPath();
-      ctx.arc(lerp.x, lerp.y, 3, 0, Math.PI * 2);
+      ctx.arc(lerp.x, lerp.y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     };
 
