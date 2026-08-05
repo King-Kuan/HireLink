@@ -842,50 +842,54 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
       )}
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto scrollbar-none w-full">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
             activeTab === 'overview'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
           }`}
         >
-          <Users className="h-4 w-4" />
-          <span>Institutional Overview & Staff</span>
+          <Users className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Institutional Overview & Staff</span>
+          <span className="sm:hidden">Staff Overview</span>
         </button>
         <button
           onClick={() => setActiveTab('dossiers')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
             activeTab === 'dossiers'
               ? 'bg-emerald-600 text-white shadow-md'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
           }`}
         >
-          <FileText className="h-4 w-4 text-emerald-300" />
-          <span>Candidate Dossiers & Document Submissions</span>
+          <FileText className="h-4 w-4 text-emerald-300 shrink-0" />
+          <span className="hidden sm:inline">Candidate Dossiers & Documents</span>
+          <span className="sm:hidden">Dossiers</span>
         </button>
         <button
           onClick={() => setActiveTab('security')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
             activeTab === 'security'
               ? 'bg-rose-600 text-white shadow-md'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
           }`}
         >
-          <ShieldAlert className="h-4 w-4 text-amber-300" />
-          <span>Vacancy Security & Proctoring Audit</span>
+          <ShieldAlert className="h-4 w-4 text-amber-300 shrink-0" />
+          <span className="hidden sm:inline">Vacancy Security & Proctoring Audit</span>
+          <span className="sm:hidden">Security Audit</span>
         </button>
         <button
           onClick={() => setActiveTab('schoolProfile')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
             activeTab === 'schoolProfile'
               ? 'bg-purple-600 text-white shadow-md'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
           }`}
         >
-          <Building2 className="h-4 w-4 text-purple-300" />
-          <span>School / Institution Profile</span>
+          <Building2 className="h-4 w-4 text-purple-300 shrink-0" />
+          <span className="hidden sm:inline">School / Institution Profile</span>
+          <span className="sm:hidden">Profile</span>
         </button>
       </div>
 

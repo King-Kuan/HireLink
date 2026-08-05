@@ -2194,45 +2194,48 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       </div>
 
       {/* Candidate Dashboard Responsive Navigation Menu */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-2 shadow-sm flex flex-wrap sm:flex-nowrap items-center gap-2">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2 shadow-sm flex flex-wrap sm:flex-nowrap items-center gap-2">
         <button
           onClick={() => setActiveCandidateTab('vacancies')}
-          className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`flex-1 min-w-[100px] sm:min-w-[120px] py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
             activeCandidateTab === 'vacancies'
               ? 'bg-blue-600 text-white shadow-md'
-              : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
           }`}
         >
-          <Briefcase className="h-4 w-4" />
-          <span>Available Vacancies</span>
+          <Briefcase className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Available Vacancies</span>
+          <span className="sm:hidden">Vacancies</span>
           <span className="bg-white/20 text-xs px-2 py-0.5 rounded-full font-bold ml-1">{jobs.length}</span>
         </button>
 
         <button
           onClick={() => setActiveCandidateTab('applications')}
-          className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`flex-1 min-w-[100px] sm:min-w-[120px] py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
             activeCandidateTab === 'applications'
               ? 'bg-indigo-600 text-white shadow-md'
-              : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
           }`}
         >
-          <Clock className="h-4 w-4" />
-          <span>My Applications</span>
+          <Clock className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">My Applications</span>
+          <span className="sm:hidden">Applications</span>
           <span className="bg-white/20 text-xs px-2 py-0.5 rounded-full font-bold ml-1">{applications.length}</span>
         </button>
 
         <button
           onClick={() => setActiveCandidateTab('profile')}
-          className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`flex-1 min-w-[100px] sm:min-w-[120px] py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
             activeCandidateTab === 'profile'
               ? 'bg-slate-900 text-white shadow-md'
-              : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
           }`}
         >
-          <User className="h-4 w-4" />
-          <span>My Profile</span>
+          <User className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">My Profile</span>
+          <span className="sm:hidden">Profile</span>
           {isProfileCompleteForApplication() && (
-            <span className="bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">✓</span>
+            <span className="bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full ml-1">✓</span>
           )}
         </button>
       </div>

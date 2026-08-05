@@ -1045,28 +1045,30 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       </div>
 
       {/* Workspace Navigation tabs */}
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit border border-slate-200">
+      <div className="flex gap-1.5 bg-slate-100 dark:bg-slate-900 p-1.5 rounded-2xl w-full overflow-x-auto scrollbar-none border border-slate-200 dark:border-slate-800">
         {[
-          { key: 'jobs', label: 'Create & Manage Jobs', icon: <Briefcase className="h-4 w-4" /> },
-          { key: 'pipeline', label: 'Applicant Pipeline', icon: <Users className="h-4 w-4" /> },
-          { key: 'dossiers', label: 'Candidate Dossiers & Documents', icon: <FileText className="h-4 w-4" /> },
-          { key: 'psychometric-passed', label: 'Psychometric Passed', icon: <Award className="h-4 w-4" /> },
-          { key: 'exams-review', label: 'Exam Dual Vetting', icon: <ShieldCheck className="h-4 w-4" /> },
-          { key: 'codes', label: 'Attending Codes', icon: <Key className="h-4 w-4" /> },
-          { key: 'proctoring', label: 'Live Proctor Surveillance', icon: <Radio className="h-4 w-4" /> },
-          { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, icon: <AlertTriangle className="h-4 w-4" /> }
+          { key: 'jobs', label: 'Create & Manage Jobs', shortLabel: 'Jobs', icon: <Briefcase className="h-4 w-4 shrink-0" /> },
+          { key: 'pipeline', label: 'Applicant Pipeline', shortLabel: 'Pipeline', icon: <Users className="h-4 w-4 shrink-0" /> },
+          { key: 'dossiers', label: 'Candidate Dossiers & Documents', shortLabel: 'Dossiers', icon: <FileText className="h-4 w-4 shrink-0" /> },
+          { key: 'psychometric-passed', label: 'Psychometric Passed', shortLabel: 'Psychometric', icon: <Award className="h-4 w-4 shrink-0" /> },
+          { key: 'exams-review', label: 'Exam Dual Vetting', shortLabel: 'Vetting', icon: <ShieldCheck className="h-4 w-4 shrink-0" /> },
+          { key: 'codes', label: 'Attending Codes', shortLabel: 'Codes', icon: <Key className="h-4 w-4 shrink-0" /> },
+          { key: 'proctoring', label: 'Live Proctor Surveillance', shortLabel: 'Surveillance', icon: <Radio className="h-4 w-4 shrink-0" /> },
+          { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, shortLabel: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, icon: <AlertTriangle className="h-4 w-4 shrink-0" /> }
         ].map((t) => (
           <button
             key={t.key}
             onClick={() => setActiveTab(t.key as any)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
               activeTab === t.key 
-                ? "bg-white text-blue-600 shadow-sm" 
-                : "text-slate-500 hover:bg-slate-50"
+                ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-extrabold" 
+                : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
             }`}
+            title={t.label}
           >
             {t.icon}
-            <span>{t.label}</span>
+            <span className="hidden md:inline">{t.label}</span>
+            <span className="md:hidden">{t.shortLabel}</span>
           </button>
         ))}
       </div>

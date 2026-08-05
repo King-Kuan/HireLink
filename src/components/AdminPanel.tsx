@@ -586,95 +586,103 @@ export default function AdminPanel() {
     <div className="space-y-8" id="admin_panel_root">
       
       {/* GOD'S MODE NAVIGATION TABS */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto scrollbar-none w-full">
         <button
           onClick={() => setActiveTab('candidate_dossiers')}
-          className={`py-2.5 px-4.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 shadow-sm ${
+          className={`py-2.5 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 shadow-sm whitespace-nowrap shrink-0 ${
             activeTab === 'candidate_dossiers' 
               ? 'bg-emerald-600 text-white ring-2 ring-emerald-400' 
               : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800'
           }`}
         >
-          <FolderArchive className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-          <span>Vacancies & ZIP Dossiers ({applications.length})</span>
+          <FolderArchive className="h-4 w-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+          <span className="hidden sm:inline">Vacancies & ZIP Dossiers ({applications.length})</span>
+          <span className="sm:hidden">Dossiers ({applications.length})</span>
         </button>
         <button
           onClick={() => setActiveTab('monitor')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'monitor' 
               ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <Activity className="h-4 w-4" />
-          <span>God's Eye Monitor</span>
+          <Activity className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">God's Eye Monitor</span>
+          <span className="sm:hidden">Monitor</span>
         </button>
         <button
           onClick={() => setActiveTab('institutions_hierarchy')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'institutions_hierarchy' 
               ? 'bg-indigo-600 text-white shadow-md' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <Building2 className="h-4 w-4 text-indigo-300" />
-          <span>Institution Directory & Staff Hierarchy</span>
+          <Building2 className="h-4 w-4 text-indigo-300 shrink-0" />
+          <span className="hidden sm:inline">Institution Directory & Staff Hierarchy</span>
+          <span className="sm:hidden">Directory</span>
         </button>
 
         <button
           onClick={() => setActiveTab('organizations')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'organizations' 
               ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <Building2 className="h-4 w-4" />
-          <span>Organizations ({companies.length})</span>
+          <Building2 className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Organizations ({companies.length})</span>
+          <span className="sm:hidden">Orgs ({companies.length})</span>
         </button>
         <button
           onClick={() => setActiveTab('questions')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'questions' 
               ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <HelpCircle className="h-4 w-4" />
-          <span>Questions Override ({questions.length})</span>
+          <HelpCircle className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Questions Override ({questions.length})</span>
+          <span className="sm:hidden">Questions ({questions.length})</span>
         </button>
         <button
           onClick={() => setActiveTab('certificates')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'certificates' 
               ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <Award className="h-4 w-4" />
-          <span>Certificate Standards ({certificates.length})</span>
+          <Award className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">Certificate Standards ({certificates.length})</span>
+          <span className="sm:hidden">Certificates ({certificates.length})</span>
         </button>
         <button
           onClick={() => setActiveTab('workers')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'workers' 
               ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <Shield className="h-4 w-4" />
-          <span>HireLink Workers ({workers.length})</span>
+          <Shield className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">HireLink Workers ({workers.length})</span>
+          <span className="sm:hidden">Workers ({workers.length})</span>
         </button>
         <button
           onClick={() => setActiveTab('exams')}
-          className={`py-2 px-4 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+          className={`py-2 px-3.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'exams' 
               ? 'bg-slate-900 text-white dark:bg-slate-150 dark:text-slate-950' 
               : 'text-slate-500 hover:text-slate-700 bg-slate-100 dark:bg-slate-950'
           }`}
         >
-          <Sparkles className="h-4 w-4 text-amber-500" />
-          <span>Exam Master Overwrites ({exams.length})</span>
+          <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />
+          <span className="hidden sm:inline">Exam Master Overwrites ({exams.length})</span>
+          <span className="sm:hidden">Exams ({exams.length})</span>
         </button>
       </div>
 

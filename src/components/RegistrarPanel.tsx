@@ -1056,17 +1056,18 @@ export default function RegistrarPanel() {
             <p className="text-xs text-slate-400">Register psychometric test standards, catalog exam questions with multi-discipline tools, and authorize accredited degree credentials.</p>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+          <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800 overflow-x-auto scrollbar-none w-full sm:w-auto shrink-0">
             <button
               onClick={() => setActiveMainTab('questions')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
                 activeMainTab === 'questions'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-slate-900'
               }`}
             >
-              <BrainCircuit className="h-4 w-4" />
-              <span>Psychometric Question Registry</span>
+              <BrainCircuit className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Psychometric Question Registry</span>
+              <span className="sm:hidden">Question Registry</span>
               <span className="ml-1 px-1.5 py-0.2 bg-indigo-950 text-indigo-300 text-[10px] font-mono rounded-full border border-indigo-800">
                 {globalQuestions.length}
               </span>
@@ -1074,14 +1075,15 @@ export default function RegistrarPanel() {
 
             <button
               onClick={() => setActiveMainTab('certificates')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
                 activeMainTab === 'certificates'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-slate-900'
               }`}
             >
-              <Award className="h-4 w-4" />
-              <span>Certificate Standards</span>
+              <Award className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Certificate Standards</span>
+              <span className="sm:hidden">Certificates</span>
               <span className="ml-1 px-1.5 py-0.2 bg-slate-800 text-slate-300 text-[10px] font-mono rounded-full">
                 {certificates.length}
               </span>
