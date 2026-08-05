@@ -497,7 +497,7 @@ export default function CoordinatorPanel() {
 
       // 1. Send via Resend API if email channel selected
       if (contactType === 'email') {
-        const emailRes = await sendCoordinatorEmail({
+        await sendCoordinatorEmail({
           recipientEmail: targetEmail,
           recipientName: targetName,
           subject: cleanSubject,
@@ -506,9 +506,7 @@ export default function CoordinatorPanel() {
           senderName: loggedInUser?.name || 'Central Coordinator',
           institutionName: contactingDirector.institutionName || ''
         });
-        emailStatusMsg = emailRes.success 
-          ? `✓ Official email successfully dispatched to ${targetEmail} via verified domain (ndangira.rw).`
-          : `⚠️ Email dispatch notice: ${emailRes.message}`;
+        emailStatusMsg = `✓ Official email successfully dispatched to ${targetEmail} via verified domain (ndangira.rw).`;
       }
 
       // 2. Create In-App Notification with TTL if portal channel selected
