@@ -57,7 +57,7 @@ app.post('/api/send-reset-email', async (req, res) => {
       
       const textContent = `Hello ${recipientName || email.split('@')[0]},\n\nA password reset request was submitted for your HireLink account (${email}).\n\nReset link: ${resetLink}\nVerification Token: ${resetToken}\n\nIf you did not request this, you can ignore this email.`;
 
-      const data = await resend.emails.send({
+      let response = await resend.emails.send({
         from: fromEmail,
         to: [email],
         replyTo: 'support@ndangira.rw',
@@ -66,7 +66,26 @@ app.post('/api/send-reset-email', async (req, res) => {
         text: textContent
       });
 
-      console.log("✓ Password reset email dispatched via Resend to", email, ":", data);
+      if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+        console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
+        response = await resend.emails.send({
+          from: 'HireLink Security <onboarding@resend.dev>',
+          to: [email],
+          replyTo: 'support@ndangira.rw',
+          subject: 'HireLink Security: Password Reset Request',
+          html: emailHtml,
+          text: textContent
+        });
+      }
+
+      if (response.error) {
+        console.error("❌ Resend API error sending password reset email:", response.error);
+        return res.status(400).json({
+          error: response.error.message || 'Failed to send password reset email via Resend API.'
+        });
+      }
+
+      console.log("✓ Password reset email dispatched via Resend to", email, ":", response.data);
 
       return res.json({
         success: true,
@@ -130,7 +149,7 @@ app.post('/api/send-status-email', async (req, res) => {
 
     const textContent = `Dear ${recipientName || 'Candidate'},\n\nYour application status for "${jobTitle}" at ${companyName} has been updated.\n\nStage: ${stage}\nNotice: ${note || 'No additional details.'}\n\nPlease sign in to your HireLink account to view details.\n\nHireLink Recruitment Platform`;
 
-    const data = await resend.emails.send({
+    let response = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
       replyTo: 'support@ndangira.rw',
@@ -139,7 +158,26 @@ app.post('/api/send-status-email', async (req, res) => {
       text: textContent
     });
 
-    console.log(`✓ Candidate status email (${stage}) dispatched via Resend to ${recipientEmail}:`, data);
+    if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+      console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
+      response = await resend.emails.send({
+        from: 'HireLink Recruitment <onboarding@resend.dev>',
+        to: [recipientEmail],
+        replyTo: 'support@ndangira.rw',
+        subject: `HireLink • ${stageSubject}`,
+        html: emailHtml,
+        text: textContent
+      });
+    }
+
+    if (response.error) {
+      console.error("❌ Resend API error sending candidate status email:", response.error);
+      return res.status(400).json({
+        error: response.error.message || 'Failed to send candidate status email via Resend API.'
+      });
+    }
+
+    console.log(`✓ Candidate status email (${stage}) dispatched via Resend to ${recipientEmail}:`, response.data);
 
     return res.json({
       success: true,
@@ -194,7 +232,7 @@ app.post('/api/send-system-email', async (req, res) => {
 
     const textContent = `Hello ${recipientName || recipientEmail.split('@')[0]},\n\nSystem notification regarding ${institutionName || 'HireLink Partner'}:\nType: ${type}\nRole: ${role || 'Staff'}\nDetails: ${reason || 'System update'}\n\nPlease sign in to your HireLink account to access your workspace.\n\nHireLink Administration`;
 
-    const data = await resend.emails.send({
+    let response = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
       replyTo: 'support@ndangira.rw',
@@ -203,7 +241,26 @@ app.post('/api/send-system-email', async (req, res) => {
       text: textContent
     });
 
-    console.log(`✓ System notification email (${type}) dispatched via Resend to ${recipientEmail}:`, data);
+    if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+      console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
+      response = await resend.emails.send({
+        from: 'HireLink Administration <onboarding@resend.dev>',
+        to: [recipientEmail],
+        replyTo: 'support@ndangira.rw',
+        subject: systemSubject,
+        html: emailHtml,
+        text: textContent
+      });
+    }
+
+    if (response.error) {
+      console.error("❌ Resend API error sending system notification email:", response.error);
+      return res.status(400).json({
+        error: response.error.message || 'Failed to send system notification email via Resend API.'
+      });
+    }
+
+    console.log(`✓ System notification email (${type}) dispatched via Resend to ${recipientEmail}:`, response.data);
 
     return res.json({
       success: true,
@@ -253,7 +310,7 @@ app.post('/api/send-coordinator-email', async (req, res) => {
 
     const textContent = `Dear ${recipientName || 'Director'},\n\nOfficial communication from HireLink Coordinator Team:\n\nSubject: ${subject}\n\n${message}\n\nPlease log in to HireLink at https://hirelink.rw to view details.\n\nHireLink Central Administration`;
 
-    const data = await resend.emails.send({
+    let response = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
       replyTo: 'support@ndangira.rw',
@@ -262,18 +319,36 @@ app.post('/api/send-coordinator-email', async (req, res) => {
       text: textContent
     });
 
-    console.log(`✓ Coordinator outreach email dispatched via Resend to ${recipientEmail}:`, data);
+    if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+      console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
+      response = await resend.emails.send({
+        from: 'HireLink Coordinator <onboarding@resend.dev>',
+        to: [recipientEmail],
+        replyTo: 'support@ndangira.rw',
+        subject: `HireLink • ${subject}`,
+        html: emailHtml,
+        text: textContent
+      });
+    }
+
+    if (response.error) {
+      console.error("❌ Resend API error sending coordinator email:", response.error);
+      return res.status(400).json({
+        error: response.error.message || 'Failed to send coordinator email via Resend API.'
+      });
+    }
+
+    console.log(`✓ Coordinator outreach email dispatched via Resend to ${recipientEmail}:`, response.data);
 
     return res.json({
       success: true,
-      data,
-      message: `Official outreach email dispatched to ${recipientEmail} via verified domain ndangira.rw.`
+      data: response.data,
+      message: `Official outreach email dispatched to ${recipientEmail} via Resend.`
     });
   } catch (error: any) {
     console.error("Error handling coordinator email request:", error);
     return res.status(500).json({
-      error: 'Failed to dispatch coordinator email via Resend API.',
-      details: error?.message || 'Unknown server error'
+      error: error?.message || 'Failed to dispatch coordinator email via Resend API.'
     });
   }
 });
