@@ -2,7 +2,12 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { Resend } from 'resend';
-import { generatePasswordResetEmailHtml, generateCandidateStatusEmailHtml, generateSystemNotificationEmailHtml } from './src/utils/emailTemplate.js';
+import { 
+  generatePasswordResetEmailHtml, 
+  generateCandidateStatusEmailHtml, 
+  generateSystemNotificationEmailHtml,
+  generateCoordinatorDirectorEmailHtml
+} from './src/utils/emailTemplate.js';
 
 const app = express();
 const PORT = 3000;
@@ -48,14 +53,14 @@ app.post('/api/send-reset-email', async (req, res) => {
     }
 
     try {
-      const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <onboarding@resend.dev>';
+      const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <security@ndangira.rw>';
       
       const textContent = `Hello ${recipientName || email.split('@')[0]},\n\nA password reset request was submitted for your HireLink account (${email}).\n\nReset link: ${resetLink}\nVerification Token: ${resetToken}\n\nIf you did not request this, you can ignore this email.`;
 
       const data = await resend.emails.send({
         from: fromEmail,
         to: [email],
-        replyTo: 'support@hirelink.app',
+        replyTo: 'support@ndangira.rw',
         subject: 'HireLink Security: Password Reset Request',
         html: emailHtml,
         text: textContent
@@ -113,7 +118,7 @@ app.post('/api/send-status-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <onboarding@resend.dev>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <recruitment@ndangira.rw>';
 
     let stageSubject = `Application Update for ${jobTitle}`;
     if (stage === 'shortlisted') stageSubject = `Application Update: Shortlisted for ${jobTitle}`;
@@ -128,7 +133,7 @@ app.post('/api/send-status-email', async (req, res) => {
     const data = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
-      replyTo: 'support@hirelink.app',
+      replyTo: 'support@ndangira.rw',
       subject: `HireLink • ${stageSubject}`,
       html: emailHtml,
       text: textContent
@@ -179,7 +184,7 @@ app.post('/api/send-system-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <onboarding@resend.dev>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <support@ndangira.rw>';
 
     let systemSubject = 'HireLink System Notification';
     if (type === 'institution_disabled') systemSubject = `Workspace Notice: Account Status Update for ${institutionName || 'Institution'}`;
@@ -192,7 +197,7 @@ app.post('/api/send-system-email', async (req, res) => {
     const data = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
-      replyTo: 'support@hirelink.app',
+      replyTo: 'support@ndangira.rw',
       subject: systemSubject,
       html: emailHtml,
       text: textContent
@@ -208,6 +213,66 @@ app.post('/api/send-system-email', async (req, res) => {
     console.error("Error handling system email request:", error);
     return res.status(500).json({
       error: 'Failed to process system email endpoint.',
+      details: error?.message || 'Unknown server error'
+    });
+  }
+});
+
+// API Route: Send Coordinator / Director Outreach Email via Resend
+app.post('/api/send-coordinator-email', async (req, res) => {
+  try {
+    const { recipientEmail, recipientName, subject, message, senderRole, senderName, institutionName, actionUrl } = req.body;
+
+    if (!recipientEmail || !subject || !message) {
+      return res.status(400).json({
+        error: 'Missing required parameters: recipientEmail, subject, or message'
+      });
+    }
+
+    const emailHtml = generateCoordinatorDirectorEmailHtml({
+      recipientEmail,
+      recipientName: recipientName || 'Director',
+      subject,
+      message,
+      senderRole: senderRole || 'Central Coordinator',
+      senderName: senderName || 'HireLink Central Coordinator',
+      institutionName: institutionName || '',
+      actionUrl: actionUrl || 'https://hirelink.rw'
+    });
+
+    const resend = getResendClient();
+
+    if (!resend) {
+      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
+      return res.status(500).json({
+        error: 'Email service is not configured. Please add RESEND_API_KEY to environment variables.'
+      });
+    }
+
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Coordinator <coordinator@ndangira.rw>';
+
+    const textContent = `Dear ${recipientName || 'Director'},\n\nOfficial communication from HireLink Coordinator Team:\n\nSubject: ${subject}\n\n${message}\n\nPlease log in to HireLink at https://hirelink.rw to view details.\n\nHireLink Central Administration`;
+
+    const data = await resend.emails.send({
+      from: fromEmail,
+      to: [recipientEmail],
+      replyTo: 'support@ndangira.rw',
+      subject: `HireLink • ${subject}`,
+      html: emailHtml,
+      text: textContent
+    });
+
+    console.log(`✓ Coordinator outreach email dispatched via Resend to ${recipientEmail}:`, data);
+
+    return res.json({
+      success: true,
+      data,
+      message: `Official outreach email dispatched to ${recipientEmail} via verified domain ndangira.rw.`
+    });
+  } catch (error: any) {
+    console.error("Error handling coordinator email request:", error);
+    return res.status(500).json({
+      error: 'Failed to dispatch coordinator email via Resend API.',
       details: error?.message || 'Unknown server error'
     });
   }

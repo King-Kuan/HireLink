@@ -943,3 +943,274 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
 </body>
 </html>`;
 }
+
+export interface CoordinatorDirectorEmailParams {
+  recipientEmail: string;
+  recipientName?: string;
+  subject: string;
+  message: string;
+  senderRole?: string;
+  senderName?: string;
+  institutionName?: string;
+  actionUrl?: string;
+}
+
+/**
+ * Generates an ultra-clear, mobile-responsive HTML email template for Coordinator/Director outreach.
+ */
+export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirectorEmailParams): string {
+  const {
+    recipientEmail,
+    recipientName = 'Institutional Director',
+    subject,
+    message,
+    senderRole = 'Central Coordinator',
+    senderName = 'HireLink Coordinator',
+    institutionName = '',
+    actionUrl = 'https://hirelink.rw'
+  } = params;
+
+  // Format linebreaks in message safely
+  const formattedMessage = message
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0)
+    .map(line => `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #1e293b;">${line}</p>`)
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink • ${subject}</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #f1f5f9;
+      padding: 32px 12px;
+    }
+    .main-card {
+      max-width: 600px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+    }
+    .header-banner {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      padding: 28px 28px 24px 28px;
+    }
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      border-radius: 10px;
+      display: inline-block;
+      text-align: center;
+      line-height: 40px;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 18px;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    }
+    .brand-title {
+      color: #ffffff;
+      font-size: 19px;
+      font-weight: 900;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .brand-subtitle {
+      color: #93c5fd;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-top: 2px;
+    }
+    .badge-tag {
+      display: inline-block;
+      background-color: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .body-content { padding: 32px 28px; }
+    .subject-box {
+      background-color: #f8fafc;
+      border-left: 4px solid #2563eb;
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-bottom: 24px;
+    }
+    .subject-label {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #64748b;
+      margin: 0 0 4px 0;
+    }
+    .subject-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0;
+    }
+    .greeting {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 0;
+      margin-bottom: 16px;
+    }
+    .message-container {
+      margin: 20px 0 28px 0;
+    }
+    .signature-box {
+      border-top: 1px solid #e2e8f0;
+      padding-top: 20px;
+      margin-top: 28px;
+    }
+    .signature-name {
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0;
+    }
+    .signature-title {
+      font-size: 12px;
+      color: #64748b;
+      margin: 2px 0 0 0;
+    }
+    .cta-container {
+      text-align: center;
+      margin: 28px 0 12px 0;
+    }
+    .btn-primary {
+      display: inline-block;
+      background-color: #2563eb;
+      color: #ffffff !important;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 12px 28px;
+      border-radius: 10px;
+      letter-spacing: 0.3px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    }
+    .footer {
+      background-color: #0f172a;
+      padding: 24px 28px;
+      text-align: center;
+      color: #94a3b8;
+    }
+    .footer-text {
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.6;
+      margin: 0 0 6px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <table role="presentation" width="100%">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <!-- Header Banner -->
+            <div class="header-banner">
+              <table role="presentation" width="100%">
+                <tr>
+                  <td>
+                    <div class="logo-container">
+                      <div class="logo-icon">HL</div>
+                      <div>
+                        <h1 class="brand-title">HireLink</h1>
+                        <div class="brand-subtitle">Central Coordination Hub</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td align="right" valign="top">
+                    <span class="badge-tag">${senderRole.toUpperCase()}</span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Body Content -->
+            <div class="body-content">
+              
+              <!-- Subject Header Box -->
+              <div class="subject-box">
+                <div class="subject-label">Official Communication</div>
+                <h2 class="subject-title">${subject}</h2>
+              </div>
+
+              <h3 class="greeting">Dear ${recipientName}${institutionName ? ` (${institutionName})` : ''},</h3>
+              
+              <div class="message-container">
+                ${formattedMessage}
+              </div>
+
+              <!-- CTA Button -->
+              <div class="cta-container">
+                <a href="${actionUrl}" class="btn-primary" target="_blank">
+                  Open HireLink Dashboard
+                </a>
+              </div>
+
+              <!-- Signature Box -->
+              <div class="signature-box">
+                <p class="signature-name">${senderName}</p>
+                <p class="signature-title">${senderRole} • HireLink Administration</p>
+                <p class="signature-title" style="font-[10px]; color: #94a3b8; margin-top: 4px;">
+                  Direct Email: support@ndangira.rw
+                </p>
+              </div>
+            </div>
+
+            <!-- Corporate Footer -->
+            <div class="footer">
+              <p class="footer-text">
+                <strong style="color: #f8fafc;">HireLink Recruitment & Institutional Platform</strong><br>
+                Official communication sent to ${recipientEmail} via ndangira.rw
+              </p>
+              <p class="footer-text" style="font-size: 10px; color: #64748b; margin: 0;">
+                © ${new Date().getFullYear()} HireLink. All rights reserved.
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}

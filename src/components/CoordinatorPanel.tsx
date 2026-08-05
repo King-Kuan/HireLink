@@ -12,7 +12,8 @@ import {
   addDoc
 } from 'firebase/firestore';
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
-import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
+import { sendSystemNotificationEmail, sendCoordinatorEmail } from '../utils/statusNotificationService';
+import InAppNotificationsBanner from './InAppNotificationsBanner';
 import { GlobalQuestion, Company, ProctoringEvent } from '../types';
 import { isCategoryMatch, normalizeCategory, PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
@@ -83,6 +84,8 @@ export default function CoordinatorPanel() {
   const [contactSubject, setContactSubject] = useState('');
   const [contactMessage, setContactMessage] = useState('');
   const [contactType, setContactType] = useState<'email' | 'phone' | 'portal'>('email');
+  const [disappearingDurationHours, setDisappearingDurationHours] = useState<number>(24);
+  const [isSendingComm, setIsSendingComm] = useState<boolean>(false);
   const [contactHistory, setContactHistory] = useState<any[]>([]);
 
   // Duplicate Check Alert states
@@ -459,28 +462,79 @@ export default function CoordinatorPanel() {
     }
   };
 
-  // Contact Director
+  // Contact Director via Email (Resend API) or In-App Notification Banner with TTL
   const handleSendContactMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactingDirector) return;
+    setIsSendingComm(true);
+
+    const storedUserStr = localStorage.getItem('hirelink_user');
+    const loggedInUser = storedUserStr ? JSON.parse(storedUserStr) : null;
 
     try {
+      let emailStatusMsg = '';
+      
+      // 1. Send via Resend API if email channel selected
+      if (contactType === 'email') {
+        const emailRes = await sendCoordinatorEmail({
+          recipientEmail: contactingDirector.email,
+          recipientName: contactingDirector.name,
+          subject: contactSubject,
+          message: contactMessage,
+          senderRole: 'Central Coordinator',
+          senderName: loggedInUser?.name || 'Central Coordinator',
+          institutionName: contactingDirector.institutionName || ''
+        });
+        emailStatusMsg = emailRes.success 
+          ? `✓ Official email successfully dispatched to ${contactingDirector.email} via verified domain (ndangira.rw).`
+          : `⚠️ Email dispatch notice: ${emailRes.message}`;
+      }
+
+      // 2. Create In-App Notification with TTL if portal channel selected
+      if (contactType === 'portal') {
+        const nowMs = Date.now();
+        const durationMs = (disappearingDurationHours || 24) * 3600 * 1000;
+        const expiresAt = new Date(nowMs + durationMs).toISOString();
+
+        await addDoc(collection(db, 'inapp_notifications'), {
+          title: contactSubject,
+          message: contactMessage,
+          targetUserType: 'specific_director',
+          targetUserId: contactingDirector.id,
+          targetUserEmail: contactingDirector.email,
+          disappearingDurationHours: disappearingDurationHours || 24,
+          createdAt: new Date().toISOString(),
+          expiresAt,
+          createdBy: loggedInUser?.name || 'Central Coordinator',
+          createdByRole: 'coordinator',
+          status: 'active'
+        });
+        emailStatusMsg = `✓ In-App Notification created for ${contactingDirector.name}'s dashboard. (Will auto-disappear in ${disappearingDurationHours} hours)`;
+      }
+
+      // 3. Log to coordinator_communications collection for Admin & Coordinator audit
       await addDoc(collection(db, 'coordinator_communications'), {
         directorId: contactingDirector.id,
         directorName: contactingDirector.name,
         directorEmail: contactingDirector.email,
+        institutionName: contactingDirector.institutionName || '',
         subject: contactSubject,
         message: contactMessage,
         type: contactType,
-        sentAt: new Date().toISOString()
+        disappearingDurationHours: contactType === 'portal' ? disappearingDurationHours : undefined,
+        sentAt: new Date().toISOString(),
+        sentBy: loggedInUser?.name || 'Central Coordinator'
       });
 
       setContactSubject('');
       setContactMessage('');
       setContactingDirector(null);
-      alert("Simulated message sent and logged in the system communication registry successfully!");
-    } catch (err) {
+      alert(emailStatusMsg || "Communication dispatched and logged in official system registry successfully!");
+    } catch (err: any) {
       console.error(err);
+      alert("Error sending message: " + (err?.message || err));
+    } finally {
+      setIsSendingComm(false);
     }
   };
 
@@ -505,6 +559,9 @@ export default function CoordinatorPanel() {
   return (
     <div className="space-y-8" id="coordinator_panel_root">
       
+      {/* Global In-App System Notifications Banner */}
+      <InAppNotificationsBanner />
+
       {/* COORDINATOR NAVIGATION TABS */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none w-full sm:w-auto">
@@ -1167,95 +1224,137 @@ export default function CoordinatorPanel() {
 
       {/* Contact modal overlay */}
       {contactingDirector && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4 animate-scale-in text-xs">
-            <div className="flex justify-between items-start">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-5 animate-scale-in text-sm">
+            <div className="flex justify-between items-start border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-base font-extrabold text-slate-800 dark:text-white">Contact & Support Director</h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">To: {contactingDirector.name} ({contactingDirector.institutionName})</p>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Mail className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                  Contact & Support Director
+                </h3>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
+                  Recipient: <span className="text-slate-800 dark:text-slate-200 font-bold">{contactingDirector.name}</span> ({contactingDirector.institutionName || 'Director'}) — <span className="text-blue-600 font-mono">{contactingDirector.email}</span>
+                </p>
               </div>
               <button 
                 onClick={() => setContactingDirector(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleSendContactMessage} className="space-y-4">
               <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Outreach Channel Type</label>
+                <label className="block font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                  Select Communication Channel
+                </label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setContactType('email')}
-                    className={`py-2 px-3 border rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2.5 px-3 border rounded-xl text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       contactType === 'email' 
-                        ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/20 dark:border-blue-800' 
-                        : 'border-slate-200 text-slate-600 dark:border-slate-800'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100'
                     }`}
                   >
-                    <Mail className="h-3.5 w-3.5" />
-                    <span>Email Outbox</span>
+                    <Mail className="h-4 w-4 shrink-0" />
+                    <span>Send Email</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setContactType('phone')}
-                    className={`py-2 px-3 border rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2.5 px-3 border rounded-xl text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       contactType === 'phone' 
-                        ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/20 dark:border-blue-800' 
-                        : 'border-slate-200 text-slate-600 dark:border-slate-800'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100'
                     }`}
                   >
-                    <PhoneCall className="h-3.5 w-3.5" />
+                    <PhoneCall className="h-4 w-4 shrink-0" />
                     <span>Phone Call</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setContactType('portal')}
-                    className={`py-2 px-3 border rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2.5 px-3 border rounded-xl text-xs font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       contactType === 'portal' 
-                        ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/20 dark:border-blue-800' 
-                        : 'border-slate-200 text-slate-600 dark:border-slate-800'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100'
                     }`}
                   >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    <span>Portal Notification</span>
+                    <MessageSquare className="h-4 w-4 shrink-0" />
+                    <span>In-App Banner</span>
                   </button>
                 </div>
               </div>
 
+              {contactType === 'portal' && (
+                <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-xl p-3.5 space-y-2">
+                  <label className="block font-bold text-xs text-blue-900 dark:text-blue-300">
+                    Disappearing Duration (TTL) for In-App Notification
+                  </label>
+                  <select
+                    value={disappearingDurationHours}
+                    onChange={(e) => setDisappearingDurationHours(Number(e.target.value))}
+                    className="w-full text-xs font-bold px-3 py-2 border border-blue-300 dark:border-blue-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value={1}>1 Hour</option>
+                    <option value={6}>6 Hours</option>
+                    <option value={12}>12 Hours</option>
+                    <option value={24}>24 Hours (1 Day)</option>
+                    <option value={48}>48 Hours (2 Days)</option>
+                    <option value={72}>72 Hours (3 Days)</option>
+                    <option value={168}>7 Days</option>
+                    <option value={720}>30 Days</option>
+                  </select>
+                  <p className="text-[11px] text-blue-800 dark:text-blue-300 font-medium">
+                    This notification will appear prominently on Director <strong className="font-bold text-blue-950 dark:text-white">{contactingDirector.name}</strong>'s dashboard and automatically disappear after {disappearingDurationHours} hours.
+                  </p>
+                </div>
+              )}
+
+              {contactType === 'email' && (
+                <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl p-3 text-[11px] text-emerald-800 dark:text-emerald-300 font-medium flex items-center gap-2">
+                  <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <span>Emails are dispatched via certified domain server (Resend API / <strong>ndangira.rw</strong>) with dark-mode safeHTML styling.</span>
+                </div>
+              )}
+
               <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Subject / Objective</label>
+                <label className="block font-bold text-xs text-slate-700 dark:text-slate-300 mb-1">Subject / Heading</label>
                 <input 
                   type="text" 
                   value={contactSubject}
                   onChange={(e) => setContactSubject(e.target.value)}
-                  placeholder="Verification of academic accreditation / Pricing query"
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100"
+                  placeholder="Institution Accreditation & Question Pool Review"
+                  className="w-full text-sm px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-blue-500 outline-none transition-all shadow-xs"
                   required
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Communication details</label>
+                <label className="block font-bold text-xs text-slate-700 dark:text-slate-300 mb-1">Message Body</label>
                 <textarea 
                   value={contactMessage}
                   onChange={(e) => setContactMessage(e.target.value)}
                   rows={4}
-                  placeholder="Enter logs of what was discussed or the email text to simulate dispatch..."
-                  className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 text-slate-100 font-mono"
+                  placeholder="Write clear instructions or notes for the director..."
+                  className="w-full text-sm px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-blue-500 outline-none transition-all shadow-xs"
                   required
                 />
               </div>
 
-              <button
-                type="submit"
-                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
-              >
-                <Send className="h-4 w-4" />
-                <span>Simulate Dispatch & Update Logs</span>
-              </button>
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={isSendingComm}
+                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-md transition-all text-sm"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>{isSendingComm ? 'Dispatching Communication...' : 'Dispatch Message & Save Registry Log'}</span>
+                </button>
+              </div>
             </form>
           </div>
         </div>

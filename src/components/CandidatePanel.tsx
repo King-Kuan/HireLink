@@ -96,6 +96,7 @@ import {
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
+import InAppNotificationsBanner from './InAppNotificationsBanner';
 
 interface CandidatePanelProps {
   candidateId: string;
@@ -2199,6 +2200,9 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   return (
     <div className="space-y-8" id="candidate_panel_root">
 
+      {/* Global In-App Notifications Banner */}
+      <InAppNotificationsBanner />
+
       {/* Psychometric Exam Score Results Modal */}
       {completedQuizResult && (
         <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
@@ -2346,6 +2350,29 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               <span>🚫 Application Submission Blocked:</span>
               <span>You cannot submit job applications or attend psychometric/technical exams.</span>
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Candidate Rejection Lockout Notice Banner */}
+      {!profile?.banned && applications.some(a => a.stage === 'rejected' && a.appealStatus !== 'approved') && (
+        <div className="bg-amber-500/10 border-2 border-amber-500/40 rounded-2xl p-5 text-amber-900 dark:text-amber-200 flex items-start gap-4 shadow-sm animate-fadeIn">
+          <AlertOctagon className="h-7 w-7 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h4 className="font-extrabold text-sm uppercase tracking-wider text-amber-800 dark:text-amber-300">
+              ⛔ RE-ATTEMPT LOCKOUT ACTIVE
+            </h4>
+            <p className="text-xs leading-relaxed font-medium">
+              You have an application marked as <strong>Rejected</strong>. Per evaluation standards, candidates marked as rejected are strictly locked out from re-attempting or applying to vacancies until an official appeal is submitted and approved by the Board of Directors.
+            </p>
+            <div className="pt-2 flex items-center gap-3">
+              <button
+                onClick={() => setActiveCandidateTab('applications')}
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all cursor-pointer shadow-sm"
+              >
+                Go to My Applications & Submit Appeal
+              </button>
+            </div>
           </div>
         </div>
       )}

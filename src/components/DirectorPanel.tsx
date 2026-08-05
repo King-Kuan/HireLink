@@ -16,6 +16,7 @@ import { db } from '../firebase';
 import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
+import InAppNotificationsBanner from './InAppNotificationsBanner';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import { 
   Users, 
@@ -740,6 +741,9 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   return (
     <div className="space-y-8" id="director_panel_root">
       
+      {/* Global In-App System Notifications Banner */}
+      <InAppNotificationsBanner />
+
       {/* 1. Header & Overview stats */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">

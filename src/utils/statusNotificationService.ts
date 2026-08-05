@@ -126,3 +126,65 @@ export async function sendSystemNotificationEmail(params: SendSystemEmailParams)
   }
 }
 
+export interface SendCoordinatorEmailParams {
+  recipientEmail: string;
+  recipientName?: string;
+  subject: string;
+  message: string;
+  senderRole?: string;
+  senderName?: string;
+  institutionName?: string;
+  actionUrl?: string;
+}
+
+/**
+ * Dispatches an official email to Directors / Institution staff via Resend API using verified ndangira.rw domain.
+ */
+export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): Promise<{
+  success: boolean;
+  message: string;
+  data?: any;
+}> {
+  if (!params.recipientEmail || !params.recipientEmail.includes('@')) {
+    return { success: false, message: 'Invalid recipient email address.' };
+  }
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
+
+  try {
+    const response = await fetch('/api/send-coordinator-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        recipientEmail: params.recipientEmail.trim().toLowerCase(),
+        recipientName: params.recipientName || 'Director',
+        subject: params.subject,
+        message: params.message,
+        senderRole: params.senderRole || 'Central Coordinator',
+        senderName: params.senderName || 'HireLink Coordinator',
+        institutionName: params.institutionName || '',
+        actionUrl: params.actionUrl || origin
+      })
+    });
+
+    const responseText = await response.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      console.warn('Non-JSON response from /api/send-coordinator-email:', responseText);
+    }
+
+    if (response.ok && data.success) {
+      return { success: true, message: data.message || 'Email sent via Resend API.', data: data.data };
+    } else {
+      return { success: false, message: data.error || 'Failed to dispatch email.' };
+    }
+  } catch (err: any) {
+    console.warn('Network error calling /api/send-coordinator-email:', err?.message || err);
+    return { success: false, message: 'Network error during email dispatch.' };
+  }
+}
+
