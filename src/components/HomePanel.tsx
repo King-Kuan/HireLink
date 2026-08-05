@@ -79,8 +79,9 @@ function DeadlineCountdown({ deadlineStr }: { deadlineStr: string }) {
   return (
     <div className="flex flex-col space-y-0.5">
       <span className="text-slate-700 dark:text-slate-300 font-bold">{new Date(deadlineStr).toLocaleDateString()}</span>
-      <span className="text-rose-500 font-black font-mono text-[9px] uppercase tracking-wider animate-pulse">
-        ⏳ {timeLeft.days}d {timeLeft.hours}h {timeLeft.minutes}m {timeLeft.seconds}s left
+      <span className="text-rose-500 font-bold font-mono text-[9px] uppercase tracking-wider animate-pulse flex items-center gap-1">
+        <Clock className="h-3 w-3 shrink-0" />
+        <span>{timeLeft.days}d {timeLeft.hours}h {timeLeft.minutes}m {timeLeft.seconds}s left</span>
       </span>
     </div>
   );
@@ -329,14 +330,17 @@ export default function HomePanel({
 
             {/* System Highlights Pills */}
             <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-bold text-slate-200 flex items-center gap-1.5">
-                🛡️ AI Anti-Cheat
+              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-semibold text-slate-200 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                <span>AI Anti-Cheat Telemetry</span>
               </span>
-              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-bold text-slate-200 flex items-center gap-1.5">
-                📜 Verified Diplomas
+              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-semibold text-slate-200 flex items-center gap-1.5">
+                <Award className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <span>Verified Diplomas</span>
               </span>
-              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-bold text-slate-200 flex items-center gap-1.5">
-                📁 Sealed ZIP Dossiers
+              <span className="bg-slate-800/80 border border-slate-700/80 px-2.5 py-1 rounded-lg font-semibold text-slate-200 flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Sealed ZIP Dossiers</span>
               </span>
             </div>
 
@@ -502,23 +506,28 @@ export default function HomePanel({
                 <div className="space-y-1.5 pt-1.5">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Recruiter-Set Criteria:</p>
                   <div className="flex flex-wrap gap-1.5">
-                    <span className="text-[10px] bg-rose-50/70 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 px-2 py-1 rounded-lg font-bold border border-rose-100/50 dark:border-rose-900/40 flex items-center gap-1">
-                      💼 {job.employmentType || 'Under-Contract'}
+                    <span className="text-[10px] bg-rose-50/70 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 px-2 py-1 rounded-lg font-semibold border border-rose-100/50 dark:border-rose-900/40 flex items-center gap-1.5">
+                      <Briefcase className="h-3 w-3 shrink-0 text-rose-600 dark:text-rose-400" />
+                      <span>{job.employmentType || 'Under-Contract'}</span>
                     </span>
-                    <span className="text-[10px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 px-2 py-1 rounded-lg font-bold border border-indigo-100/50 dark:border-indigo-900/40 flex items-center gap-1">
-                      🎓 {job.requiredCertificate}
+                    <span className="text-[10px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 px-2 py-1 rounded-lg font-semibold border border-indigo-100/50 dark:border-indigo-900/40 flex items-center gap-1.5">
+                      <GraduationCap className="h-3 w-3 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                      <span>{job.requiredCertificate}</span>
                     </span>
                     {job.psychometricRequired ? (
-                      <span className="text-[10px] bg-amber-50/75 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2 py-1 rounded-lg font-bold border border-amber-100/50 dark:border-amber-900/40 flex items-center gap-1">
-                        🧠 Psychometrics (Min: {job.psychometricConfig?.passScore || 60}%)
+                      <span className="text-[10px] bg-amber-50/75 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2 py-1 rounded-lg font-semibold border border-amber-100/50 dark:border-amber-900/40 flex items-center gap-1.5">
+                        <Sparkles className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>Psychometrics ({job.psychometricConfig?.passScore || 60}% Pass)</span>
                       </span>
                     ) : (
-                      <span className="text-[10px] bg-slate-50/75 dark:bg-slate-950/45 text-slate-600 dark:text-slate-400 px-2 py-1 rounded-lg font-bold border border-slate-200 dark:border-slate-800 flex items-center gap-1">
-                        🧠 No Psychometrics
+                      <span className="text-[10px] bg-slate-50/75 dark:bg-slate-950/45 text-slate-600 dark:text-slate-400 px-2 py-1 rounded-lg font-semibold border border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
+                        <Sparkles className="h-3 w-3 shrink-0 text-slate-400" />
+                        <span>No Psychometrics</span>
                       </span>
                     )}
-                    <span className="text-[10px] bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-2 py-1 rounded-lg font-bold border border-emerald-100/50 dark:border-emerald-900/40 flex items-center gap-1">
-                      📝 Exam (Min: {job.examPassScore || 70}%)
+                    <span className="text-[10px] bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-2 py-1 rounded-lg font-semibold border border-emerald-100/50 dark:border-emerald-900/40 flex items-center gap-1.5">
+                      <FileText className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>Exam ({job.examPassScore || 70}% Pass)</span>
                     </span>
                   </div>
                 </div>
