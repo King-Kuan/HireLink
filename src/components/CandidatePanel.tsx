@@ -68,6 +68,8 @@ import {
   Camera, 
   Mic, 
   ShieldAlert, 
+  ShieldCheck,
+  Lock,
   Play, 
   Cpu, 
   Send, 
@@ -221,6 +223,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   
   // National ID Card & References states
   const [idCardNumber, setIdCardNumber] = useState('');
+  const [idCardApproved, setIdCardApproved] = useState(false);
   const [references, setReferences] = useState<CandidateReference[]>([]);
   const [refName, setRefName] = useState('');
   const [refRelationship, setRefRelationship] = useState('');
@@ -479,6 +482,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setEducations(cData.educations || []);
           setFamilyMembers(cData.familyMembers || []);
           setIdCardNumber(cData.idCardNumber || '');
+          setIdCardApproved(cData.idCardApproved || false);
           setReferences(cData.references || []);
           setCandidateLanguages(cData.languages || []);
           setIsProfileFormExpanded(!cData.profileComplete);
@@ -777,7 +781,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         experiences: experiences,
         educations: educations,
         certificates: sortedCerts,
-        idCardNumber: idCardNumber.trim(),
+        idCardNumber: (profile?.idCardApproved || idCardApproved) ? (profile.idCardNumber || idCardNumber.trim()) : idCardNumber.trim(),
+        idCardApproved: profile?.idCardApproved || idCardApproved || false,
         references: references,
         languages: candidateLanguages,
         profileComplete: true
@@ -789,6 +794,53 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setIsUpdatingProfile(false);
     } catch (err) {
       console.error(err);
+      setIsUpdatingProfile(false);
+    }
+  };
+
+  // Candidate approves & locks National ID Card Number at no cost
+  const handleApproveIdCard = async () => {
+    if (!profile) return;
+    if (!idCardNumber.trim()) {
+      alert("⚠️ Please enter your National ID Card Number before approving.");
+      return;
+    }
+
+    setIsUpdatingProfile(true);
+    try {
+      const q = query(
+        collection(db, 'candidates'),
+        where('idCardNumber', '==', idCardNumber.trim())
+      );
+      const qSnap = await getDocs(q);
+      let duplicateFound = false;
+      qSnap.forEach((docSnap) => {
+        if (docSnap.id !== profile.id) {
+          duplicateFound = true;
+        }
+      });
+
+      if (duplicateFound) {
+        alert("⛔ DUPLICATE ID CARD NUMBER: This National ID Card Number is already registered under another candidate account. Account cannot be approved with a duplicate ID number.");
+        setIsUpdatingProfile(false);
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const updated: Partial<Candidate> = {
+        idCardNumber: idCardNumber.trim(),
+        idCardApproved: true,
+        idCardApprovedAt: now
+      };
+
+      await updateDoc(doc(db, 'candidates', profile.id), updated);
+      setProfile(prev => prev ? { ...prev, ...updated } as Candidate : null);
+      setIdCardApproved(true);
+      alert("✓ National ID Card Number Confirmed & Approved! Your National ID number is now permanently locked at no cost.");
+    } catch (err) {
+      console.error("Error approving ID card:", err);
+      alert("Failed to approve National ID Card. Please try again.");
+    } finally {
       setIsUpdatingProfile(false);
     }
   };
@@ -865,6 +917,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   // Upload file through helper
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'idCardUrl' | 'certificateUrl' | 'cvUrl' | 'passportPhotoUrl') => {
     if (!profile) return;
+    if (field === 'idCardUrl' && (profile.idCardApproved || idCardApproved)) {
+      alert("🔒 ID Card Locked: Your National ID Card details have been confirmed and locked. They cannot be modified or replaced.");
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -888,6 +944,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   // Clear simulated/real upload
   const handleFileClear = async (field: 'idCardUrl' | 'certificateUrl' | 'cvUrl' | 'passportPhotoUrl') => {
     if (!profile) return;
+    if (field === 'idCardUrl' && (profile.idCardApproved || idCardApproved)) {
+      alert("🔒 ID Card Locked: Your National ID Card details have been confirmed and locked. They cannot be removed.");
+      return;
+    }
     try {
       const updated: Partial<Candidate> = {
         [field]: ''
@@ -1049,6 +1109,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       !!candidateName.trim() &&
       !!candidatePhone.trim() &&
       !!idCardNumber.trim() &&
+      !!(profile.idCardApproved || idCardApproved) &&
       !!gender.trim() &&
       references.length >= 3 &&
       candidateCertificates.length > 0 &&
@@ -1074,8 +1135,30 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       alert("⛔ ACCOUNT BANNED: Your account has been automatically banned due to a duplicate National ID Card Number registration. You cannot apply for jobs.");
       return;
     }
+
+    // Check if candidate already has an application for this vacancy and enforce rejection re-attempt rules
+    const existingApp = applications.find(a => a.jobId === job.id);
+    if (existingApp) {
+      if (existingApp.stage === 'rejected' && existingApp.appealStatus !== 'approved') {
+        alert("⛔ RE-ATTEMPT RESTRICTED: Your application for this vacancy was marked as rejected. You cannot re-apply or re-attempt unless an official appeal claim has been submitted and approved by management.");
+        return;
+      }
+      if (existingApp.stage === 'rejected' && existingApp.appealStatus === 'approved') {
+        alert("✓ APPEAL APPROVED: Your appeal claim for this vacancy was approved! Please navigate to your 'My Applications' tab and click 'Retake Psychometric Assessment Now' to start your re-attempt.");
+        setActiveCandidateTab('applications');
+        return;
+      }
+      alert("⚠️ You have already submitted an active application for this position.");
+      return;
+    }
+
     if (!idCardNumber.trim()) {
       alert("⚠️ National ID Card Number is required. Please edit your profile and specify your ID Card Number before applying.");
+      setIsProfileFormExpanded(true);
+      return;
+    }
+    if (!profile.idCardApproved && !idCardApproved) {
+      alert("⚠️ National ID Confirmation Required: You must confirm & approve that your provided National ID Card Number is true and accurate before applying for jobs. You can approve it in your Profile section at no cost.");
       setIsProfileFormExpanded(true);
       return;
     }
@@ -2326,7 +2409,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                   <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 text-xs">
                     <p className="text-slate-600"><strong className="text-slate-800">Full Name:</strong> {candidateName || profile?.name}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Phone:</strong> {candidatePhone || profile?.phone}</p>
-                    <p className="text-slate-600"><strong className="text-slate-800">National ID Card No:</strong> <span className="font-mono font-bold text-slate-800">{idCardNumber || profile?.idCardNumber || 'Not set'}</span></p>
+                    <p className="text-slate-600 flex items-center gap-1.5 flex-wrap">
+                      <strong className="text-slate-800">National ID Card No:</strong> 
+                      <span className="font-mono font-bold text-slate-800">{idCardNumber || profile?.idCardNumber || 'Not set'}</span>
+                      {(profile?.idCardApproved || idCardApproved) ? (
+                        <span className="text-[10px] bg-emerald-100 text-emerald-800 font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                          <Lock className="h-3 w-3" /> Approved & Locked
+                        </span>
+                      ) : (
+                        <span className="text-[10px] bg-amber-100 text-amber-800 font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                          <AlertTriangle className="h-3 w-3" /> Pending Confirmation (Free)
+                        </span>
+                      )}
+                    </p>
                     <p className="text-slate-600"><strong className="text-slate-800">Gender:</strong> {gender || profile?.gender || 'Not set'}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Date of Birth:</strong> {candidateDob || 'Not set'} {candidateDob && `(Age: ${calculateAge(candidateDob)})`}</p>
                     <p className="text-slate-600"><strong className="text-slate-800">Marital Status:</strong> {maritalStatus || 'Not set'}</p>
@@ -2551,20 +2646,73 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 </p>
                 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    National ID Card Number <span className="text-rose-600 font-bold">* (Unique - Mandatory)</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      National ID Card Number <span className="text-rose-600 font-bold">* (Unique - Mandatory)</span>
+                    </label>
+                    {(profile?.idCardApproved || idCardApproved) && (
+                      <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                        <Lock className="h-3 w-3" /> Approved & Locked
+                      </span>
+                    )}
+                  </div>
                   <input 
                     type="text" 
                     value={idCardNumber} 
                     onChange={(e) => setIdCardNumber(e.target.value)} 
-                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 bg-slate-50/30 font-mono font-bold"
+                    disabled={profile?.idCardApproved || idCardApproved}
+                    readOnly={profile?.idCardApproved || idCardApproved}
+                    className={`w-full text-xs px-3 py-2 border rounded-xl focus:outline-none font-mono font-bold ${
+                      (profile?.idCardApproved || idCardApproved)
+                        ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 text-slate-700 dark:text-slate-300 cursor-not-allowed'
+                        : 'border-slate-200 focus:border-blue-500 bg-slate-50/30'
+                    }`}
                     placeholder="1 1990 8 0000000 0 00"
                     required
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    🔒 Unique identifier. The system automatically bans accounts that share duplicate ID Card Numbers.
-                  </p>
+
+                  {(profile?.idCardApproved || idCardApproved) ? (
+                    <div className="bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 flex items-center justify-between gap-2 mt-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <div>
+                          <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">National ID Card Approved & Sealed</p>
+                          <p className="text-[10px] text-emerald-700 dark:text-emerald-300">
+                            Your National ID Card Number is confirmed true & accurate, and is permanently locked from editing at no cost.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 px-2.5 py-1 rounded-lg font-extrabold shrink-0 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
+                        <Lock className="h-3 w-3" /> LOCKED
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mt-2 space-y-2.5">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="text-xs text-amber-900 dark:text-amber-200">
+                          <p className="font-bold">National ID Confirmation Required (Free of Charge)</p>
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                            You are required to confirm and approve that your provided National ID Card Number is true and accurate. Approval is completely free (At No Cost) and will lock your ID number to prevent future edits.
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleApproveIdCard}
+                        disabled={!idCardNumber.trim() || isUpdatingProfile}
+                        className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
+                          idCardNumber.trim() 
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white' 
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>Confirm & Approve ID Card Number (Free - At No Cost)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -3154,24 +3302,35 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         >
                           <Eye className="h-3 w-3" /> View / Download
                         </a>
-                        <span className="text-slate-300">|</span>
-                        <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
-                          <RefreshCw className="h-3 w-3" /> Replace
-                          <input 
-                            type="file" 
-                            onChange={(e) => handleFileUpload(e, 'idCardUrl')} 
-                            className="hidden" 
-                            accept="image/*,application/pdf"
-                          />
-                        </label>
-                        <span className="text-slate-300">|</span>
-                        <button 
-                          type="button" 
-                          onClick={() => handleFileClear('idCardUrl')} 
-                          className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
-                        >
-                          <Trash2 className="h-3 w-3" /> Clear
-                        </button>
+                        {(profile?.idCardApproved || idCardApproved) ? (
+                          <>
+                            <span className="text-slate-300">|</span>
+                            <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-0.5">
+                              <Lock className="h-3 w-3" /> Sealed & Locked
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-slate-300">|</span>
+                            <label className="text-indigo-600 hover:text-indigo-700 cursor-pointer font-bold hover:underline flex items-center gap-0.5">
+                              <RefreshCw className="h-3 w-3" /> Replace
+                              <input 
+                                type="file" 
+                                onChange={(e) => handleFileUpload(e, 'idCardUrl')} 
+                                className="hidden" 
+                                accept="image/*,application/pdf"
+                              />
+                            </label>
+                            <span className="text-slate-300">|</span>
+                            <button 
+                              type="button" 
+                              onClick={() => handleFileClear('idCardUrl')} 
+                              className="text-rose-500 hover:text-rose-600 font-bold hover:underline cursor-pointer focus:outline-none flex items-center gap-0.5"
+                            >
+                              <Trash2 className="h-3 w-3" /> Clear
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                     {!profile?.idCardUrl && !uploadProgress['idCardUrl'] && (

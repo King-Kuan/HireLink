@@ -262,6 +262,8 @@ export interface Candidate {
   phone: string;
   idCardUrl: string;
   idCardNumber?: string;
+  idCardApproved?: boolean;
+  idCardApprovedAt?: string;
   certificateUrl: string;
   certificateName: string;
   cvUrl: string;
