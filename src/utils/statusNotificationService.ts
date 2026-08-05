@@ -145,8 +145,16 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
   message: string;
   data?: any;
 }> {
-  if (!params.recipientEmail || !params.recipientEmail.includes('@')) {
+  const recipientEmail = (params.recipientEmail || '').trim().toLowerCase();
+  const subject = (params.subject || '').trim();
+  const message = (params.message || '').trim();
+
+  if (!recipientEmail || !recipientEmail.includes('@')) {
     return { success: false, message: 'Invalid recipient email address.' };
+  }
+
+  if (!subject || !message) {
+    return { success: false, message: 'Subject and message body are required for email dispatch.' };
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
@@ -158,13 +166,13 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        recipientEmail: params.recipientEmail.trim().toLowerCase(),
-        recipientName: params.recipientName || 'Director',
-        subject: params.subject,
-        message: params.message,
-        senderRole: params.senderRole || 'Central Coordinator',
-        senderName: params.senderName || 'HireLink Coordinator',
-        institutionName: params.institutionName || '',
+        recipientEmail,
+        recipientName: (params.recipientName || 'Director').trim(),
+        subject,
+        message,
+        senderRole: (params.senderRole || 'Central Coordinator').trim(),
+        senderName: (params.senderName || 'HireLink Coordinator').trim(),
+        institutionName: (params.institutionName || '').trim(),
         actionUrl: params.actionUrl || origin
       })
     });
@@ -180,7 +188,7 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
     if (response.ok && data.success) {
       return { success: true, message: data.message || 'Email sent via Resend API.', data: data.data };
     } else {
-      return { success: false, message: data.error || 'Failed to dispatch email.' };
+      return { success: false, message: data.error || data.message || 'Failed to dispatch email via Resend API.' };
     }
   } catch (err: any) {
     console.warn('Network error calling /api/send-coordinator-email:', err?.message || err);

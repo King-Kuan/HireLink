@@ -474,60 +474,79 @@ export default function CoordinatorPanel() {
     try {
       let emailStatusMsg = '';
       
+      const durationHours = Number(disappearingDurationHours) && !isNaN(Number(disappearingDurationHours)) 
+        ? Number(disappearingDurationHours) 
+        : 24;
+
+      const targetEmail = (contactingDirector.email || '').trim().toLowerCase();
+      const targetName = (contactingDirector.name || 'Director').trim();
+      const cleanSubject = (contactSubject || 'HireLink Official Communication').trim();
+      const cleanMessage = (contactMessage || '').trim();
+
+      if (!targetEmail || !targetEmail.includes('@')) {
+        alert('Invalid director email address.');
+        setIsSendingComm(false);
+        return;
+      }
+
+      if (!cleanSubject || !cleanMessage) {
+        alert('Subject and Message body are required.');
+        setIsSendingComm(false);
+        return;
+      }
+
       // 1. Send via Resend API if email channel selected
       if (contactType === 'email') {
         const emailRes = await sendCoordinatorEmail({
-          recipientEmail: contactingDirector.email,
-          recipientName: contactingDirector.name,
-          subject: contactSubject,
-          message: contactMessage,
+          recipientEmail: targetEmail,
+          recipientName: targetName,
+          subject: cleanSubject,
+          message: cleanMessage,
           senderRole: 'Central Coordinator',
           senderName: loggedInUser?.name || 'Central Coordinator',
           institutionName: contactingDirector.institutionName || ''
         });
         emailStatusMsg = emailRes.success 
-          ? `✓ Official email successfully dispatched to ${contactingDirector.email} via verified domain (ndangira.rw).`
+          ? `✓ Official email successfully dispatched to ${targetEmail} via verified domain (ndangira.rw).`
           : `⚠️ Email dispatch notice: ${emailRes.message}`;
       }
 
       // 2. Create In-App Notification with TTL if portal channel selected
       if (contactType === 'portal') {
         const nowMs = Date.now();
-        const durationMs = (disappearingDurationHours || 24) * 3600 * 1000;
+        const durationMs = durationHours * 3600 * 1000;
         const expiresAt = new Date(nowMs + durationMs).toISOString();
 
         await addDoc(collection(db, 'inapp_notifications'), {
-          title: contactSubject,
-          message: contactMessage,
+          title: cleanSubject,
+          message: cleanMessage,
           targetUserType: 'specific_director',
-          targetUserId: contactingDirector.id,
-          targetUserEmail: contactingDirector.email,
-          disappearingDurationHours: disappearingDurationHours || 24,
+          targetUserId: contactingDirector.id || '',
+          targetUserEmail: targetEmail,
+          disappearingDurationHours: durationHours,
           createdAt: new Date().toISOString(),
           expiresAt,
           createdBy: loggedInUser?.name || 'Central Coordinator',
           createdByRole: 'coordinator',
-          status: 'active'
+          status: 'active',
+          overwrittenByAdmin: false
         });
-        emailStatusMsg = `✓ In-App Notification created for ${contactingDirector.name}'s dashboard. (Will auto-disappear in ${disappearingDurationHours} hours)`;
+        emailStatusMsg = `✓ In-App Notification created for ${targetName}'s dashboard. (Will auto-disappear in ${durationHours} hours)`;
       }
 
       // 3. Log to coordinator_communications collection for Admin & Coordinator audit
-      const commPayload: any = {
-        directorId: contactingDirector.id,
-        directorName: contactingDirector.name,
-        directorEmail: contactingDirector.email,
+      const commPayload = {
+        directorId: contactingDirector.id || '',
+        directorName: targetName,
+        directorEmail: targetEmail,
         institutionName: contactingDirector.institutionName || '',
-        subject: contactSubject,
-        message: contactMessage,
-        type: contactType,
+        subject: cleanSubject,
+        message: cleanMessage,
+        type: contactType || 'email',
+        disappearingDurationHours: durationHours,
         sentAt: new Date().toISOString(),
         sentBy: loggedInUser?.name || 'Central Coordinator'
       };
-
-      if (contactType === 'portal') {
-        commPayload.disappearingDurationHours = disappearingDurationHours || 24;
-      }
 
       await addDoc(collection(db, 'coordinator_communications'), commPayload);
 

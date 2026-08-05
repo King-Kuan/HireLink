@@ -282,7 +282,14 @@ app.post('/api/send-system-email', async (req, res) => {
 // API Route: Send Coordinator / Director Outreach Email via Resend
 app.post('/api/send-coordinator-email', async (req, res) => {
   try {
-    const { recipientEmail, recipientName, subject, message, senderRole, senderName, institutionName, actionUrl } = req.body;
+    const recipientEmail = (req.body.recipientEmail || '').trim().toLowerCase();
+    const recipientName = (req.body.recipientName || 'Director').trim();
+    const subject = (req.body.subject || '').trim();
+    const message = (req.body.message || '').trim();
+    const senderRole = (req.body.senderRole || 'Central Coordinator').trim();
+    const senderName = (req.body.senderName || 'HireLink Central Coordinator').trim();
+    const institutionName = (req.body.institutionName || '').trim();
+    const actionUrl = (req.body.actionUrl || 'https://hirelink.rw').trim();
 
     if (!recipientEmail || !subject || !message) {
       return res.status(400).json({
@@ -292,13 +299,13 @@ app.post('/api/send-coordinator-email', async (req, res) => {
 
     const emailHtml = generateCoordinatorDirectorEmailHtml({
       recipientEmail,
-      recipientName: recipientName || 'Director',
+      recipientName,
       subject,
       message,
-      senderRole: senderRole || 'Central Coordinator',
-      senderName: senderName || 'HireLink Central Coordinator',
-      institutionName: institutionName || '',
-      actionUrl: actionUrl || 'https://hirelink.rw'
+      senderRole,
+      senderName,
+      institutionName,
+      actionUrl
     });
 
     const resend = getResendClient();
@@ -314,7 +321,7 @@ app.post('/api/send-coordinator-email', async (req, res) => {
 
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Coordinator <coordinator@ndangira.rw>';
 
-    const textContent = `Dear ${recipientName || 'Director'},\n\nOfficial communication from HireLink Coordinator Team:\n\nSubject: ${subject}\n\n${message}\n\nPlease log in to HireLink at https://hirelink.rw to view details.\n\nHireLink Central Administration`;
+    const textContent = `Dear ${recipientName},\n\nOfficial communication from HireLink Coordinator Team:\n\nSubject: ${subject}\n\n${message}\n\nPlease log in to HireLink at https://hirelink.rw to view details.\n\nHireLink Central Administration`;
 
     let response = await resend.emails.send({
       from: fromEmail,
