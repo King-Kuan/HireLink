@@ -513,7 +513,7 @@ export default function CoordinatorPanel() {
       }
 
       // 3. Log to coordinator_communications collection for Admin & Coordinator audit
-      await addDoc(collection(db, 'coordinator_communications'), {
+      const commPayload: any = {
         directorId: contactingDirector.id,
         directorName: contactingDirector.name,
         directorEmail: contactingDirector.email,
@@ -521,10 +521,15 @@ export default function CoordinatorPanel() {
         subject: contactSubject,
         message: contactMessage,
         type: contactType,
-        disappearingDurationHours: contactType === 'portal' ? disappearingDurationHours : undefined,
         sentAt: new Date().toISOString(),
         sentBy: loggedInUser?.name || 'Central Coordinator'
-      });
+      };
+
+      if (contactType === 'portal') {
+        commPayload.disappearingDurationHours = disappearingDurationHours || 24;
+      }
+
+      await addDoc(collection(db, 'coordinator_communications'), commPayload);
 
       setContactSubject('');
       setContactMessage('');

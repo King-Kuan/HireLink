@@ -137,6 +137,11 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // In-app system notification banners
+    match /inapp_notifications/{notifId} {
+      allow read, write: if true;
+    }
+
     // Root-level applications (e.g. for Admin monitoring)
     match /applications/{appId} {
       allow read, write: if true;
