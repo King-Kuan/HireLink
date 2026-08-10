@@ -118,7 +118,7 @@ export default function PasswordResetModal({
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-white tracking-tight">HireLink Password Reset</h3>
+            <h3 className="text-base font-bold text-white tracking-tight">Ireme SchoolHub Password Reset</h3>
             <p className="text-xs text-slate-400">High-Security Bcrypt Auth Encryption</p>
           </div>
         </div>
@@ -135,7 +135,7 @@ export default function PasswordResetModal({
         {step === 'request' && (
           <form onSubmit={handleRequestReset} className="space-y-4 text-xs">
             <p className="text-slate-300 leading-relaxed">
-              Enter the email address associated with your HireLink account. We will send you a password reset link to create a new password.
+              Enter the email address associated with your Ireme SchoolHub account. We will send you a password reset link to create a new password.
             </p>
 
             <div className="space-y-1">
@@ -196,7 +196,7 @@ export default function PasswordResetModal({
             <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-[11px] text-slate-400 space-y-1">
               <p className="font-semibold text-slate-300">💡 Next Steps:</p>
               <ul className="list-disc list-inside space-y-1 text-slate-400">
-                <li>Check your email inbox for a message from <strong>HireLink Security</strong>.</li>
+                <li>Check your email inbox for a message from <strong>Ireme SchoolHub Security</strong>.</li>
                 <li>Click the <strong>Reset Password Now</strong> button or direct link inside the email.</li>
                 <li>If you don't see it, check your spam or junk folder.</li>
               </ul>
@@ -300,7 +300,7 @@ export default function PasswordResetModal({
             <h4 className="text-base font-bold text-white">Password Updated Successfully!</h4>
 
             <p className="text-slate-300 text-xs leading-relaxed">
-              Your password has been securely updated using high-security Bcrypt technology. You can now log in to your HireLink account with your new password.
+              Your password has been securely updated using high-security Bcrypt technology. You can now log in to your Ireme SchoolHub account with your new password.
             </p>
 
             <button

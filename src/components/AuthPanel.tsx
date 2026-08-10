@@ -148,7 +148,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
 
             // Yes! This is a pre-created staff/recruiter claiming their account for the first time.
             if (password.length < 6) {
-              setError(`Welcome ${uData.role.toUpperCase()}! Please set a secure password (at least 6 characters) to claim your HireLink account and sign in.`);
+              setError(`Welcome ${uData.role.toUpperCase()}! Please set a secure password (at least 6 characters) to claim your Ireme SchoolHub account and sign in.`);
               setLoading(false);
               return;
             }
@@ -682,7 +682,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
             >
               <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/50 rounded-full text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">
                 <ShieldCheck className="h-3.5 w-3.5 text-indigo-500" />
-                <span>HireLink Proctored Workspace</span>
+                <span>Ireme SchoolHub Proctored Workspace</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto leading-relaxed font-normal">
                 {isLogin 

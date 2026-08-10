@@ -55,12 +55,12 @@ export default async function handler(req: any, res: any) {
     }
 
     const resend = new Resend(apiKey.trim());
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <noreply@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Security <noreply@ndangira.rw>';
 
     const data = await resend.emails.send({
       from: fromEmail,
       to: [email],
-      subject: '🔐 HireLink Security: Reset Your Password',
+      subject: '🔐 Ireme SchoolHub Security: Reset Your Password',
       html: emailHtml
     });
 

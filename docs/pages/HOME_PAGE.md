@@ -1,7 +1,7 @@
 # Page Documentation: Public Home & Landing Portal
 
 ## Overview
-The **Home Panel** (`/src/components/HomePanel.tsx`) serves as the public gateway for the HireLink platform. It presents published vacancies, institutional registries, candidate sign-up pathways, and platform capability overviews.
+The **Home Panel** (`/src/components/HomePanel.tsx`) serves as the public gateway for the Ireme SchoolHub platform. It presents published vacancies, institutional registries, candidate sign-up pathways, and platform capability overviews.
 
 ---
 

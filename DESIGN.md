@@ -1,13 +1,13 @@
-# HireLink UI/UX Design System & Principles
+# Ireme SchoolHub UI/UX Design System & Principles
 
 ## Executive Summary
-This document outlines the visual identity, interaction design, typographic hierarchy, and UI architecture for the **HireLink** platform (`ndangira.rw`). The design system prioritizes professional clarity, readability, institutional authority, and responsive performance across all device viewports.
+This document outlines the visual identity, interaction design, typographic hierarchy, and UI architecture for the **Ireme SchoolHub** platform (`ndangira.rw`). The design system prioritizes professional clarity, readability, institutional authority, and responsive performance across all device viewports.
 
 ---
 
 ## 1. Core Visual Philosophy: "Anti-Slop" Craftsmanship
 
-HireLink enforces strict quality rules to eliminate generic, low-effort AI visual patterns:
+Ireme SchoolHub enforces strict quality rules to eliminate generic, low-effort AI visual patterns:
 
 - **No Arbitrary Visual Noise**: No glowing neon borders, purple-to-cyan gradients, unrequested glassmorphism, or heavy drop shadows.
 - **Purposeful Palette**: Interfaces default to clean, high-contrast light backgrounds with warm/cool neutral balances. Dark surfaces are strictly reserved for specialized proctoring dashboards and terminal logs.
@@ -37,7 +37,7 @@ HireLink enforces strict quality rules to eliminate generic, low-effort AI visua
 
 ## 3. Typographic Hierarchy & Scale
 
-HireLink pairs modern sans-serif fonts for UI controls with refined serif display typography for institutional headers:
+Ireme SchoolHub pairs modern sans-serif fonts for UI controls with refined serif display typography for institutional headers:
 
 - **Body & Controls**: *Plus Jakarta Sans* / *Inter*
 - **Institutional Titles & Certificates**: *Playfair Display* / *Georgia*

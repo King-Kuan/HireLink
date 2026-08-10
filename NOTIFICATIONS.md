@@ -1,7 +1,7 @@
-# HireLink Notifications Architecture & Delivery System
+# Ireme SchoolHub Notifications Architecture & Delivery System
 
 ## Executive Overview
-The **HireLink Notification Engine** is a dual-channel communication infrastructure designed for high-stakes institutional recruitment. It supports both **In-App Disappearing Portal Notifications** (with automated Time-To-Live expiration) and **Transactional Outbound Email Dispatch** (via the Resend API with domain fallbacks).
+The **Ireme SchoolHub Notification Engine** is a dual-channel communication infrastructure designed for high-stakes institutional recruitment. It supports both **In-App Disappearing Portal Notifications** (with automated Time-To-Live expiration) and **Transactional Outbound Email Dispatch** (via the Resend API with domain fallbacks).
 
 ---
 
@@ -71,10 +71,10 @@ Outbound emails are proxied through server-side Express routes to protect creden
 
 | Email Type | API Endpoint | Trigger Source | Sender Address |
 | :--- | :--- | :--- | :--- |
-| **Coordinator Outreach** | `POST /api/send-coordinator-email` | Coordinator Panel | `HireLink Coordinator <coordinator@ndangira.rw>` |
-| **Candidate Status** | `POST /api/send-status-email` | Recruiter Panel | `HireLink Recruitment <recruitment@ndangira.rw>` |
-| **System Notice** | `POST /api/send-system-email` | Admin / Director Panel | `HireLink Administration <admin@ndangira.rw>` |
-| **Password Reset** | `POST /api/send-reset-email` | Auth Panel | `HireLink Security <security@ndangira.rw>` |
+| **Coordinator Outreach** | `POST /api/send-coordinator-email` | Coordinator Panel | `Ireme SchoolHub Coordinator <coordinator@ndangira.rw>` |
+| **Candidate Status** | `POST /api/send-status-email` | Recruiter Panel | `Ireme SchoolHub Recruitment <recruitment@ndangira.rw>` |
+| **System Notice** | `POST /api/send-system-email` | Admin / Director Panel | `Ireme SchoolHub Administration <admin@ndangira.rw>` |
+| **Password Reset** | `POST /api/send-reset-email` | Auth Panel | `Ireme SchoolHub Security <security@ndangira.rw>` |
 
 ---
 

@@ -41,7 +41,7 @@ export default async function handler(req: any, res: any) {
       type,
       recipientEmail,
       recipientName: recipientName || recipientEmail.split('@')[0],
-      institutionName: institutionName || 'HireLink Partner',
+      institutionName: institutionName || 'Ireme SchoolHub Partner',
       role: role || 'Staff Member',
       reason: reason || '',
       actionUrl: actionUrl || 'https://hirelink.rw'
@@ -56,13 +56,13 @@ export default async function handler(req: any, res: any) {
     }
 
     const resend = new Resend(apiKey.trim());
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <noreply@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Administration <noreply@ndangira.rw>';
 
-    let systemSubject = 'HireLink System Notification';
+    let systemSubject = 'Ireme SchoolHub System Notification';
     if (type === 'institution_disabled') systemSubject = `⚠️ Action Required: Workspace Disabled for ${institutionName || 'Institution'}`;
-    else if (type === 'institution_enabled') systemSubject = `✓ Institutional Workspace Re-Enabled: ${institutionName || 'HireLink'}`;
+    else if (type === 'institution_enabled') systemSubject = `✓ Institutional Workspace Re-Enabled: ${institutionName || 'Ireme SchoolHub'}`;
     else if (type === 'institution_accepted') systemSubject = `🎉 Registration Approved for ${institutionName || 'Your Institution'}`;
-    else if (type === 'claim_profile') systemSubject = `💼 HireLink Profile Assigned: Claim Your Account as ${role?.toUpperCase() || 'Staff'}`;
+    else if (type === 'claim_profile') systemSubject = `💼 Ireme SchoolHub Profile Assigned: Claim Your Account as ${role?.toUpperCase() || 'Staff'}`;
 
     const data = await resend.emails.send({
       from: fromEmail,

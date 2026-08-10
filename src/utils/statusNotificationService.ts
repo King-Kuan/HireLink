@@ -21,7 +21,7 @@ export async function sendCandidateStatusEmail(params: SendStatusEmailParams): P
     return { success: false, message: "Invalid email address." };
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
 
   try {
     const response = await fetch('/api/send-status-email', {
@@ -33,7 +33,7 @@ export async function sendCandidateStatusEmail(params: SendStatusEmailParams): P
         recipientEmail: params.recipientEmail.trim().toLowerCase(),
         recipientName: params.recipientName || 'Valued Candidate',
         jobTitle: params.jobTitle || 'Applied Position',
-        companyName: params.companyName || 'HireLink Partner',
+        companyName: params.companyName || 'Ireme SchoolHub Partner',
         stage: params.stage,
         note: params.note || '',
         actionUrl: params.actionUrl || origin
@@ -86,7 +86,7 @@ export async function sendSystemNotificationEmail(params: SendSystemEmailParams)
     return { success: false, message: "Invalid email address." };
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
 
   try {
     const response = await fetch('/api/send-system-email', {
@@ -157,7 +157,7 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
     return { success: false, message: 'Subject and message body are required for email dispatch.' };
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
 
   try {
     const response = await fetch('/api/send-coordinator-email', {
@@ -171,7 +171,7 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
         subject,
         message,
         senderRole: (params.senderRole || 'Central Coordinator').trim(),
-        senderName: (params.senderName || 'HireLink Coordinator').trim(),
+        senderName: (params.senderName || 'Ireme SchoolHub Coordinator').trim(),
         institutionName: (params.institutionName || '').trim(),
         actionUrl: params.actionUrl || origin
       })

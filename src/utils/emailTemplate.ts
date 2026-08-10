@@ -33,7 +33,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HireLink Security • Reset Your Password</title>
+  <title>Ireme SchoolHub Security • Reset Your Password</title>
   <style>
     body {
       margin: 0;
@@ -210,9 +210,9 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
                 <tr>
                   <td>
                     <div class="logo-container">
-                      <div class="logo-icon">HL</div>
+                      <div class="logo-icon">ISH</div>
                       <div>
-                        <h1 class="brand-title">HireLink</h1>
+                        <h1 class="brand-title">Ireme SchoolHub</h1>
                         <div class="brand-subtitle">The Palace Tech House • Security Portal</div>
                       </div>
                     </div>
@@ -228,7 +228,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
             <div class="body-content">
               <h2 class="greeting">Hello ${recipientName},</h2>
               <p class="paragraph">
-                We received a security request to reset the password for your HireLink account associated with 
+                We received a security request to reset the password for your Ireme SchoolHub account associated with 
                 <strong style="color: #f1f5f9;">${recipientEmail}</strong>.
               </p>
 
@@ -265,14 +265,14 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
             <!-- Corporate Footer -->
             <div class="footer">
               <p class="footer-text">
-                <strong>HireLink Recruitment Platform</strong><br>
+                <strong>Ireme SchoolHub Recruitment Platform</strong><br>
                 Powered by The Palace Tech House
               </p>
               <p class="footer-text" style="font-size: 10px; color: #475569;">
                 Automated security message sent to ${recipientEmail}. Please do not reply directly to this email.
               </p>
               <p class="footer-text" style="font-size: 10px; color: #334155; margin: 0;">
-                © ${new Date().getFullYear()} HireLink. All rights reserved.
+                © ${new Date().getFullYear()} Ireme SchoolHub. All rights reserved.
               </p>
             </div>
 
@@ -312,7 +312,7 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
     type,
     recipientEmail,
     recipientName = 'Valued User',
-    institutionName = 'HireLink Partner',
+    institutionName = 'Ireme SchoolHub Partner',
     role = 'Staff Member',
     reason = '',
     actionUrl = 'https://hirelink.rw'
@@ -322,7 +322,7 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
   let badgeBg = 'rgba(99, 102, 241, 0.1)';
   let badgeColor = '#818cf8';
   let badgeBorder = 'rgba(99, 102, 241, 0.3)';
-  let headerTitle = 'HireLink Notification';
+  let headerTitle = 'Ireme SchoolHub Notification';
   let iconEmoji = '📢';
 
   let bodyTitle = '';
@@ -376,8 +376,8 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
     headerTitle = 'Registration Approved';
     iconEmoji = '🎉';
 
-    bodyTitle = 'Welcome to HireLink!';
-    bodyHeadline = `The registration request for <strong>${institutionName}</strong> has been officially accepted and approved by the HireLink Coordinator Team.`;
+    bodyTitle = 'Welcome to Ireme SchoolHub!';
+    bodyHeadline = `The registration request for <strong>${institutionName}</strong> has been officially accepted and approved by the Ireme SchoolHub Coordinator Team.`;
     detailsHtml = `
       <div style="background-color: #020617; border: 1px dashed #312e81; border-radius: 12px; padding: 20px; margin: 20px 0;">
         <p style="margin: 0 0 10px 0; font-size: 12px; font-weight: 800; color: #818cf8; text-transform: uppercase;">Next Steps for Your Institution:</p>
@@ -398,14 +398,14 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
 
     const roleName = role.toUpperCase();
     bodyTitle = `Appointed as ${roleName}`;
-    bodyHeadline = `You have been appointed as <strong>${roleName}</strong> for <strong>${institutionName}</strong> on the HireLink recruitment platform.`;
+    bodyHeadline = `You have been appointed as <strong>${roleName}</strong> for <strong>${institutionName}</strong> on the Ireme SchoolHub recruitment platform.`;
     detailsHtml = `
       <div style="background-color: #020617; border: 1px solid #1e293b; border-radius: 12px; padding: 24px; margin: 20px 0;">
         <p style="margin: 0 0 12px 0; font-size: 12px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
           How to Claim Your Profile (First-Time Sign In):
         </p>
         <ol style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 13px; line-height: 1.9;">
-          <li>Click the button below to open the <strong>HireLink Application</strong>.</li>
+          <li>Click the button below to open the <strong>Ireme SchoolHub Application</strong>.</li>
           <li>Click on <strong>"Sign In / Claim Profile"</strong> at the top of the page.</li>
           <li>Enter your registered email address: <strong style="color: #38bdf8;">${recipientEmail}</strong>.</li>
           <li>Click <strong>"First-Time Claim / Reset Password"</strong> to set your secret password.</li>
@@ -420,7 +420,7 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HireLink System • ${headerTitle}</title>
+  <title>Ireme SchoolHub System • ${headerTitle}</title>
   <style>
     body {
       margin: 0;
@@ -555,9 +555,9 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
                 <tr>
                   <td>
                     <div class="logo-container">
-                      <div class="logo-icon">HL</div>
+                      <div class="logo-icon">ISH</div>
                       <div>
-                        <h1 class="brand-title">HireLink</h1>
+                        <h1 class="brand-title">Ireme SchoolHub</h1>
                         <div class="brand-subtitle">System Administration • Institutional Hub</div>
                       </div>
                     </div>
@@ -581,7 +581,7 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
               <!-- CTA Button -->
               <div class="cta-container">
                 <a href="${actionUrl}" class="btn-primary" target="_blank">
-                  Access HireLink System
+                  Access Ireme SchoolHub System
                 </a>
               </div>
             </div>
@@ -589,14 +589,14 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
             <!-- Corporate Footer -->
             <div class="footer">
               <p class="footer-text">
-                <strong>HireLink Recruitment & Institutional Platform</strong><br>
+                <strong>Ireme SchoolHub Recruitment & Institutional Platform</strong><br>
                 Powered by The Palace Tech House
               </p>
               <p class="footer-text" style="font-size: 10px; color: #475569;">
                 This system notification was sent to ${recipientEmail}.
               </p>
               <p class="footer-text" style="font-size: 10px; color: #334155; margin: 0;">
-                © ${new Date().getFullYear()} HireLink. All rights reserved.
+                © ${new Date().getFullYear()} Ireme SchoolHub. All rights reserved.
               </p>
             </div>
 
@@ -682,7 +682,7 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
     badgeBorder = 'rgba(129, 140, 248, 0.3)';
     statusHeader = `Application Status: ${stage.toUpperCase()}`;
     statusHeadline = `Your application for <strong>${jobTitle}</strong> at <strong>${companyName}</strong> has progressed to the <strong>${stage}</strong> stage.`;
-    statusExplanation = `Please check your HireLink candidate dashboard for recent updates and instructions regarding your application.`;
+    statusExplanation = `Please check your Ireme SchoolHub candidate dashboard for recent updates and instructions regarding your application.`;
     iconEmoji = '✨';
   }
 
@@ -691,7 +691,7 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HireLink Application Status Update</title>
+  <title>Ireme SchoolHub Application Status Update</title>
   <style>
     body {
       margin: 0;
@@ -866,9 +866,9 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
                 <tr>
                   <td>
                     <div class="logo-container">
-                      <div class="logo-icon">HL</div>
+                      <div class="logo-icon">ISH</div>
                       <div>
-                        <h1 class="brand-title">HireLink</h1>
+                        <h1 class="brand-title">Ireme SchoolHub</h1>
                         <div class="brand-subtitle">The Palace Tech House • Candidate Portal</div>
                       </div>
                     </div>
@@ -924,14 +924,14 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
             <!-- Corporate Footer -->
             <div class="footer">
               <p class="footer-text">
-                <strong>HireLink Recruitment Platform</strong><br>
+                <strong>Ireme SchoolHub Recruitment Platform</strong><br>
                 Powered by The Palace Tech House
               </p>
               <p class="footer-text" style="font-size: 10px; color: #475569;">
                 This notification was generated automatically for ${recipientEmail}. Please do not reply directly to this message.
               </p>
               <p class="footer-text" style="font-size: 10px; color: #334155; margin: 0;">
-                © ${new Date().getFullYear()} HireLink. All rights reserved.
+                © ${new Date().getFullYear()} Ireme SchoolHub. All rights reserved.
               </p>
             </div>
 
@@ -965,7 +965,7 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
     subject,
     message,
     senderRole = 'Central Coordinator',
-    senderName = 'HireLink Coordinator',
+    senderName = 'Ireme SchoolHub Coordinator',
     institutionName = '',
     actionUrl = 'https://hirelink.rw'
   } = params;
@@ -983,7 +983,7 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HireLink • ${subject}</title>
+  <title>Ireme SchoolHub • ${subject}</title>
   <style>
     body {
       margin: 0;
@@ -1149,9 +1149,9 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
                 <tr>
                   <td>
                     <div class="logo-container">
-                      <div class="logo-icon">HL</div>
+                      <div class="logo-icon">ISH</div>
                       <div>
-                        <h1 class="brand-title">HireLink</h1>
+                        <h1 class="brand-title">Ireme SchoolHub</h1>
                         <div class="brand-subtitle">Central Coordination Hub</div>
                       </div>
                     </div>
@@ -1181,14 +1181,14 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
               <!-- CTA Button -->
               <div class="cta-container">
                 <a href="${actionUrl}" class="btn-primary" target="_blank">
-                  Open HireLink Dashboard
+                  Open Ireme SchoolHub Dashboard
                 </a>
               </div>
 
               <!-- Signature Box -->
               <div class="signature-box">
                 <p class="signature-name">${senderName}</p>
-                <p class="signature-title">${senderRole} • HireLink Administration</p>
+                <p class="signature-title">${senderRole} • Ireme SchoolHub Administration</p>
                 <p class="signature-title" style="font-[10px]; color: #94a3b8; margin-top: 4px;">
                   Direct Email: support@ndangira.rw
                 </p>
@@ -1198,11 +1198,11 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
             <!-- Corporate Footer -->
             <div class="footer">
               <p class="footer-text">
-                <strong style="color: #f8fafc;">HireLink Recruitment & Institutional Platform</strong><br>
+                <strong style="color: #f8fafc;">Ireme SchoolHub Recruitment & Institutional Platform</strong><br>
                 Official communication sent to ${recipientEmail} via ndangira.rw
               </p>
               <p class="footer-text" style="font-size: 10px; color: #64748b; margin: 0;">
-                © ${new Date().getFullYear()} HireLink. All rights reserved.
+                © ${new Date().getFullYear()} Ireme SchoolHub. All rights reserved.
               </p>
             </div>
 

@@ -49,8 +49,8 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
       id: 1,
       category: 'credentials',
       categoryLabel: 'Credentials & Verification',
-      question: '1. How does the HireLink Proctoring Engine verify academic documents and certificates?',
-      answer: 'HireLink operates a secure verification data ledger under The Palace Tech House. When a candidate uploads their degree index, transcript, or national certification, our engine parses document metadata and runs automated cross-matching. The system identifies potential duplicate uploads or altered certificate hashes, flagging anomalies for Registrars to review before an application advances to the testing phase.'
+      question: '1. How does the Ireme SchoolHub Proctoring Engine verify academic documents and certificates?',
+      answer: 'Ireme SchoolHub operates a secure verification data ledger under The Palace Tech House. When a candidate uploads their degree index, transcript, or national certification, our engine parses document metadata and runs automated cross-matching. The system identifies potential duplicate uploads or altered certificate hashes, flagging anomalies for Registrars to review before an application advances to the testing phase.'
     },
     {
       id: 2,
@@ -71,14 +71,14 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
       category: 'proctoring',
       categoryLabel: 'Proctoring & Anti-Cheat',
       question: '4. How does real-time browser focus & telemetry window blur tracking operate?',
-      answer: 'During proctored cognitive and technical assessments, the HireLink client interface continuously monitors window visibility and tab focus events. If a candidate leaves the test tab or attempts to open auxiliary windows, the system logs precise timestamps and duration metrics. High blur event frequency automatically calculates an elevated cheating risk score on the Recruiter & Admin telemetry dashboard.'
+      answer: 'During proctored cognitive and technical assessments, the Ireme SchoolHub client interface continuously monitors window visibility and tab focus events. If a candidate leaves the test tab or attempts to open auxiliary windows, the system logs precise timestamps and duration metrics. High blur event frequency automatically calculates an elevated cheating risk score on the Recruiter & Admin telemetry dashboard.'
     },
     {
       id: 5,
       category: 'appeals',
       categoryLabel: 'Appeals & Exports',
       question: '5. Can candidates appeal a disqualified assessment or flag an anomalous event?',
-      answer: 'Yes. HireLink provides an integrated Appeals module inside the Candidate Dashboard. If a test session was interrupted by network instability or technical anomalies, applicants can lodge a formal appeal, provide contextual documentation, and request an examiner audit. Recruiters and Coordinators review telemetry logs alongside applicant claims before issuing a binding decision.'
+      answer: 'Yes. Ireme SchoolHub provides an integrated Appeals module inside the Candidate Dashboard. If a test session was interrupted by network instability or technical anomalies, applicants can lodge a formal appeal, provide contextual documentation, and request an examiner audit. Recruiters and Coordinators review telemetry logs alongside applicant claims before issuing a binding decision.'
     },
     {
       id: 6,
@@ -99,21 +99,21 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
       category: 'credentials',
       categoryLabel: 'Credentials & Verification',
       question: '8. How does the Levenshtein anti-duplication question algorithm assist examiners?',
-      answer: 'When Examiners construct custom multiple-choice assessment items, HireLink runs real-time Levenshtein edit-distance string analysis across the global question pool. This prevents duplicate or near-identical questions from cluttering testing pools and alerts examiners if a similar question already exists in the system.'
+      answer: 'When Examiners construct custom multiple-choice assessment items, Ireme SchoolHub runs real-time Levenshtein edit-distance string analysis across the global question pool. This prevents duplicate or near-identical questions from cluttering testing pools and alerts examiners if a similar question already exists in the system.'
     },
     {
       id: 9,
       category: 'workspace',
       categoryLabel: 'Workspace & Directors',
-      question: '9. What role permissions exist within the HireLink ecosystem?',
-      answer: 'HireLink enforces role-based access control across 7 distinct authorization tiers: Candidate (takes tests and tracks applications), Recruiter (manages live proctoring and issues station codes), Workspace Director (manages company recruiters and plan limits), Coordinator (oversees global question pools and candidate exports), Registrar (verifies certificate standards), Examiner (builds test questions), and Super Admin (full system access and clearance).'
+      question: '9. What role permissions exist within the Ireme SchoolHub ecosystem?',
+      answer: 'Ireme SchoolHub enforces role-based access control across 7 distinct authorization tiers: Candidate (takes tests and tracks applications), Recruiter (manages live proctoring and issues station codes), Workspace Director (manages company recruiters and plan limits), Coordinator (oversees global question pools and candidate exports), Registrar (verifies certificate standards), Examiner (builds test questions), and Super Admin (full system access and clearance).'
     },
     {
       id: 10,
       category: 'proctoring',
       categoryLabel: 'Proctoring & Anti-Cheat',
       question: '10. How is candidate personal data protected under Rwanda Law No. 46/2021 and GDPR?',
-      answer: 'HireLink enforces rigorous data privacy standards compliant with Rwanda Law No. 46/2021 relating to the protection of personal data and GDPR guidelines. All sensitive candidate assets, identity numbers, and assessment telemetry logs are encrypted in transit and at rest, restricted solely to authorized recruiters, and automatically anonymized after designated retention periods.'
+      answer: 'Ireme SchoolHub enforces rigorous data privacy standards compliant with Rwanda Law No. 46/2021 relating to the protection of personal data and GDPR guidelines. All sensitive candidate assets, identity numbers, and assessment telemetry logs are encrypted in transit and at rest, restricted solely to authorized recruiters, and automatically anonymized after designated retention periods.'
     },
     {
       id: 11,
@@ -150,7 +150,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
             </div>
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                <span>HireLink Compliance & Policy Portal</span>
+                <span>Ireme SchoolHub Compliance & Policy Portal</span>
                 <span className="hidden sm:inline-block px-2 py-0.5 bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 rounded-full text-[10px] font-extrabold uppercase border border-indigo-200 dark:border-indigo-800">
                   Authoritative Directory
                 </span>
@@ -245,7 +245,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                   </div>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
-                  HireLink is an authoritative, meritocratic recruitment and proctored testing platform engineered by <strong>The Palace Tech House</strong>. We connect verified candidate talent directly with top enterprise vacancy opportunities through skill-matched credential verification, live anti-cheat proctoring, and automated candidate dossier archiving.
+                  Ireme SchoolHub is an authoritative, meritocratic recruitment and proctored testing platform engineered by <strong>The Palace Tech House</strong>. We connect verified candidate talent directly with top enterprise vacancy opportunities through skill-matched credential verification, live anti-cheat proctoring, and automated candidate dossier archiving.
                 </p>
               </div>
 
@@ -463,7 +463,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                 <div>
                   <h4 className="font-extrabold text-slate-900 dark:text-slate-100 text-sm">Legally Binding Master Service Agreement</h4>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                    By accessing or establishing an account on the HireLink recruitment platform, you enter into a legally binding contract with The Palace Tech House. Please review these covenants thoroughly.
+                    By accessing or establishing an account on the Ireme SchoolHub recruitment platform, you enter into a legally binding contract with The Palace Tech House. Please review these covenants thoroughly.
                   </p>
                 </div>
               </div>
@@ -476,7 +476,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                     Acceptance of Terms & System Governance
                   </h3>
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed pl-8 font-normal">
-                    This Master Service Agreement governs all candidate applications, recruiter workflows, workspace director accounts, and proctored assessment sessions hosted across the HireLink network. By creating credentials, taking psychometric tests, or managing corporate job listings, you represent and warrant that you possess full legal capacity and agree to comply with all operational mandates established by The Palace Tech House.
+                    This Master Service Agreement governs all candidate applications, recruiter workflows, workspace director accounts, and proctored assessment sessions hosted across the Ireme SchoolHub network. By creating credentials, taking psychometric tests, or managing corporate job listings, you represent and warrant that you possess full legal capacity and agree to comply with all operational mandates established by The Palace Tech House.
                   </p>
                 </div>
 
@@ -496,7 +496,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                     Intellectual Property Preservation & Question Pools
                   </h3>
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed pl-8 font-normal">
-                    All psychometric question pools, cognitive grading matrices, technical exam structures, and proctoring algorithms accessible within HireLink are the sole and exclusive intellectual property of The Palace Tech House. Users are strictly prohibited from copying, distributing, screenshotting, scraping, or reverse engineering any test items or scoring methodologies.
+                    All psychometric question pools, cognitive grading matrices, technical exam structures, and proctoring algorithms accessible within Ireme SchoolHub are the sole and exclusive intellectual property of The Palace Tech House. Users are strictly prohibited from copying, distributing, screenshotting, scraping, or reverse engineering any test items or scoring methodologies.
                   </p>
                 </div>
 
@@ -526,7 +526,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                     Limitation of Liability & System Disclaimers
                   </h3>
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed pl-8 font-normal">
-                    In no event shall The Palace Tech House, HireLink, or its officers be held liable for indirect, incidental, or consequential damages arising from recruitment decisions, candidate assessment outcomes, network latency during testing, or application rejections. All testing suites are provided on an "as-is" meritocratic evaluation basis.
+                    In no event shall The Palace Tech House, Ireme SchoolHub, or its officers be held liable for indirect, incidental, or consequential damages arising from recruitment decisions, candidate assessment outcomes, network latency during testing, or application rejections. All testing suites are provided on an "as-is" meritocratic evaluation basis.
                   </p>
                 </div>
 
@@ -555,7 +555,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                     Scope of Personal Data & Credential Processing
                   </h3>
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed pl-8 font-normal">
-                    To maintain verified, meritocratic recruitment channels, HireLink collects specific identifiers: Full legal names, verified email addresses, telephone numbers, academic degree certificates, transcripts, national identity card numbers, and document hashes. During assessments, our proctoring engine collects session telemetry including focus timestamps, tab blur durations, and response timelines.
+                    To maintain verified, meritocratic recruitment channels, Ireme SchoolHub collects specific identifiers: Full legal names, verified email addresses, telephone numbers, academic degree certificates, transcripts, national identity card numbers, and document hashes. During assessments, our proctoring engine collects session telemetry including focus timestamps, tab blur durations, and response timelines.
                   </p>
                 </div>
 
@@ -575,7 +575,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                     Non-Disclosure of Proprietary Proctoring Security Algorithms
                   </h3>
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed pl-8 font-normal">
-                    To prevent system gamification and preserve the legal and operational integrity of our testing pipelines, HireLink does not explicitly list or publish specific logical weightings, anomaly triggers, or anti-cheat metrics used by our security engine. Diagnostic proctoring summaries are designed solely for authorized human recruiters to review candidate integrity fairly.
+                    To prevent system gamification and preserve the legal and operational integrity of our testing pipelines, Ireme SchoolHub does not explicitly list or publish specific logical weightings, anomaly triggers, or anti-cheat metrics used by our security engine. Diagnostic proctoring summaries are designed solely for authorized human recruiters to review candidate integrity fairly.
                   </p>
                 </div>
 

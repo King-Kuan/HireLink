@@ -1,6 +1,6 @@
 {
-  "name": "HireLink",
-  "description": "A global job application platform for private companies, with a focus on Rwanda.",
+  "name": "Ireme SchoolHub",
+  "description": "Comprehensive school management, institutional recruitment, exam proctoring, and credential verification platform for Rwanda.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

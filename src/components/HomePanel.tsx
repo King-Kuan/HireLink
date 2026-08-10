@@ -243,7 +243,7 @@ export default function HomePanel({
           {
             stage: 'applied',
             timestamp: new Date().toISOString(),
-            note: "Applied via HireLink public directory listings."
+            note: "Applied via Ireme SchoolHub public directory listings."
           }
         ],
         certificateMatch: hasMatch,
@@ -325,7 +325,7 @@ export default function HomePanel({
             </h1>
             
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-normal">
-              HireLink connects top talent directly with verified vacancy opportunities. Our platform enforces skill-matched credential verification, live AI anti-cheat proctoring, and instant candidate dossier archiving — ensuring fair, transparent, and fraud-free recruitment for every candidate and organization.
+              Ireme SchoolHub connects top talent directly with verified vacancy opportunities. Our platform enforces skill-matched credential verification, live AI anti-cheat proctoring, and instant candidate dossier archiving — ensuring fair, transparent, and fraud-free recruitment for every candidate and organization.
             </p>
 
             {/* System Highlights Pills */}

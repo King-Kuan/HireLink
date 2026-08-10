@@ -331,7 +331,7 @@ export default function ProctoringIncidentModal({
         {/* Modal Footer / Action Bar */}
         <div className="p-5 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-[11px] text-slate-400 font-medium">
-            Verified by <strong>HireLink Evidentiary Proctoring Sandbox</strong>. Media encrypted & auto-purged post appeal window.
+            Verified by <strong>Ireme SchoolHub Evidentiary Proctoring Sandbox</strong>. Media encrypted & auto-purged post appeal window.
           </p>
 
           <div className="flex items-center gap-2">

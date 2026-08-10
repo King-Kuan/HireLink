@@ -232,8 +232,8 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center space-y-4">
-        <div className="h-10 w-10 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
-        <p className="text-xs font-mono text-slate-500 tracking-widest uppercase">Initializing Palace Secure Channels...</p>
+        <img src="/logo.jpg" alt="Ireme SchoolHub Logo" className="h-16 w-16 rounded-2xl object-cover shadow-lg border border-slate-800 animate-pulse" />
+        <p className="text-xs font-mono text-slate-400 tracking-widest uppercase">Initializing Ireme SchoolHub...</p>
       </div>
     );
   }
@@ -249,27 +249,27 @@ export default function App() {
       {seeding && (
         <div className="bg-blue-600 text-white text-xs text-center py-2 font-mono flex items-center justify-center gap-2 z-50 shrink-0">
           <span className="h-2 w-2 rounded-full bg-white animate-ping" />
-          <span>Synchronizing HireLink Firestore blueprints and pre-loading test pools...</span>
+          <span>Synchronizing Ireme SchoolHub database blueprints and pre-loading test pools...</span>
         </div>
       )}
 
       {/* AUTHORITATIVE SECURITY CONTEXT BAR */}
-      <div className="bg-slate-950 text-slate-300 border-b border-slate-900 px-4 py-2.5 z-40 shadow-md shrink-0">
+      <div className="bg-slate-950 text-slate-300 border-b border-slate-900 px-4 py-2 z-40 shadow-md shrink-0">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px]">
           <div className="flex items-center gap-2">
             <span className="flex h-2 w-2 relative shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span className="font-mono font-bold text-slate-400">
-              Mother Company: <span className="text-slate-100">The Place, Inc. - The Palace Tech House</span>
+            <span className="font-mono font-bold text-slate-300">
+              Ireme SchoolHub • Educational Management & Proctoring Portal
             </span>
           </div>
 
           {/* User profile details (if logged in) */}
           {currentUser && (
             <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800">
+              <div className="flex items-center gap-2 bg-slate-900 px-3 py-1 rounded-xl border border-slate-800">
                 <User className="h-3.5 w-3.5 text-indigo-400 font-bold" />
                 <span className="text-slate-200 font-bold truncate max-w-[150px]">{currentUser.name}</span>
                 <span className="text-[9px] bg-indigo-500/15 text-indigo-400 font-black uppercase px-1.5 py-0.5 rounded border border-indigo-500/25">
@@ -288,32 +288,20 @@ export default function App() {
           {/* Logo Brand */}
           <button 
             onClick={() => setCurrentView('home')}
-            className="flex items-center gap-3 text-left focus:outline-none cursor-pointer"
+            className="flex items-center gap-3 text-left focus:outline-none cursor-pointer group"
           >
-            <div className="h-10 w-10 flex items-center justify-center shrink-0">
-              <svg className="h-10 w-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect width="100" height="100" rx="25" fill="url(#logo-gradient-app)" />
-                <path d="M30 50 C 30 35, 45 35, 50 50 C 55 65, 70 65, 70 50" stroke="white" strokeWidth="8" strokeLinecap="round" fill="none" />
-                <circle cx="30" cy="50" r="7" fill="#10B981" />
-                <circle cx="50" cy="50" r="7" fill="white" />
-                <circle cx="70" cy="50" r="7" fill="#F59E0B" />
-                <defs>
-                  <linearGradient id="logo-gradient-app" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#4F46E5" />
-                    <stop offset="1" stopColor="#06B6D4" />
-                  </linearGradient>
-                </defs>
-              </svg>
+            <div className="h-11 w-11 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 shadow-sm group-hover:scale-105 transition-transform">
+              <img src="/logo.jpg" alt="Ireme SchoolHub Logo" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
             </div>
             <div>
-              <h1 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1">
-                HireLink
+              <h1 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
+                Ireme SchoolHub
                 <span className="text-[9px] uppercase font-bold tracking-wider bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-150 dark:border-indigo-900 px-1.5 py-0.5 rounded">
-                  Secure PROCTOR
+                  PROCTOR
                 </span>
               </h1>
-              <p className="text-[9px] text-slate-400 font-bold tracking-wider uppercase flex items-center gap-0.5">
-                <Globe className="h-2.5 w-2.5 text-slate-400" /> Rwanda & Global Recruitment
+              <p className="text-[9px] text-slate-500 font-bold tracking-wider uppercase flex items-center gap-0.5">
+                <Globe className="h-2.5 w-2.5 text-slate-400" /> Transforming Schools. Developing Excellence.
               </p>
             </div>
           </button>
@@ -511,19 +499,19 @@ export default function App() {
                   <Sparkles className="h-5 w-5 text-indigo-300" />
                   {activeRole === 'candidate' && "Applicant Portal - Take Proctored Tests"}
                   {activeRole === 'recruiter' && "Recruiter Portal - Verify ID & Monitor Live Exam"}
-                  {activeRole === 'director' && "Director Control - Recruiters & Active Plan"}
-                  {activeRole === 'coordinator' && "HireLink Worker - Question pools & Organization Support"}
-                  {activeRole === 'registrar' && "HireLink Worker - Certification & Standards Desk"}
+                  {activeRole === 'director' && "Director Control - Staff & Active Plan"}
+                  {activeRole === 'coordinator' && "Ireme SchoolHub Coordinator - Question pools & Institutional Support"}
+                  {activeRole === 'registrar' && "Ireme SchoolHub Registrar - Certification & Standards Desk"}
                   {activeRole === 'examiner' && "Examiner Control - Build Proctored Technical Exams"}
-                  {activeRole === 'admin' && "Palace Tech House Super Admin Hub"}
+                  {activeRole === 'admin' && "Ireme SchoolHub Super Admin Hub"}
                 </h2>
                 <p className="text-xs text-indigo-300 max-w-2xl">
                   {activeRole === 'candidate' && "Upload credential indices, review vacancy requirements, verify matching certificates, and complete securely proctored psychometric assessments."}
-                  {activeRole === 'recruiter' && "Monitor real-time anti-cheat browser window blur metrics, issue secure HL attending codes to vetted in-person sitters, and process appeal decisions."}
+                  {activeRole === 'recruiter' && "Monitor real-time anti-cheat browser window blur metrics, issue secure attending codes to vetted in-person sitters, and process appeal decisions."}
                   {activeRole === 'director' && "Onboard your recruiters, upgrade institution plan limits, review diagnostic analytics, and manage active jobs."}
-                  {activeRole === 'coordinator' && "Design global psychometric testing Pools, run Levenshtein anti-duplication scans, review incoming Director applications, and manage corporate support Outreach."}
+                  {activeRole === 'coordinator' && "Design global psychometric testing Pools, run Levenshtein anti-duplication scans, review incoming Director applications, and manage institutional support Outreach."}
                   {activeRole === 'registrar' && "Register accepted certificate standards, cross-reference and verify applicant uploaded credentials, and deprecate outdated certification systems."}
-                  {activeRole === 'examiner' && "Build custom specialized multiple choice exam questions, set marking schemes, and audit test pools inside HireLink secure environment."}
+                  {activeRole === 'examiner' && "Build custom specialized multiple choice exam questions, set marking schemes, and audit test pools inside Ireme SchoolHub secure environment."}
                   {activeRole === 'admin' && "Full access monitoring reports, manage workspaces, register workers, manage questions overrides, and test Levenshtein duplication checks."}
                 </p>
               </div>
@@ -572,7 +560,7 @@ export default function App() {
       <footer className="bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 py-6 px-6 text-xs text-slate-400 shrink-0 transition-all">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 text-center md:text-left">
-            <p>© 2026 HireLink Inc. Rwanda & Global Secure Recruitment Ecosystem.</p>
+            <p className="font-medium text-slate-600 dark:text-slate-300">© 2026 Ireme SchoolHub. Transforming Schools. Developing Excellence.</p>
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3.5 text-[11px] text-indigo-500 font-bold">
               <button 
                 onClick={() => { setLegalTab('about'); setLegalOpen(true); }}
@@ -603,9 +591,14 @@ export default function App() {
               </button>
             </div>
           </div>
-          <p className="flex items-center gap-1 justify-center md:justify-end font-medium text-slate-500">
-            Engineered for <span className="font-bold text-slate-700 dark:text-slate-300">The Palace Tech House</span> with <Heart className="h-3.5 w-3.5 text-rose-500 fill-current animate-pulse" />
-          </p>
+          <div className="text-center md:text-right space-y-1">
+            <p className="font-semibold text-slate-600 dark:text-slate-300">
+              Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient
+            </p>
+            <p className="text-[10px] text-slate-400">
+              Ireme SchoolHub Academic & Institutional Ecosystem
+            </p>
+          </div>
         </div>
       </footer>
 

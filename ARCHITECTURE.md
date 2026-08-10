@@ -1,7 +1,7 @@
-# HireLink Architecture & Systems Specification
+# Ireme SchoolHub Architecture & Systems Specification
 
 ## Executive Overview
-**HireLink** is a production-grade, multi-tenant recruitment, exam proctoring, and credential verification platform built for high-stakes institutional hiring, educational verification, and candidate evaluation in Rwanda (`ndangira.rw`).
+**Ireme SchoolHub** is a production-grade, multi-tenant recruitment, exam proctoring, and credential verification platform built for high-stakes institutional hiring, educational verification, and candidate evaluation in Rwanda (`ndangira.rw`).
 
 The system unites national educational registrars, institution directors, central coordinators, examiners, recruiters, and job candidates into a single unified cloud ecosystem backed by Firebase Firestore, an Express API server, and automated AI proctoring engines.
 
@@ -48,7 +48,7 @@ The system unites national educational registrars, institution directors, centra
 
 ## 3. Role-Based Access Control (RBAC) & Multi-Tenancy
 
-HireLink supports nine distinct user roles, each isolated to its operational boundary:
+Ireme SchoolHub supports nine distinct user roles, each isolated to its operational boundary:
 
 ```
                   ┌───────────────────────────────┐

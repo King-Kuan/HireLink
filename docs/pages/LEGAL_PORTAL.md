@@ -1,7 +1,7 @@
 # Page Documentation: Institutional Legal & Compliance Portal
 
 ## Overview
-The **Legal Portal** (`/src/components/LegalPortal.tsx`) provides transparent public access to HireLink's legal framework, Terms of Service, Privacy Policy, Data Protection standards (Rwandan Law No. 058/2021 relating to the protection of personal data and privacy), and AI Proctoring compliance disclosures.
+The **Legal Portal** (`/src/components/LegalPortal.tsx`) provides transparent public access to Ireme SchoolHub's legal framework, Terms of Service, Privacy Policy, Data Protection standards (Rwandan Law No. 058/2021 relating to the protection of personal data and privacy), and AI Proctoring compliance disclosures.
 
 ---
 

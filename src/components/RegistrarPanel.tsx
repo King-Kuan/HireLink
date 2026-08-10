@@ -586,7 +586,7 @@ export default function RegistrarPanel() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'HireLink_Psychometric_Questions_Template.csv');
+    link.setAttribute('download', 'Ireme SchoolHub_Psychometric_Questions_Template.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -597,7 +597,7 @@ export default function RegistrarPanel() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'HireLink_Psychometric_Questions_Template.json');
+    link.setAttribute('download', 'Ireme SchoolHub_Psychometric_Questions_Template.json');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

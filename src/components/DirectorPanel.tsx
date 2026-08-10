@@ -437,7 +437,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         notes: upgradeNotes
       });
 
-      alert(`Your upgrade request to the ${applyingForPlan} Edition has been submitted. A HireLink Coordinator will review your details and call you back shortly.`);
+      alert(`Your upgrade request to the ${applyingForPlan} Edition has been submitted. A Ireme SchoolHub Coordinator will review your details and call you back shortly.`);
       setApplyingForPlan(null);
       setUpgradeNotes('');
     } catch (err) {
@@ -631,7 +631,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         recipientEmail: app.candidateEmail,
         recipientName: app.candidateName,
         jobTitle: matchedJob?.title || app.jobTitle || 'Applied Position',
-        companyName: company?.name || 'HireLink Organization',
+        companyName: company?.name || 'Ireme SchoolHub Organization',
         stage: targetStage,
         note: `The Organization Director has reviewed your waiting list profile and promoted you to the ${targetStage} stage.`
       }).catch(err => console.warn("Background email notification error:", err));
@@ -683,7 +683,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
             recipientEmail: app.candidateEmail,
             recipientName: app.candidateName || 'Valued Candidate',
             jobTitle: job.title,
-            companyName: company?.name || 'HireLink Partner',
+            companyName: company?.name || 'Ireme SchoolHub Partner',
             stage: 'vacancy_deleted',
             note: `Vacancy Update Notice: The open position for "${job.title}" at ${company?.name || 'our institution'} has been cancelled and closed. Reason: ${job.deletionReason || 'Administrative decision'}. Your candidate user account remains active in the system for future opportunities.`
           });
@@ -819,7 +819,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                   </div>
                   <div>
                     <p className="text-[10px] font-black uppercase text-rose-800 dark:text-rose-300 tracking-wider">
-                      HireLink Coordinator Team Hotline:
+                      Ireme SchoolHub Coordinator Team Hotline:
                     </p>
                     <p className="text-base font-black text-slate-900 dark:text-white tracking-tight">
                       +250 792 612 139 / +250 794 678 527 (WhatsApp)
@@ -1977,7 +1977,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
               {[
                 { name: 'Free', price: '0 RWF', desc: 'Free account for whole institution. Max 2 vacancies per year.' },
                 { name: 'Growth', price: '9,000 RWF / mo', desc: 'Unlimited vacancies. Renewed yearly by Coordinator.' },
-                { name: 'Enterprise', price: 'Custom Grade', desc: 'Unlimited vacancies + HireLink deep hands-on recruitment support.' }
+                { name: 'Enterprise', price: 'Custom Grade', desc: 'Unlimited vacancies + Ireme SchoolHub deep hands-on recruitment support.' }
               ].map((p) => {
                 const isActive = activePlan === p.name;
                 const hasPending = pendingRequests.some(r => r.targetPlan === p.name);
@@ -2079,7 +2079,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
             <form onSubmit={handleSubmitUpgradeRequest} className="space-y-4">
               <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                In accordance with HireLink subscription policies, switching billing tiers requires a verbal or consultation call with our central Coordinator to finalize onboarding details.
+                In accordance with Ireme SchoolHub subscription policies, switching billing tiers requires a verbal or consultation call with our central Coordinator to finalize onboarding details.
               </p>
 
               <div>

@@ -2,7 +2,7 @@
   "entities": {
     "Company": {
       "title": "Company",
-      "description": "Represents an organization using the HireLink platform.",
+      "description": "Represents an organization using the Ireme SchoolHub platform.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "description": "Organization name." },

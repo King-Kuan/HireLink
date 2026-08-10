@@ -380,7 +380,7 @@ export default function AdminPanel() {
     }
   };
 
-  // Add a HireLink Worker (Staff assignment: Coordinator, Registrar, Examiner, Recruiter)
+  // Add a Ireme SchoolHub Worker (Staff assignment: Coordinator, Registrar, Examiner, Recruiter)
   const handleAddWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     setWorkerSuccess(false);
@@ -407,7 +407,7 @@ export default function AdminPanel() {
         type: 'claim_profile',
         recipientEmail: emailLower,
         recipientName: workerName.trim(),
-        institutionName: 'HireLink Central Workspace',
+        institutionName: 'Ireme SchoolHub Central Workspace',
         role: workerRole
       }).catch(err => console.warn("Background worker email error:", err));
       
@@ -415,7 +415,7 @@ export default function AdminPanel() {
       setWorkerEmail('');
       setWorkerSuccess(true);
     } catch (err) {
-      console.error("Error creating HireLink worker:", err);
+      console.error("Error creating Ireme SchoolHub worker:", err);
     }
   };
 
@@ -743,7 +743,7 @@ export default function AdminPanel() {
           }`}
         >
           <Shield className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">HireLink Workers ({workers.length})</span>
+          <span className="hidden sm:inline">Ireme SchoolHub Workers ({workers.length})</span>
           <span className="sm:hidden">Workers ({workers.length})</span>
         </button>
         <button
@@ -1507,7 +1507,7 @@ export default function AdminPanel() {
             {/* New Worker Registration Card */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm space-y-5 text-xs">
               <div>
-                <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">Assign HireLink Staff Worker</h3>
+                <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">Assign Ireme SchoolHub Staff Worker</h3>
                 <p className="text-slate-400 mt-1">
                   Assign trusted colleagues to specialized roles. They will set their login passwords when claiming their accounts for the first time.
                 </p>
@@ -1586,12 +1586,12 @@ export default function AdminPanel() {
             </div>
           </div>
 
-          {/* Active HireLink Worker Listing */}
+          {/* Active Ireme SchoolHub Worker Listing */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 shadow-sm lg:col-span-2 space-y-4 text-xs">
-            <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Registered HireLink Staff & Workers</h3>
+            <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider">Registered Ireme SchoolHub Staff & Workers</h3>
             <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
               {workers.length === 0 ? (
-                <p className="text-slate-400 text-center py-8">No assigned HireLink workers registered yet. Assign coordinators and registrars to begin delegating.</p>
+                <p className="text-slate-400 text-center py-8">No assigned Ireme SchoolHub workers registered yet. Assign coordinators and registrars to begin delegating.</p>
               ) : (
                 workers.map(w => (
                   <div key={w.id} className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-xl flex justify-between items-center">
