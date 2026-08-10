@@ -15,6 +15,7 @@ import {
 import { auth, db, hashPassword, comparePassword } from '../firebase';
 import LegalPortal from './LegalPortal';
 import PasswordResetModal from './PasswordResetModal';
+import IremeLogo from './IremeLogo';
 import { 
   Fingerprint, 
   Building2, 
@@ -372,11 +373,9 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         {/* Card Header & Brand */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-xl flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
-              <Fingerprint className="h-5 w-5" />
-            </div>
+            <IremeLogo className="h-10 w-10" />
             <div>
-              <p className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-wider uppercase">RECRUITMENT SECURE ENGINE</p>
+              <p className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-wider uppercase">IREME SCHOOLHUB PORTAL</p>
               <p className="text-sm font-black text-slate-900 dark:text-white">The Palace Tech House</p>
             </div>
           </div>

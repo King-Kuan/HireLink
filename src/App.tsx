@@ -13,6 +13,7 @@ import ExaminerPanel from './components/ExaminerPanel';
 import AuthPanel from './components/AuthPanel';
 import HomePanel from './components/HomePanel';
 import LegalPortal from './components/LegalPortal';
+import IremeLogo from './components/IremeLogo';
 import logoImg from './assets/logo.png';
 import { 
   Briefcase, 
@@ -233,7 +234,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center space-y-4">
-        <img src={logoImg} onError={(e) => { e.currentTarget.src = '/logo.png'; }} alt="Ireme SchoolHub Logo" className="h-16 w-16 rounded-2xl object-cover shadow-lg border border-slate-800 animate-pulse" />
+        <IremeLogo className="h-16 w-16 animate-pulse" customSrc={logoImg} />
         <p className="text-xs font-mono text-slate-400 tracking-widest uppercase">Initializing Ireme SchoolHub...</p>
       </div>
     );
@@ -291,9 +292,7 @@ export default function App() {
             onClick={() => setCurrentView('home')}
             className="flex items-center gap-3 text-left focus:outline-none cursor-pointer group"
           >
-            <div className="h-11 w-11 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 shadow-sm group-hover:scale-105 transition-transform bg-white">
-              <img src={logoImg} onError={(e) => { e.currentTarget.src = '/logo.png'; }} alt="Ireme SchoolHub Logo" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
-            </div>
+            <IremeLogo className="h-11 w-11 group-hover:scale-105 transition-transform" customSrc={logoImg} />
             <div>
               <h1 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
                 Ireme SchoolHub
