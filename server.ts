@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import { Resend } from 'resend';
 import { 
@@ -450,6 +451,29 @@ app.use('/Logos', express.static(path.join(process.cwd(), 'public', 'Logos'), {
   }
 }));
 
+// Serve root public assets (og-image.png, logo.png, favicon.ico) with CORS
+app.use(express.static(path.join(process.cwd(), 'public'), {
+  maxAge: '1d',
+  setHeaders: (res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+}));
+
+// Helper to inject canonical absolute URLs for Open Graph crawlers (WhatsApp, LinkedIn, Twitter, Facebook, Telegram)
+function injectDynamicSocialMeta(html: string, req: express.Request): string {
+  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'https');
+  const rawHost = req.headers['x-forwarded-host'] || req.get('host') || 'hirelink.thepalace.app';
+  const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  const baseUrl = `${protocol}://${host}`;
+
+  return html
+    .replace(/content="\/Logos\/HireLink-OG-Banner-1200x630\.png"/g, `content="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.png"`)
+    .replace(/content="\/Logos\/HireLink-Logo-1024x1024\.png"/g, `content="${baseUrl}/Logos/HireLink-Logo-1024x1024.png"`)
+    .replace(/href="\/Logos\/HireLink-OG-Banner-1200x630\.png"/g, `href="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.png"`)
+    .replace(/property="og:url" content="[^"]*"/g, `property="og:url" content="${baseUrl}${req.originalUrl || '/'}"`)
+    .replace(/property="twitter:url" content="[^"]*"/g, `property="twitter:url" content="${baseUrl}${req.originalUrl || '/'}"`);
+}
+
 async function startServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
@@ -460,9 +484,19 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    const indexHtmlPath = path.join(distPath, 'index.html');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      try {
+        if (req.headers.accept && req.headers.accept.includes('text/html')) {
+          const rawHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+          const enhancedHtml = injectDynamicSocialMeta(rawHtml, req);
+          return res.send(enhancedHtml);
+        }
+      } catch (err) {
+        // Fallback to sendFile if read error occurs
+      }
+      res.sendFile(indexHtmlPath);
     });
   }
 

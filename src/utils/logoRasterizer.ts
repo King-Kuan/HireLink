@@ -151,7 +151,91 @@ export const MASTER_HORIZONTAL_LOCKUP_SVG = `<?xml version="1.0" encoding="UTF-8
   <text x="137" y="86" font-family="ui-monospace, monospace" font-weight="700" font-size="12" fill="#64748B" letter-spacing="2">THE PALACE TECH HOUSE</text>
 </svg>`;
 
+// Master Social Media 1200x630 Open Graph (OG) Card (WhatsApp, LinkedIn, Twitter, Facebook)
+export const MASTER_OG_BANNER_SVG = `<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1200 630" width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="og-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D16" />
+      <stop offset="50%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#1E1B4B" />
+    </linearGradient>
+    <linearGradient id="og-grad-primary" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="50%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="og-grad-accent" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+    <linearGradient id="og-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#og-bg)" />
+  <circle cx="200" cy="180" r="320" fill="url(#og-glow)" filter="blur(60px)" />
+  <circle cx="1050" cy="450" r="260" fill="#06B6D4" fill-opacity="0.12" filter="blur(70px)" />
+  <circle cx="850" cy="120" r="220" fill="#10B981" fill-opacity="0.10" filter="blur(60px)" />
+
+  <rect x="30" y="30" width="1140" height="570" rx="32" fill="none" stroke="#334155" stroke-width="2" stroke-opacity="0.6" />
+
+  <g transform="translate(100, 155) scale(3.2)">
+    <rect width="100" height="100" rx="22" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
+    <polygon points="50,14 62,30 38,30" fill="url(#og-grad-accent)" />
+    <circle cx="50" cy="14" r="3.2" fill="#F59E0B" />
+    <rect x="22" y="28" width="10" height="44" rx="5" fill="url(#og-grad-primary)" />
+    <rect x="68" y="28" width="10" height="34" rx="5" fill="url(#og-grad-primary)" />
+    <path d="M 27 50 C 38 42, 62 58, 73 50" stroke="url(#og-grad-accent)" stroke-width="7" stroke-linecap="round" fill="none" />
+    <path d="M 68 56 L 68 67 C 68 70, 71 72, 74 72 L 82 72" stroke="url(#og-grad-primary)" stroke-width="8" stroke-linecap="round" fill="none" />
+    <rect x="18" y="77" width="64" height="6" rx="3" fill="url(#og-grad-primary)" opacity="0.9" />
+    <circle cx="27" cy="33" r="3" fill="#10B981" />
+    <circle cx="73" cy="33" r="3" fill="#60A5FA" />
+    <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.5" />
+  </g>
+
+  <g transform="translate(480, 160)">
+    <rect x="0" y="0" width="310" height="36" rx="10" fill="#1E293B" stroke="#475569" stroke-width="1" />
+    <circle cx="18" cy="18" r="5" fill="#10B981" />
+    <text x="34" y="23" font-family="ui-monospace, monospace" font-weight="700" font-size="13" fill="#94A3B8" letter-spacing="2">THE PALACE TECH HOUSE</text>
+
+    <text x="0" y="105" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="76" fill="#FFFFFF" letter-spacing="-2">HireLink</text>
+    
+    <text x="0" y="165" font-family="system-ui, -apple-system, sans-serif" font-weight="600" font-size="26" fill="#CBD5E1">
+      Global Recruitment &amp; AI Proctoring Hub
+    </text>
+
+    <text x="0" y="210" font-family="system-ui, -apple-system, sans-serif" font-weight="400" font-size="18" fill="#94A3B8">
+      Verified talent matching, continuous anti-cheat telemetry &amp; hiring.
+    </text>
+
+    <g transform="translate(0, 255)">
+      <rect x="0" y="0" width="165" height="42" rx="21" fill="#312E81" stroke="#4338CA" stroke-width="1.5" />
+      <text x="82" y="26" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="14" fill="#A5B4FC" text-anchor="middle">✓ Verified Talent</text>
+
+      <rect x="180" y="0" width="175" height="42" rx="21" fill="#064E3B" stroke="#047857" stroke-width="1.5" />
+      <text x="267" y="26" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="14" fill="#6EE7B7" text-anchor="middle">🛡 AI Proctoring</text>
+
+      <rect x="370" y="0" width="160" height="42" rx="21" fill="#451A03" stroke="#B45309" stroke-width="1.5" />
+      <text x="450" y="26" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="14" fill="#FCD34D" text-anchor="middle">⚡ Fast-Track</text>
+    </g>
+  </g>
+</svg>`;
+
 export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
+  {
+    id: 'og-banner-1200x630',
+    name: 'HireLink Social Media & WhatsApp Open Graph Card (1200×630)',
+    desc: 'Universal high-DPI social share card optimized for WhatsApp, LinkedIn, Twitter/X, and Facebook links',
+    format: 'PNG',
+    width: 1200,
+    height: 630,
+    filename: 'HireLink-OG-Banner-1200x630.png',
+    dimensionsLabel: '1200 × 630 px',
+    sizeLabel: 'WhatsApp & Social OG'
+  },
   {
     id: 'hd-print-png',
     name: 'HireLink High-DPI Print Master (3000×3000)',
@@ -439,11 +523,13 @@ export function triggerClientDownload(blobOrUrl: Blob | string, filename: string
  * Master exporter controller for any format in BRAND_ASSET_SPECS
  */
 export async function exportBrandAsset(spec: LogoAssetSpec): Promise<void> {
-  const svgSource = spec.isLockup 
-    ? MASTER_HORIZONTAL_LOCKUP_SVG 
-    : spec.transparent 
-      ? MASTER_TRANSPARENT_SVG 
-      : MASTER_HIRELINK_SVG;
+  const svgSource = spec.id === 'og-banner-1200x630'
+    ? MASTER_OG_BANNER_SVG
+    : spec.isLockup 
+      ? MASTER_HORIZONTAL_LOCKUP_SVG 
+      : spec.transparent 
+        ? MASTER_TRANSPARENT_SVG 
+        : MASTER_HIRELINK_SVG;
 
   switch (spec.format) {
     case 'SVG': {
@@ -483,11 +569,13 @@ export async function exportBrandAsset(spec: LogoAssetSpec): Promise<void> {
  * Generates an instant high-resolution Data URL preview for the live inspector
  */
 export async function getLiveAssetPreviewDataUrl(spec: LogoAssetSpec): Promise<string> {
-  const svgSource = spec.isLockup 
-    ? MASTER_HORIZONTAL_LOCKUP_SVG 
-    : spec.transparent 
-      ? MASTER_TRANSPARENT_SVG 
-      : MASTER_HIRELINK_SVG;
+  const svgSource = spec.id === 'og-banner-1200x630'
+    ? MASTER_OG_BANNER_SVG
+    : spec.isLockup 
+      ? MASTER_HORIZONTAL_LOCKUP_SVG 
+      : spec.transparent 
+        ? MASTER_TRANSPARENT_SVG 
+        : MASTER_HIRELINK_SVG;
 
   if (spec.format === 'SVG') {
     const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });

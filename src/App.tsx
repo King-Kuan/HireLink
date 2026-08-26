@@ -13,6 +13,7 @@ import ExaminerPanel from './components/ExaminerPanel';
 import AuthPanel from './components/AuthPanel';
 import HomePanel from './components/HomePanel';
 import LegalPortal from './components/LegalPortal';
+import ShareModal from './components/ShareModal';
 import HireLinkLogo from './components/HireLinkLogo';
 import { 
   Briefcase, 
@@ -34,7 +35,8 @@ import {
   Moon,
   Compass,
   Menu,
-  X
+  X,
+  Share2
 } from 'lucide-react';
 
 export default function App() {
@@ -48,7 +50,8 @@ export default function App() {
   const [authInitialIsLogin, setAuthInitialIsLogin] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Legal Modal States
+  // Share & Legal Modal States
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'faq' | 'terms' | 'privacy'>('faq');
 
@@ -363,6 +366,16 @@ export default function App() {
 
             <span className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
 
+            {/* Share HireLink Button */}
+            <button
+              onClick={() => setShareModalOpen(true)}
+              className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-850 border border-slate-200 dark:border-slate-800 text-indigo-600 dark:text-indigo-400 transition-all cursor-pointer shadow-sm flex items-center gap-1.5 text-xs font-black"
+              title="Share HireLink on WhatsApp & Social Media"
+            >
+              <Share2 className="h-4 w-4" />
+              <span className="hidden lg:inline">Share</span>
+            </button>
+
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
@@ -376,6 +389,15 @@ export default function App() {
 
           {/* Mobile Menu Action Row */}
           <div className="flex items-center gap-2 md:hidden">
+            {/* Share button on mobile header */}
+            <button
+              onClick={() => setShareModalOpen(true)}
+              className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-indigo-600 dark:text-indigo-400 transition-all cursor-pointer"
+              title="Share HireLink"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+
             {/* Theme Toggle on mobile header */}
             <button
               onClick={toggleTheme}
@@ -588,6 +610,14 @@ export default function App() {
               >
                 Privacy & Proctoring Policy
               </button>
+              <span className="text-slate-300 dark:text-slate-800">•</span>
+              <button 
+                onClick={() => setShareModalOpen(true)}
+                className="hover:text-indigo-600 transition-colors cursor-pointer focus:outline-none text-indigo-600 dark:text-indigo-400 flex items-center gap-1 font-black"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span>Share Platform</span>
+              </button>
             </div>
           </div>
           <div className="text-center md:text-right space-y-1">
@@ -600,6 +630,12 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* SOCIAL SHARING MODAL WITH WHATSAPP CARD PREVIEW */}
+      <ShareModal 
+        isOpen={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+      />
 
       {/* COMPLIANCE & LEGAL PORTAL */}
       <LegalPortal 

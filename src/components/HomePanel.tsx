@@ -12,6 +12,7 @@ import {
 import { db } from '../firebase';
 import { Job, Application, Candidate } from '../types';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
+import ShareModal from './ShareModal';
 import { 
   Briefcase, 
   Search, 
@@ -29,7 +30,8 @@ import {
   X,
   HelpCircle,
   GraduationCap,
-  ListRestart
+  ListRestart,
+  Share2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { JobRoleCartoonGraphic, HeroCartoonScene } from './HomePanelCartoonAnimations';
@@ -104,6 +106,7 @@ export default function HomePanel({
 
   // Application Modal States
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [sharingJob, setSharingJob] = useState<Job | null>(null);
   const [candidateProfile, setCandidateProfile] = useState<Candidate | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -570,27 +573,48 @@ export default function HomePanel({
                   </div>
                 </div>
 
-                {job.deadline && new Date() > new Date(job.deadline) ? (
+                <div className="flex items-center gap-2">
+                  {job.deadline && new Date() > new Date(job.deadline) ? (
+                    <button
+                      disabled
+                      className="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-not-allowed shadow-inner"
+                    >
+                      <span>Application Closed</span>
+                      <Clock className="h-3.5 w-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleOpenApplyModal(job)}
+                      className="flex-1 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                    >
+                      <span>Apply to Vacancy</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  
                   <button
-                    disabled
-                    className="w-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-not-allowed shadow-inner"
+                    onClick={() => setSharingJob(job)}
+                    className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer shadow-sm"
+                    title={`Share ${job.title} on WhatsApp / Social Media`}
                   >
-                    <span>Application Closed</span>
-                    <Clock className="h-3.5 w-3.5" />
+                    <Share2 className="h-4 w-4" />
                   </button>
-                ) : (
-                  <button
-                    onClick={() => handleOpenApplyModal(job)}
-                    className="w-full bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                  >
-                    <span>Apply to Vacancy</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                </div>
               </div>
             </motion.div>
           ))}
         </div>
+      )}
+
+      {/* VACANCY SPECIFIC SHARE MODAL */}
+      {sharingJob && (
+        <ShareModal
+          isOpen={Boolean(sharingJob)}
+          onClose={() => setSharingJob(null)}
+          title={`${sharingJob.title} at ${sharingJob.companyName || 'HireLink Partner'}`}
+          description={`Apply for ${sharingJob.title} requiring ${sharingJob.requiredCertificate}. Secure proctoring, transparent verification, and anti-cheat merit standard.`}
+          url={typeof window !== 'undefined' ? window.location.origin : undefined}
+        />
       )}
 
       {/* DETAILED CAPABILITIES & PRICING ARCHITECTURE (Non-intrusive collapsible section) */}
