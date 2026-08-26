@@ -467,8 +467,13 @@ function injectDynamicSocialMeta(html: string, req: express.Request): string {
   const baseUrl = `${protocol}://${host}`;
 
   return html
+    .replace(/content="\/Logos\/HireLink-OG-Banner-1200x630\.jpg"/g, `content="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.jpg"`)
     .replace(/content="\/Logos\/HireLink-OG-Banner-1200x630\.png"/g, `content="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.png"`)
+    .replace(/content="\/Logos\/HireLink-Master-Logo\.jpg"/g, `content="${baseUrl}/Logos/HireLink-Master-Logo.jpg"`)
     .replace(/content="\/Logos\/HireLink-Logo-1024x1024\.png"/g, `content="${baseUrl}/Logos/HireLink-Logo-1024x1024.png"`)
+    .replace(/content="\/og-image\.jpg"/g, `content="${baseUrl}/og-image.jpg"`)
+    .replace(/content="\/og-image\.png"/g, `content="${baseUrl}/og-image.png"`)
+    .replace(/href="\/Logos\/HireLink-OG-Banner-1200x630\.jpg"/g, `href="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.jpg"`)
     .replace(/href="\/Logos\/HireLink-OG-Banner-1200x630\.png"/g, `href="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.png"`)
     .replace(/property="og:url" content="[^"]*"/g, `property="og:url" content="${baseUrl}${req.originalUrl || '/'}"`)
     .replace(/property="twitter:url" content="[^"]*"/g, `property="twitter:url" content="${baseUrl}${req.originalUrl || '/'}"`);
@@ -479,9 +484,27 @@ async function startServer() {
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa",
+      appType: "custom",
     });
+    
     app.use(vite.middlewares);
+
+    // Dynamic HTML injection in development mode
+    app.get('*', async (req, res, next) => {
+      if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/Logos') || req.originalUrl.includes('.')) {
+        return next();
+      }
+      try {
+        const indexHtmlPath = path.join(process.cwd(), 'index.html');
+        const rawHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+        const transformedHtml = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const enhancedHtml = injectDynamicSocialMeta(transformedHtml, req);
+        res.status(200).set({ 'Content-Type': 'text/html' }).send(enhancedHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     const indexHtmlPath = path.join(distPath, 'index.html');
@@ -491,7 +514,7 @@ async function startServer() {
         if (req.headers.accept && req.headers.accept.includes('text/html')) {
           const rawHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
           const enhancedHtml = injectDynamicSocialMeta(rawHtml, req);
-          return res.send(enhancedHtml);
+          return res.status(200).set({ 'Content-Type': 'text/html' }).send(enhancedHtml);
         }
       } catch (err) {
         // Fallback to sendFile if read error occurs

@@ -139,11 +139,11 @@ export default function ShareModal({
           <div className="bg-slate-100 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-inner">
             <div className="aspect-[1200/630] w-full bg-slate-900 flex items-center justify-center relative overflow-hidden">
               <img 
-                src="/Logos/HireLink-OG-Banner-1200x630.png" 
+                src="/Logos/HireLink-OG-Banner-1200x630.jpg" 
                 alt="HireLink Open Graph Preview" 
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/og-image.png';
+                  (e.target as HTMLImageElement).src = '/og-image.jpg';
                 }}
               />
               <div className="absolute top-2 right-2 px-2 py-0.5 bg-slate-950/80 backdrop-blur-md rounded-md text-[9px] font-mono font-bold text-emerald-400 border border-emerald-500/30 flex items-center gap-1">

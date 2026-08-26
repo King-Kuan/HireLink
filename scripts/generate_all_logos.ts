@@ -331,21 +331,23 @@ async function buildAllAssets() {
   const ogBuffer = Buffer.from(svgSocialOgBanner, 'utf-8');
   const ogPng1200 = await sharp(ogBuffer, { density: 150 })
     .resize(1200, 630, { fit: 'contain' })
-    .png({ compressionLevel: 6, quality: 100, force: true })
+    .png({ compressionLevel: 6, palette: false, quality: 100, force: true })
     .toBuffer();
 
   const ogJpg1200 = await sharp(ogBuffer, { density: 150 })
     .resize(1200, 630, { fit: 'contain' })
     .flatten({ background: '#090D16' })
-    .jpeg({ quality: 95, progressive: false, chromaSubsampling: '4:4:4' })
+    .jpeg({ quality: 90, progressive: false, chromaSubsampling: '4:2:0' })
     .toBuffer();
 
   fs.writeFileSync(path.join(process.cwd(), 'Logos', 'HireLink-OG-Banner-1200x630.png'), ogPng1200);
+  fs.writeFileSync(path.join(process.cwd(), 'Logos', 'HireLink-OG-Banner-1200x630.jpg'), ogJpg1200);
   fs.writeFileSync(path.join(process.cwd(), 'public', 'Logos', 'HireLink-OG-Banner-1200x630.png'), ogPng1200);
+  fs.writeFileSync(path.join(process.cwd(), 'public', 'Logos', 'HireLink-OG-Banner-1200x630.jpg'), ogJpg1200);
   fs.writeFileSync(path.join(process.cwd(), 'public', 'og-image.png'), ogPng1200);
   fs.writeFileSync(path.join(process.cwd(), 'public', 'og-image.jpg'), ogJpg1200);
   fs.writeFileSync(path.join(process.cwd(), 'src', 'assets', 'og-image.png'), ogPng1200);
-  console.log('✓ OG Banner: HireLink-OG-Banner-1200x630.png & og-image.png/jpg (1200x630)');
+  console.log('✓ OG Banner: HireLink-OG-Banner-1200x630.png & jpg (1200x630, universal WhatsApp compatible)');
 
   // 7. Public & src/assets sync
   const png1024 = pngBuffers[1024];
@@ -355,6 +357,7 @@ async function buildAllAssets() {
   fs.writeFileSync(path.join(process.cwd(), 'public', 'logo-512.png'), png512);
   fs.writeFileSync(path.join(process.cwd(), 'public', 'logo-192.png'), png192);
   fs.writeFileSync(path.join(process.cwd(), 'public', 'og-image-square.png'), png1024);
+  fs.writeFileSync(path.join(process.cwd(), 'public', 'og-image-square.jpg'), jpg1024);
   fs.writeFileSync(path.join(process.cwd(), 'src', 'assets', 'logo.png'), png1024);
   fs.writeFileSync(path.join(process.cwd(), 'src', 'assets', 'hirelink_logo.png'), png1024);
 
