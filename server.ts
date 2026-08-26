@@ -431,6 +431,25 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Explicit Static Route for Brand & Media Assets (/Logos)
+app.use('/Logos', express.static(path.join(process.cwd(), 'public', 'Logos'), {
+  maxAge: '1d',
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.png')) {
+      res.setHeader('Content-Type', 'image/png');
+    } else if (filePath.endsWith('.ico')) {
+      res.setHeader('Content-Type', 'image/x-icon');
+    } else if (filePath.endsWith('.jpg') || filePath.endsWith('.jpeg')) {
+      res.setHeader('Content-Type', 'image/jpeg');
+    } else if (filePath.endsWith('.svg')) {
+      res.setHeader('Content-Type', 'image/svg+xml');
+    } else if (filePath.endsWith('.webp')) {
+      res.setHeader('Content-Type', 'image/webp');
+    }
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+}));
+
 async function startServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
