@@ -459,14 +459,14 @@ app.use(express.static(path.join(process.cwd(), 'public'), {
   }
 }));
 
-// Helper to inject canonical absolute URLs for Open Graph crawlers (WhatsApp, LinkedIn, Twitter, Facebook, Telegram)
+// Helper to inject canonical absolute URLs and dynamic vacancy meta for Open Graph crawlers (WhatsApp, LinkedIn, Twitter, Facebook, Telegram)
 function injectDynamicSocialMeta(html: string, req: express.Request): string {
   const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'https');
   const rawHost = req.headers['x-forwarded-host'] || req.get('host') || 'hirelink.thepalace.app';
   const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
   const baseUrl = `${protocol}://${host}`;
 
-  return html
+  let processedHtml = html
     .replace(/content="\/Logos\/HireLink-OG-Banner-1200x630\.jpg"/g, `content="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.jpg"`)
     .replace(/content="\/Logos\/HireLink-OG-Banner-1200x630\.png"/g, `content="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.png"`)
     .replace(/content="\/Logos\/HireLink-Master-Logo\.jpg"/g, `content="${baseUrl}/Logos/HireLink-Master-Logo.jpg"`)
@@ -477,6 +477,24 @@ function injectDynamicSocialMeta(html: string, req: express.Request): string {
     .replace(/href="\/Logos\/HireLink-OG-Banner-1200x630\.png"/g, `href="${baseUrl}/Logos/HireLink-OG-Banner-1200x630.png"`)
     .replace(/property="og:url" content="[^"]*"/g, `property="og:url" content="${baseUrl}${req.originalUrl || '/'}"`)
     .replace(/property="twitter:url" content="[^"]*"/g, `property="twitter:url" content="${baseUrl}${req.originalUrl || '/'}"`);
+
+  // If a specific vacancy is requested in query params, inject dynamic social card titles & descriptions
+  const jobTitle = req.query.title ? String(req.query.title).trim() : '';
+  const companyName = req.query.company ? String(req.query.company).trim() : '';
+  
+  if (jobTitle) {
+    const vacancyTitle = companyName ? `${jobTitle} at ${companyName} | HireLink` : `${jobTitle} | HireLink Verified Vacancy`;
+    const vacancyDesc = `Apply for ${jobTitle}${companyName ? ` at ${companyName}` : ''} on HireLink. Verified institutional vacancy with AI proctoring and verified credential standards.`;
+
+    processedHtml = processedHtml
+      .replace(/<title>.*?<\/title>/gi, `<title>${vacancyTitle}</title>`)
+      .replace(/<meta property="og:title" content="[^"]*"/gi, `<meta property="og:title" content="${vacancyTitle}"`)
+      .replace(/<meta name="twitter:title" content="[^"]*"/gi, `<meta name="twitter:title" content="${vacancyTitle}"`)
+      .replace(/<meta property="og:description" content="[^"]*"/gi, `<meta property="og:description" content="${vacancyDesc}"`)
+      .replace(/<meta name="twitter:description" content="[^"]*"/gi, `<meta name="twitter:description" content="${vacancyDesc}"`);
+  }
+
+  return processedHtml;
 }
 
 async function startServer() {

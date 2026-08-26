@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import SchoolInfoSection from './SchoolInfoSection';
+import HireLinkLogo from './HireLinkLogo';
 import { 
   collection, 
   getDocs, 
@@ -31,10 +32,31 @@ import {
   HelpCircle,
   GraduationCap,
   ListRestart,
-  Share2
+  Share2,
+  Check,
+  Eye,
+  ExternalLink,
+  Copy
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { JobRoleCartoonGraphic, HeroCartoonScene } from './HomePanelCartoonAnimations';
+
+function fallbackCopyText(text: string) {
+  try {
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    textArea.style.position = "fixed";
+    textArea.style.top = "-9999px";
+    textArea.style.left = "-9999px";
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textArea);
+  } catch (e) {
+    console.error("Fallback clipboard copy failed:", e);
+  }
+}
 
 interface HomePanelProps {
   currentUser: any | null;
@@ -113,6 +135,32 @@ export default function HomePanel({
   const [applicationSuccess, setApplicationSuccess] = useState(false);
   const [hasAlreadyApplied, setHasAlreadyApplied] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
+
+  // Direct share link handler that copies the link to the clipboard with system logo metadata
+  const handleCopyJobLink = (job: Job, e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const shareUrl = `${origin}/?jobId=${encodeURIComponent(job.id)}&companyId=${encodeURIComponent(job.companyId)}&title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(job.companyName || '')}`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setCopiedJobId(job.id);
+        setTimeout(() => setCopiedJobId(null), 3000);
+      }).catch(() => {
+        fallbackCopyText(shareUrl);
+        setCopiedJobId(job.id);
+        setTimeout(() => setCopiedJobId(null), 3000);
+      });
+    } else {
+      fallbackCopyText(shareUrl);
+      setCopiedJobId(job.id);
+      setTimeout(() => setCopiedJobId(null), 3000);
+    }
+  };
 
   // 1. Fetch public jobs
   useEffect(() => {
@@ -168,20 +216,32 @@ export default function HomePanel({
     fetchJobs();
   }, []);
 
-  // 2. Fetch candidate profile when opening the apply modal
-  const handleOpenApplyModal = async (job: Job) => {
+  // 2. Deep-linking support: When a shared link is opened, automatically open the See More details view
+  useEffect(() => {
+    if (typeof window !== 'undefined' && jobs.length > 0) {
+      const params = new URLSearchParams(window.location.search);
+      const targetJobId = params.get('jobId');
+      if (targetJobId) {
+        const matched = jobs.find(j => j.id === targetJobId);
+        if (matched) {
+          handleOpenVacancyDetails(matched);
+        }
+      }
+    }
+  }, [jobs]);
+
+  // 3. Open vacancy details modal (See More)
+  const handleOpenVacancyDetails = async (job: Job) => {
     setSelectedJob(job);
     setApplicationSuccess(false);
     setErrorMessage('');
     setHasAlreadyApplied(false);
 
     if (!currentUser) {
-      // User is not logged in, prompt to authenticate
       return;
     }
 
     if (currentUser.role !== 'candidate') {
-      // User is logged in but not as candidate
       return;
     }
 
@@ -574,30 +634,34 @@ export default function HomePanel({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {job.deadline && new Date() > new Date(job.deadline) ? (
-                    <button
-                      disabled
-                      className="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-not-allowed shadow-inner"
-                    >
-                      <span>Application Closed</span>
-                      <Clock className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleOpenApplyModal(job)}
-                      className="flex-1 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                    >
-                      <span>Apply to Vacancy</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <button
+                    onClick={() => handleOpenVacancyDetails(job)}
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  >
+                    <span>See More</span>
+                    <Eye className="h-3.5 w-3.5" />
+                  </button>
                   
                   <button
-                    onClick={() => setSharingJob(job)}
-                    className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer shadow-sm"
-                    title={`Share ${job.title} on WhatsApp / Social Media`}
+                    onClick={(e) => handleCopyJobLink(job, e)}
+                    className={`px-3.5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm border ${
+                      copiedJobId === job.id
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                    title={`Copy share link for ${job.title}`}
                   >
-                    <Share2 className="h-4 w-4" />
+                    {copiedJobId === job.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Share</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -613,7 +677,7 @@ export default function HomePanel({
           onClose={() => setSharingJob(null)}
           title={`${sharingJob.title} at ${sharingJob.companyName || 'HireLink Partner'}`}
           description={`Apply for ${sharingJob.title} requiring ${sharingJob.requiredCertificate}. Secure proctoring, transparent verification, and anti-cheat merit standard.`}
-          url={typeof window !== 'undefined' ? window.location.origin : undefined}
+          url={typeof window !== 'undefined' ? `${window.location.origin}/?jobId=${encodeURIComponent(sharingJob.id)}&companyId=${encodeURIComponent(sharingJob.companyId)}&title=${encodeURIComponent(sharingJob.title)}&company=${encodeURIComponent(sharingJob.companyName || '')}` : undefined}
         />
       )}
 
@@ -628,35 +692,145 @@ export default function HomePanel({
         </p>
       </div>
 
-      {/* GORGEOUS MODAL OVERLAYS */}
+      {/* VACANCY DETAILS & APPLICATION MODAL (SEE MORE) */}
       <AnimatePresence>
         {selectedJob && (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-lg w-full p-6 md:p-8 space-y-6 shadow-2xl relative"
+              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-2xl relative my-8 max-h-[90vh] overflow-y-auto"
             >
-              {/* Close Button */}
-              <button
-                onClick={() => setSelectedJob(null)}
-                className="absolute right-4 top-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-
-              {/* Dynamic Modal Views */}
-              {!currentUser ? (
-                // 1. Logged Out prompt
-                <div className="space-y-5 text-center py-4">
-                  <div className="h-12 w-12 bg-amber-50 dark:bg-amber-950/30 rounded-full flex items-center justify-center mx-auto border border-amber-200">
-                    <Lock className="h-5 w-5 text-amber-600" />
+              {/* Modal Header with System Logo & Direct Share */}
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div className="flex items-center gap-3">
+                  <HireLinkLogo className="h-9 w-9" />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">HireLink System Portal</h4>
+                      <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-extrabold px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">Verified Vacancy</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Official Institutional Recruitment Portal</p>
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">Authentication Required</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-                      You must be logged in as a candidate to submit applications and take the secure proctored exams.
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={(e) => handleCopyJobLink(selectedJob, e)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                      copiedJobId === selectedJob.id 
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800' 
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                    title="Copy Vacancy Share Link"
+                  >
+                    {copiedJobId === selectedJob.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Link Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Copy Link</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setSelectedJob(null)}
+                    className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Vacancy Core Information (Always Visible to All Users) */}
+              <div className="space-y-4">
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[10px] bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 px-2.5 py-1 rounded-lg font-black uppercase border border-slate-200 dark:border-slate-800 mb-2">
+                    <Building2 className="h-3 w-3 text-indigo-500" />
+                    {selectedJob.companyName || "Verified Institution"}
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                    {selectedJob.title}
+                  </h2>
+                </div>
+
+                {/* Institution Profile Section */}
+                <SchoolInfoSection
+                  company={(selectedJob as any).companyInfo || { name: selectedJob.companyName }}
+                  darkTheme={true}
+                />
+
+                {/* Duration & Key Metrics */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-2xl border border-slate-150 dark:border-slate-850">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Duration / Contract</p>
+                    <p className="font-extrabold text-xs text-rose-700 dark:text-rose-400 mt-1 flex items-center gap-1.5">
+                      <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                      <span>{selectedJob.employmentType || 'Under-Contract'}</span>
+                    </p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-2xl border border-slate-150 dark:border-slate-850">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Application Deadline</p>
+                    <div className="mt-1">
+                      {selectedJob.deadline ? (
+                        <DeadlineCountdown deadlineStr={selectedJob.deadline} />
+                      ) : (
+                        <span className="font-bold text-xs text-slate-400">Open</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-2xl border border-slate-150 dark:border-slate-850">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Evaluation Standard</p>
+                    <p className="font-bold text-xs text-emerald-700 dark:text-emerald-400 mt-1 flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                      <span>{selectedJob.psychometricRequired ? 'Proctored + Exam' : 'Proctored Exam'}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Position Full Description */}
+                <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-150 dark:border-slate-850 space-y-2">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Position Overview & Responsibilities:</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                    {selectedJob.description}
+                  </p>
+                </div>
+
+                {/* Academic & Examination Criteria */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-150 dark:border-slate-850 space-y-1">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Required Certificate / Degree:</p>
+                    <p className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                      <GraduationCap className="h-4 w-4 shrink-0" />
+                      <span>{selectedJob.requiredCertificate}</span>
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-150 dark:border-slate-850 space-y-1">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Exam & Proctoring Standard:</p>
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <FileText className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>Exam Pass Mark: {selectedJob.examPassScore || 70}%</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Gated Action & Application Section */}
+              {!currentUser ? (
+                // 1. Not signed in: Prompt to Sign In or Register to apply and see further info
+                <div className="p-5 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 space-y-3 text-center">
+                  <div className="h-10 w-10 bg-white dark:bg-slate-850 rounded-full flex items-center justify-center mx-auto border border-indigo-200 dark:border-indigo-800 shadow-xs">
+                    <Lock className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Sign in for Further Information & To Apply</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                      You can review all public vacancy details above. Sign in or register as a candidate to verify your credentials and submit your application.
                     </p>
                   </div>
                   <div className="flex gap-3 justify-center pt-2">
@@ -665,80 +839,72 @@ export default function HomePanel({
                         setSelectedJob(null);
                         onNavigateToAuth('login');
                       }}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-5 py-2.5 rounded-xl cursor-pointer"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs px-6 py-2.5 rounded-xl cursor-pointer shadow-sm transition-all"
                     >
-                      Sign In
+                      Sign In to Apply
                     </button>
                     <button
                       onClick={() => {
                         setSelectedJob(null);
                         onNavigateToAuth('register');
                       }}
-                      className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-850 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs px-5 py-2.5 rounded-xl cursor-pointer"
+                      className="bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs px-5 py-2.5 rounded-xl cursor-pointer transition-all"
                     >
-                      Register
+                      Register as Candidate
                     </button>
                   </div>
                 </div>
               ) : currentUser.role !== 'candidate' ? (
-                // 2. Business User error
-                <div className="space-y-4 text-center py-4">
-                  <div className="h-12 w-12 bg-rose-50 dark:bg-rose-950/30 rounded-full flex items-center justify-center mx-auto border border-rose-200">
-                    <AlertTriangle className="h-5 w-5 text-rose-600" />
-                  </div>
-                  <div className="space-y-2">
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Incorrect Profile Access</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-                      You are signed in under a <span className="font-bold text-rose-500 uppercase">{currentUser.role}</span> staff account. Only verified Candidate accounts can apply for vacancies.
+                // 2. Logged in as Staff/Business
+                <div className="p-4 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-2xl flex items-start gap-3 text-xs">
+                  <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-900 dark:text-amber-300">Staff Account Notice</p>
+                    <p className="text-amber-800 dark:text-amber-400 leading-relaxed">
+                      You are signed in under an institutional <span className="font-black uppercase">{currentUser.role}</span> account. Only candidate accounts can submit job applications.
                     </p>
                   </div>
-                  <button
-                    onClick={() => setSelectedJob(null)}
-                    className="w-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 font-bold py-2 px-4 rounded-xl text-xs cursor-pointer"
-                  >
-                    Close
-                  </button>
                 </div>
               ) : hasAlreadyApplied ? (
-                // 3. Already applied
-                <div className="space-y-4 text-center py-4">
-                  <div className="h-12 w-12 bg-emerald-50 dark:bg-emerald-950/30 rounded-full flex items-center justify-center mx-auto border border-emerald-200">
-                    <CheckCircle className="h-5 w-5 text-emerald-600" />
+                // 3. Logged in candidate has already applied
+                <div className="p-5 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-3 text-center">
+                  <div className="h-10 w-10 bg-emerald-100 dark:bg-emerald-900/50 rounded-full flex items-center justify-center mx-auto border border-emerald-300">
+                    <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Already Applied</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-                      You have already submitted an active application for <span className="font-bold text-slate-800 dark:text-slate-100">{selectedJob.title}</span>. Please access your dashboard to complete proctored evaluations.
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-black text-slate-900 dark:text-white">Already Applied</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      You have already submitted an active application for <span className="font-bold text-slate-800 dark:text-slate-100">{selectedJob.title}</span>.
                     </p>
                   </div>
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex gap-2 justify-center pt-1">
                     <button
                       onClick={() => {
                         setSelectedJob(null);
                         onNavigateToDashboard();
                       }}
-                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-4 rounded-xl text-xs cursor-pointer shadow-sm"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-xl text-xs cursor-pointer shadow-sm"
                     >
                       Open Candidate Portal
                     </button>
                     <button
                       onClick={() => setSelectedJob(null)}
-                      className="w-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
+                      className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
                     >
-                      Cancel
+                      Close
                     </button>
                   </div>
                 </div>
               ) : applicationSuccess ? (
                 // 4. Submission Success
-                <div className="space-y-4 text-center py-4 animate-fade-in">
-                  <div className="h-12 w-12 bg-emerald-50 dark:bg-emerald-950/30 rounded-full flex items-center justify-center mx-auto border border-emerald-200">
-                    <CheckCircle className="h-5 w-5 text-emerald-600 animate-bounce" />
+                <div className="p-5 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-3 text-center">
+                  <div className="h-10 w-10 bg-emerald-100 dark:bg-emerald-900/50 rounded-full flex items-center justify-center mx-auto border border-emerald-300">
+                    <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400 animate-bounce" />
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Application Received!</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-                      Your credentials for <span className="font-bold text-slate-850 dark:text-slate-100">{selectedJob.title}</span> have been verified. Access your secure Candidate dashboard to complete proctored assessments.
+                  <div className="space-y-1">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">Application Received!</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Your application for <span className="font-bold text-slate-850 dark:text-slate-100">{selectedJob.title}</span> has been submitted. Access your candidate dashboard to complete proctored evaluations.
                     </p>
                   </div>
                   <button
@@ -752,36 +918,8 @@ export default function HomePanel({
                   </button>
                 </div>
               ) : (
-                // 5. Standard Apply Form & Verification
-                <div className="space-y-5">
-                  <div>
-                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Confirm Application</h3>
-                    <p className="text-xs text-slate-400 mt-1 uppercase font-bold tracking-wider">{selectedJob.companyName}</p>
-                  </div>
-
-                  {/* Institution Master Profile Summary */}
-                  <SchoolInfoSection
-                    company={(selectedJob as any).companyInfo || { name: selectedJob.companyName }}
-                    darkTheme={true}
-                  />
-
-                  <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-850 space-y-3">
-                    <div>
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Applying For:</p>
-                      <p className="text-xs font-extrabold text-indigo-600 mt-0.5">{selectedJob.title}</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Required Certificate:</p>
-                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-0.5">{selectedJob.requiredCertificate}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Application Deadline:</p>
-                        <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-0.5">{selectedJob.deadline ? new Date(selectedJob.deadline).toLocaleDateString() : 'No Limit'}</p>
-                      </div>
-                    </div>
-                  </div>
-
+                // 5. Candidate Apply Form with profile verification
+                <div className="space-y-4 border-t border-slate-150 dark:border-slate-850 pt-4">
                   {loadingProfile ? (
                     <div className="py-6 text-center space-y-2">
                       <div className="h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" />
@@ -789,8 +927,8 @@ export default function HomePanel({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Your Verified Profile Credentials:</p>
-                      <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-850 space-y-1.5 text-xs">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Your Verified Candidate Profile:</p>
+                      <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-150 dark:border-slate-850 space-y-1.5 text-xs">
                         <p className="font-bold text-slate-800 dark:text-slate-200">{currentUser.name}</p>
                         <p className="text-slate-500 font-semibold text-[11px]">{currentUser.email}</p>
                         
@@ -816,40 +954,33 @@ export default function HomePanel({
                           </div>
                         ) : (
                           <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850">
-                            <p className="text-[11px] text-slate-400 italic">No verified certificate in profile. You can upload one later in Candidate Panel.</p>
+                            <p className="text-[11px] text-slate-400 italic">No verified certificate in profile. You can upload one in the Candidate Panel.</p>
                           </div>
                         )}
                       </div>
-                      
-                      {candidateProfile?.certificateName && candidateProfile.certificateName.toLowerCase().trim() !== selectedJob.requiredCertificate.toLowerCase().trim() && (
-                        <div className="p-3 bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/50 dark:border-amber-800/50 rounded-xl flex items-start gap-2.5 text-[11px] text-amber-800 dark:text-amber-300">
-                          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
-                          <p className="leading-relaxed font-semibold">Your degree does not match the strict requirement. Recruiter staff may manually decline your application unless updated.</p>
-                        </div>
-                      )}
                     </div>
                   )}
 
-                   {selectedJob.deadline && new Date() > new Date(selectedJob.deadline) && (
-                     <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
-                       <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-                       <span>This vacancy's application deadline has been reached. Submission is closed.</span>
-                     </div>
-                   )}
+                  {selectedJob.deadline && new Date() > new Date(selectedJob.deadline) && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                      <span>This vacancy's application deadline has been reached. Applications are closed.</span>
+                    </div>
+                  )}
 
-                   {errorMessage && (
-                     <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
-                       <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-                       <span>{errorMessage}</span>
-                     </div>
-                   )}
+                  {errorMessage && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                      <span>{errorMessage}</span>
+                    </div>
+                  )}
 
-                   <div className="flex gap-2 pt-2">
-                     <button
-                       onClick={handleConfirmApply}
-                       disabled={applying || loadingProfile || (selectedJob.deadline ? new Date() > new Date(selectedJob.deadline) : false)}
-                       className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
-                     >
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      onClick={handleConfirmApply}
+                      disabled={applying || loadingProfile || (selectedJob.deadline ? new Date() > new Date(selectedJob.deadline) : false)}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
+                    >
                       {applying ? (
                         <>
                           <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -869,7 +1000,6 @@ export default function HomePanel({
                   </div>
                 </div>
               )}
-
             </motion.div>
           </div>
         )}

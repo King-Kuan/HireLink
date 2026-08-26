@@ -92,7 +92,9 @@ import {
   AlertOctagon,
   Volume2,
   Maximize2,
-  Building2
+  Building2,
+  Share2,
+  Check
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
@@ -234,6 +236,25 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [candidateLanguages, setCandidateLanguages] = useState<string[]>([]);
   const [customLanguageInput, setCustomLanguageInput] = useState('');
   const [languageProficiency, setLanguageProficiency] = useState<'Native' | 'Fluent' | 'Intermediate' | 'Basic'>('Fluent');
+  const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
+
+  const handleCopyJobLink = (job: Job) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const shareUrl = `${origin}/?jobId=${encodeURIComponent(job.id)}&companyId=${encodeURIComponent(job.companyId)}&title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(job.companyName || '')}`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setCopiedJobId(job.id);
+        setTimeout(() => setCopiedJobId(null), 3000);
+      }).catch(() => {
+        setCopiedJobId(job.id);
+        setTimeout(() => setCopiedJobId(null), 3000);
+      });
+    } else {
+      setCopiedJobId(job.id);
+      setTimeout(() => setCopiedJobId(null), 3000);
+    }
+  };
 
   const PRESET_LANGUAGES = ['Kinyarwanda', 'English', 'French', 'Swahili', 'Spanish', 'German', 'Mandarin Chinese', 'Arabic', 'Portuguese'];
 
@@ -4007,13 +4028,36 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         </p>
                         <p className="text-xs text-slate-600 line-clamp-2">{job.description}</p>
                         
-                        <button
-                          onClick={() => setSelectedJobForModal(job)}
-                          className="mt-2 text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                        >
-                          <Building2 className="h-3.5 w-3.5 text-indigo-500" />
-                          <span>View Institution Profile & Details</span>
-                        </button>
+                        <div className="mt-2.5 flex items-center gap-3 flex-wrap">
+                          <button
+                            onClick={() => setSelectedJobForModal(job)}
+                            className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Building2 className="h-3.5 w-3.5 text-indigo-500" />
+                            <span>View Details & Profile</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleCopyJobLink(job)}
+                            className={`text-xs font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1.5 transition-all cursor-pointer ${
+                              copiedJobId === job.id
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border-slate-200 hover:border-indigo-200'
+                            }`}
+                          >
+                            {copiedJobId === job.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <span>Link Copied!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Share2 className="h-3.5 w-3.5 text-slate-500" />
+                                <span>Copy Share Link</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                        <div className="shrink-0 self-end sm:self-center">

@@ -53,7 +53,9 @@ import {
   Mail,
   FolderArchive,
   Trash2,
-  X
+  X,
+  Share2,
+  Check
 } from 'lucide-react';
 import JSZip from 'jszip';
 
@@ -260,6 +262,25 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [requestDeletionJob, setRequestDeletionJob] = useState<Job | null>(null);
   const [deletionReasonText, setDeletionReasonText] = useState('');
   const [deletionSubmitting, setDeletionSubmitting] = useState(false);
+  const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
+
+  const handleCopyJobLink = (job: Job) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const shareUrl = `${origin}/?jobId=${encodeURIComponent(job.id)}&companyId=${encodeURIComponent(companyId)}&title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(companyInfo?.name || '')}`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setCopiedJobId(job.id);
+        setTimeout(() => setCopiedJobId(null), 3000);
+      }).catch(() => {
+        setCopiedJobId(job.id);
+        setTimeout(() => setCopiedJobId(null), 3000);
+      });
+    } else {
+      setCopiedJobId(job.id);
+      setTimeout(() => setCopiedJobId(null), 3000);
+    }
+  };
 
   const handleRequestJobDeletion = async () => {
     if (!requestDeletionJob || !deletionReasonText.trim()) return;
@@ -1626,6 +1647,27 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 </div>
 
                 <div className="pt-2 space-y-2">
+                  <button
+                    onClick={() => handleCopyJobLink(job)}
+                    className={`w-full py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-center border flex items-center justify-center gap-1.5 shadow-xs ${
+                      copiedJobId === job.id
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                    }`}
+                  >
+                    {copiedJobId === job.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>Vacancy Link Copied to Clipboard!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Share / Copy Public Vacancy Link</span>
+                      </>
+                    )}
+                  </button>
+
                   <button
                     onClick={() => {
                       setEditingJob(job);
