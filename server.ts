@@ -55,9 +55,9 @@ app.post('/api/send-reset-email', async (req, res) => {
     }
 
     try {
-      const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Security <security@ndangira.rw>';
+      const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <security@ndangira.rw>';
       
-      const textContent = `Hello ${recipientName || email.split('@')[0]},\n\nA password reset request was submitted for your Ireme SchoolHub account (${email}).\n\nReset link: ${resetLink}\nVerification Token: ${resetToken}\n\nIf you did not request this, you can ignore this email.`;
+      const textContent = `Hello ${recipientName || email.split('@')[0]},\n\nA password reset request was submitted for your HireLink account (${email}).\n\nReset link: ${resetLink}\nVerification Token: ${resetToken}\n\nIf you did not request this, you can ignore this email.`;
 
       let response: any;
       try {
@@ -65,7 +65,7 @@ app.post('/api/send-reset-email', async (req, res) => {
           from: fromEmail,
           to: [email],
           replyTo: 'support@ndangira.rw',
-          subject: 'Ireme SchoolHub Security: Password Reset Request',
+          subject: 'HireLink Security: Password Reset Request',
           html: emailHtml,
           text: textContent
         });
@@ -73,10 +73,10 @@ app.post('/api/send-reset-email', async (req, res) => {
         if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
           console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
           response = await resend.emails.send({
-            from: 'Ireme SchoolHub Security <onboarding@resend.dev>',
+            from: 'HireLink Security <onboarding@resend.dev>',
             to: [email],
             replyTo: 'support@ndangira.rw',
-            subject: 'Ireme SchoolHub Security: Password Reset Request',
+            subject: 'HireLink Security: Password Reset Request',
             html: emailHtml,
             text: textContent
           });
@@ -155,7 +155,7 @@ app.post('/api/send-status-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Recruitment <recruitment@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <recruitment@ndangira.rw>';
 
     let stageSubject = `Application Update for ${jobTitle}`;
     if (stage === 'shortlisted') stageSubject = `Application Update: Shortlisted for ${jobTitle}`;
@@ -165,7 +165,7 @@ app.post('/api/send-status-email', async (req, res) => {
     else if (stage === 'offer') stageSubject = `Application Update: Job Offer for ${jobTitle}`;
     else if (stage === 'vacancy_deleted') stageSubject = `Vacancy Update: Position ${jobTitle} Status Notice`;
 
-    const textContent = `Dear ${recipientName || 'Candidate'},\n\nYour application status for "${jobTitle}" at ${companyName} has been updated.\n\nStage: ${stage}\nNotice: ${note || 'No additional details.'}\n\nPlease sign in to your Ireme SchoolHub account to view details.\n\nIreme SchoolHub Platform`;
+    const textContent = `Dear ${recipientName || 'Candidate'},\n\nYour application status for "${jobTitle}" at ${companyName} has been updated.\n\nStage: ${stage}\nNotice: ${note || 'No additional details.'}\n\nPlease sign in to your HireLink account to view details.\n\nHireLink Platform`;
 
     let response: any;
     try {
@@ -173,7 +173,7 @@ app.post('/api/send-status-email', async (req, res) => {
         from: fromEmail,
         to: [recipientEmail],
         replyTo: 'support@ndangira.rw',
-        subject: `Ireme SchoolHub • ${stageSubject}`,
+        subject: `HireLink • ${stageSubject}`,
         html: emailHtml,
         text: textContent
       });
@@ -181,10 +181,10 @@ app.post('/api/send-status-email', async (req, res) => {
       if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
         console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
         response = await resend.emails.send({
-          from: 'Ireme SchoolHub Recruitment <onboarding@resend.dev>',
+          from: 'HireLink Recruitment <onboarding@resend.dev>',
           to: [recipientEmail],
           replyTo: 'support@ndangira.rw',
-          subject: `Ireme SchoolHub • ${stageSubject}`,
+          subject: `HireLink • ${stageSubject}`,
           html: emailHtml,
           text: textContent
         });
@@ -238,7 +238,7 @@ app.post('/api/send-system-email', async (req, res) => {
       type,
       recipientEmail,
       recipientName: recipientName || recipientEmail.split('@')[0],
-      institutionName: institutionName || 'Ireme SchoolHub Partner',
+      institutionName: institutionName || 'HireLink Partner',
       role: role || 'Staff Member',
       reason: reason || '',
       actionUrl: actionUrl || 'https://ndangira.rw'
@@ -255,15 +255,15 @@ app.post('/api/send-system-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Administration <support@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Administration <support@ndangira.rw>';
 
-    let systemSubject = 'Ireme SchoolHub System Notification';
+    let systemSubject = 'HireLink System Notification';
     if (type === 'institution_disabled') systemSubject = `Workspace Notice: Account Status Update for ${institutionName || 'Institution'}`;
-    else if (type === 'institution_enabled') systemSubject = `Workspace Status Update: Workspace Re-Enabled for ${institutionName || 'Ireme SchoolHub'}`;
-    else if (type === 'institution_accepted') systemSubject = `Registration Approved: Welcome to Ireme SchoolHub`;
+    else if (type === 'institution_enabled') systemSubject = `Workspace Status Update: Workspace Re-Enabled for ${institutionName || 'HireLink'}`;
+    else if (type === 'institution_accepted') systemSubject = `Registration Approved: Welcome to HireLink`;
     else if (type === 'claim_profile') systemSubject = `Profile Assignment: Claim Account Access as ${role?.toUpperCase() || 'Staff'}`;
 
-    const textContent = `Hello ${recipientName || recipientEmail.split('@')[0]},\n\nSystem notification regarding ${institutionName || 'Ireme SchoolHub Partner'}:\nType: ${type}\nRole: ${role || 'Staff'}\nDetails: ${reason || 'System update'}\n\nPlease sign in to your Ireme SchoolHub account to access your workspace.\n\nIreme SchoolHub Administration`;
+    const textContent = `Hello ${recipientName || recipientEmail.split('@')[0]},\n\nSystem notification regarding ${institutionName || 'HireLink Partner'}:\nType: ${type}\nRole: ${role || 'Staff'}\nDetails: ${reason || 'System update'}\n\nPlease sign in to your HireLink account to access your workspace.\n\nHireLink Administration`;
 
     let response: any;
     try {
@@ -279,7 +279,7 @@ app.post('/api/send-system-email', async (req, res) => {
       if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
         console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
         response = await resend.emails.send({
-          from: 'Ireme SchoolHub Administration <onboarding@resend.dev>',
+          from: 'HireLink Administration <onboarding@resend.dev>',
           to: [recipientEmail],
           replyTo: 'support@ndangira.rw',
           subject: systemSubject,
@@ -329,7 +329,7 @@ app.post('/api/send-coordinator-email', async (req, res) => {
     const subject = (req.body.subject || '').trim();
     const message = (req.body.message || '').trim();
     const senderRole = (req.body.senderRole || 'Central Coordinator').trim();
-    const senderName = (req.body.senderName || 'Ireme SchoolHub Coordinator').trim();
+    const senderName = (req.body.senderName || 'HireLink Coordinator').trim();
     const institutionName = (req.body.institutionName || '').trim();
     const actionUrl = (req.body.actionUrl || 'https://ndangira.rw').trim();
 
@@ -361,9 +361,9 @@ app.post('/api/send-coordinator-email', async (req, res) => {
       });
     }
 
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Coordinator <coordinator@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Coordinator <coordinator@ndangira.rw>';
 
-    const textContent = `Dear ${recipientName},\n\nOfficial communication from Ireme SchoolHub Coordinator Team:\n\nSubject: ${subject}\n\n${message}\n\nPlease log in to Ireme SchoolHub at https://ndangira.rw to view details.\n\nIreme SchoolHub Central Administration`;
+    const textContent = `Dear ${recipientName},\n\nOfficial communication from HireLink Coordinator Team:\n\nSubject: ${subject}\n\n${message}\n\nPlease log in to HireLink at https://ndangira.rw to view details.\n\nHireLink Central Administration`;
 
     let response: any;
     try {
@@ -371,7 +371,7 @@ app.post('/api/send-coordinator-email', async (req, res) => {
         from: fromEmail,
         to: [recipientEmail],
         replyTo: 'support@ndangira.rw',
-        subject: `Ireme SchoolHub • ${subject}`,
+        subject: `HireLink • ${subject}`,
         html: emailHtml,
         text: textContent
       });
@@ -379,10 +379,10 @@ app.post('/api/send-coordinator-email', async (req, res) => {
       if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
         console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
         response = await resend.emails.send({
-          from: 'Ireme SchoolHub Coordinator <onboarding@resend.dev>',
+          from: 'HireLink Coordinator <onboarding@resend.dev>',
           to: [recipientEmail],
           replyTo: 'support@ndangira.rw',
-          subject: `Ireme SchoolHub • ${subject}`,
+          subject: `HireLink • ${subject}`,
           html: emailHtml,
           text: textContent
         });
@@ -448,7 +448,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`🚀 Ireme SchoolHub Server running on http://0.0.0.0:${PORT}`);
+    console.log(`🚀 HireLink Server running on http://0.0.0.0:${PORT}`);
   });
 }
 

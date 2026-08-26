@@ -166,7 +166,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       const safeTitle = titleStr.replace(/[^a-zA-Z0-9]/g, '_');
       const a = document.createElement('a');
       a.href = downloadUrl;
-      a.download = `Ireme SchoolHub_Bulk_Dossiers_${safeTitle}.zip`;
+      a.download = `HireLink_Bulk_Dossiers_${safeTitle}.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -538,7 +538,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         examVenue: examVenue || undefined,
         examInstructions: examInstructions || undefined,
         seoMeta: {
-          title: `${title} Job opportunity in Kigali, Rwanda | Ireme SchoolHub`,
+          title: `${title} Job opportunity in Kigali, Rwanda | HireLink`,
           description: `Apply for ${title} position. Minimum requirement: ${primaryCertStr}.`,
           keywords: [title.toLowerCase(), "rwanda jobs", "hirelink careers"]
         },
@@ -621,7 +621,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         recipientEmail: app.candidateEmail,
         recipientName: app.candidateName,
         jobTitle: matchedJob?.title || 'Applied Position',
-        companyName: 'Ireme SchoolHub Organization',
+        companyName: 'HireLink Organization',
         stage: nextStage,
         note: noteText || `Promoted to ${nextStage} stage.`
       }).catch(err => console.warn("Background email notification error:", err));
@@ -653,7 +653,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         recipientEmail: app.candidateEmail,
         recipientName: app.candidateName,
         jobTitle: matchedJob?.title || 'Applied Position',
-        companyName: 'Ireme SchoolHub Organization',
+        companyName: 'HireLink Organization',
         stage: 'shortlisted',
         note: "CV, Academic Certificate, and Professional Experience verification successful. You are officially shortlisted."
       }).catch(err => console.warn("Background email notification error:", err));
@@ -689,7 +689,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         recipientEmail: app.candidateEmail,
         recipientName: app.candidateName,
         jobTitle: matchedJob?.title || 'Applied Position',
-        companyName: 'Ireme SchoolHub Organization',
+        companyName: 'HireLink Organization',
         stage: 'rejected',
         note: "Screening update: Qualifications or experience did not match essential job criteria. If you believe this was an error, you may submit a formal appeal from your candidate dashboard within 48 hours."
       }).catch(err => console.warn("Background email notification error:", err));
@@ -971,14 +971,14 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
           Institutional Workspace Disabled / Canceled
         </h2>
         <p className="text-slate-700 dark:text-slate-300 max-w-2xl mx-auto text-sm leading-relaxed font-medium">
-          Access to <strong className="text-slate-900 dark:text-white font-bold">{companyInfo.name}</strong> workspace has been suspended or canceled by the Ireme SchoolHub Central Coordinator / Admin. In accordance with platform security policy, <strong>all workers and vacancy data for this institution are completely hidden from public view and candidate listings</strong> until re-enabled by the Coordinator.
+          Access to <strong className="text-slate-900 dark:text-white font-bold">{companyInfo.name}</strong> workspace has been suspended or canceled by the HireLink Central Coordinator / Admin. In accordance with platform security policy, <strong>all workers and vacancy data for this institution are completely hidden from public view and candidate listings</strong> until re-enabled by the Coordinator.
         </p>
         <div className="pt-2 flex items-center justify-center gap-4">
           <a 
             href="mailto:support@ndangira.rw" 
             className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-black shadow-lg transition-all text-xs uppercase tracking-wider"
           >
-            Contact Ireme SchoolHub Coordinator
+            Contact HireLink Coordinator
           </a>
         </div>
       </div>
@@ -1002,7 +1002,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
             <PhoneCall className="h-5 w-5" />
           </div>
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-300">Ireme SchoolHub Central Support</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-300">HireLink Central Support</h4>
             <p className="text-xs text-slate-400 mt-0.5">Need immediate assistance with proctor logs, applicant credentials, or system support?</p>
           </div>
         </div>
@@ -2808,7 +2808,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                 <FileText className="h-6 w-6 text-indigo-400" />
                 <div>
                   <h3 className="font-extrabold text-sm text-white">Candidate Official Profile Dossier</h3>
-                  <p className="text-[10px] text-slate-400">Ireme SchoolHub | Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient Verified Record</p>
+                  <p className="text-[10px] text-slate-400">HireLink | Developed & Owned by The Palace, Inc. - The Palace Tech House Verified Record</p>
                 </div>
               </div>
 
@@ -3094,7 +3094,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   {/* Footer Stamp */}
                   <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
                     <p className="uppercase tracking-widest text-slate-800">
-                      Official Watermark — Ireme SchoolHub | Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient (Page 1/4)
+                      Official Watermark — HireLink | Developed & Owned by The Palace, Inc. - The Palace Tech House (Page 1/4)
                     </p>
                   </div>
                 </div>
@@ -3200,7 +3200,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
                   <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
                     <p className="uppercase tracking-widest text-slate-800">
-                      Official Watermark — Ireme SchoolHub | Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient (Page 2/4)
+                      Official Watermark — HireLink | Developed & Owned by The Palace, Inc. - The Palace Tech House (Page 2/4)
                     </p>
                   </div>
                 </div>
@@ -3348,7 +3348,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
                   <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
                     <p className="uppercase tracking-widest text-slate-800">
-                      Official Watermark — Ireme SchoolHub | Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient (Page 3/4)
+                      Official Watermark — HireLink | Developed & Owned by The Palace, Inc. - The Palace Tech House (Page 3/4)
                     </p>
                   </div>
                 </div>
@@ -3480,7 +3480,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
                   <div className="border-t-2 border-slate-900 pt-6 text-center text-[10px] text-slate-500 font-bold space-y-1">
                     <p className="uppercase tracking-widest text-slate-800">
-                      Official Watermark — Ireme SchoolHub | Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient (Page 4/4)
+                      Official Watermark — HireLink | Developed & Owned by The Palace, Inc. - The Palace Tech House (Page 4/4)
                     </p>
                   </div>
                 </div>

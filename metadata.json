@@ -1,6 +1,6 @@
 {
-  "name": "Ireme SchoolHub",
-  "description": "Comprehensive school management, institutional recruitment, exam proctoring, and credential verification platform for Rwanda.",
+  "name": "HireLink",
+  "description": "Global recruitment, institutional talent verification, and secure exam proctoring platform developed by The Palace, Inc. - The Palace Tech House.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

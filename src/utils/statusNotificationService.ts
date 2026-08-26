@@ -33,7 +33,7 @@ export async function sendCandidateStatusEmail(params: SendStatusEmailParams): P
         recipientEmail: params.recipientEmail.trim().toLowerCase(),
         recipientName: params.recipientName || 'Valued Candidate',
         jobTitle: params.jobTitle || 'Applied Position',
-        companyName: params.companyName || 'Ireme SchoolHub Partner',
+        companyName: params.companyName || 'HireLink Partner',
         stage: params.stage,
         note: params.note || '',
         actionUrl: params.actionUrl || origin
@@ -171,7 +171,7 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
         subject,
         message,
         senderRole: (params.senderRole || 'Central Coordinator').trim(),
-        senderName: (params.senderName || 'Ireme SchoolHub Coordinator').trim(),
+        senderName: (params.senderName || 'HireLink Coordinator').trim(),
         institutionName: (params.institutionName || '').trim(),
         actionUrl: params.actionUrl || origin
       })

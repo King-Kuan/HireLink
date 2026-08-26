@@ -1328,7 +1328,7 @@ export default function ExaminerPanel() {
               <BookOpen className="h-12 w-12 text-indigo-400 mx-auto" />
               <h3 className="text-base font-black text-slate-800 dark:text-slate-100">Select an Assigned Vacancy</h3>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Once chosen, you will be able to construct specialized question sheets inside the Ireme SchoolHub secure proctor suite.
+                Once chosen, you will be able to construct specialized question sheets inside the HireLink secure proctor suite.
               </p>
             </div>
           )}

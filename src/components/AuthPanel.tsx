@@ -15,7 +15,7 @@ import {
 import { auth, db, hashPassword, comparePassword } from '../firebase';
 import LegalPortal from './LegalPortal';
 import PasswordResetModal from './PasswordResetModal';
-import IremeLogo from './IremeLogo';
+import HireLinkLogo from './HireLinkLogo';
 import { 
   Fingerprint, 
   Building2, 
@@ -149,7 +149,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
 
             // Yes! This is a pre-created staff/recruiter claiming their account for the first time.
             if (password.length < 6) {
-              setError(`Welcome ${uData.role.toUpperCase()}! Please set a secure password (at least 6 characters) to claim your Ireme SchoolHub account and sign in.`);
+              setError(`Welcome ${uData.role.toUpperCase()}! Please set a secure password (at least 6 characters) to claim your HireLink account and sign in.`);
               setLoading(false);
               return;
             }
@@ -373,9 +373,9 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
         {/* Card Header & Brand */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <IremeLogo className="h-10 w-10" />
+            <HireLinkLogo className="h-10 w-10" />
             <div>
-              <p className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-wider uppercase">IREME SCHOOLHUB PORTAL</p>
+              <p className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-wider uppercase">HIRELINK RECRUITMENT & PROCTOR PORTAL</p>
               <p className="text-sm font-black text-slate-900 dark:text-white">The Palace Tech House</p>
             </div>
           </div>
@@ -681,7 +681,7 @@ export default function AuthPanel({ onAuthSuccess, initialIsLogin = true, onBack
             >
               <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/50 rounded-full text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">
                 <ShieldCheck className="h-3.5 w-3.5 text-indigo-500" />
-                <span>Ireme SchoolHub Proctored Workspace</span>
+                <span>HireLink Proctored Workspace</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto leading-relaxed font-normal">
                 {isLogin 

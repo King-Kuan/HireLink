@@ -1,7 +1,7 @@
-# Ireme SchoolHub External & System API Reference
+# HireLink External & System API Reference
 
 ## Executive Summary
-This document provides full technical documentation for all external integrations, internal REST endpoints, SDK connections, and fail-safe fallback behaviors implemented across the **Ireme SchoolHub** recruitment platform.
+This document provides full technical documentation for all external integrations, internal REST endpoints, SDK connections, and fail-safe fallback behaviors implemented across the **HireLink** recruitment platform.
 
 ---
 
@@ -120,7 +120,7 @@ The Express backend application handles server-side operations requiring secret 
 
 ## 2. Resend Email Transporter & Domain Fallback
 
-Ireme SchoolHub utilizes the **Resend API SDK** (`@resend/node`) for transactional email delivery:
+HireLink utilizes the **Resend API SDK** (`@resend/node`) for transactional email delivery:
 
 - **Primary Outbound Sender**: `coordinator@ndangira.rw` / `support@ndangira.rw`
 - **Fallback Senders**: If custom domain verification (`ndangira.rw`) is pending in test environments, the server automatically retries using `onboarding@resend.dev` to ensure delivery continuity.

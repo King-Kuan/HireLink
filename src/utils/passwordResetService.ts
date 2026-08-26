@@ -33,7 +33,7 @@ export async function requestPasswordReset(email: string): Promise<{
     // Check if user exists in global users collection
     const userSnap = await getDoc(doc(db, 'users', emailLower));
     if (!userSnap.exists()) {
-      throw new Error(`No Ireme SchoolHub account was found registered with email: ${emailLower}`);
+      throw new Error(`No HireLink account was found registered with email: ${emailLower}`);
     } else {
       userName = userSnap.data()?.name || '';
     }

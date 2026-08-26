@@ -131,7 +131,7 @@ export async function buildPsychometricResultElement(app: any, job: any, cand: a
   const phone = cand?.phone || app?.candidatePhone || 'N/A';
   const idCard = cand?.idCardNumber || app?.candidateIdCardNumber || 'N/A';
   const jobTitle = job?.title || app?.jobTitle || 'Target Position';
-  const companyName = job?.companyName || app?.companyName || 'Ireme SchoolHub Partner Organization';
+  const companyName = job?.companyName || app?.companyName || 'HireLink Partner Organization';
 
   const psychScore = app?.psychometricScore !== undefined ? app.psychometricScore : 0;
   const passScoreReq = job?.psychometricConfig?.passScore || 60;
@@ -225,7 +225,7 @@ export async function buildPsychometricResultElement(app: any, job: any, cand: a
     <!-- Validation Footer -->
     <div style="position: absolute; bottom: 36px; left: 40px; right: 40px; border-top: 1px solid #e2e8f0; padding-top: 14px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #64748b;">
       <div>
-        <p style="margin: 0; font-weight: 700; color: #334155;">Ireme SchoolHub Psychometric Engine v4.2</p>
+        <p style="margin: 0; font-weight: 700; color: #334155;">HireLink Psychometric Engine v4.2</p>
         <p style="margin: 2px 0 0 0;">Authenticated test session result logged in immutable candidate dossier database.</p>
       </div>
       <div style="text-align: right;">
@@ -247,7 +247,7 @@ export async function buildMotivationLetterElement(app: any, job: any, cand: any
   const phone = cand?.phone || app?.candidatePhone || 'N/A';
   const idCard = cand?.idCardNumber || app?.candidateIdCardNumber || 'N/A';
   const jobTitle = job?.title || app?.jobTitle || 'Target Position';
-  const companyName = job?.companyName || app?.companyName || 'Ireme SchoolHub Partner Organization';
+  const companyName = job?.companyName || app?.companyName || 'HireLink Partner Organization';
 
   const recipientTitle = app?.motivationLetterRecipient || job?.motivationLetterRecipient || 'The Hiring Manager / Recruitment Directorate';
   const letterText = app?.motivationLetterText || 'No typed text included.';
@@ -312,7 +312,7 @@ ${letterText}
 
     <!-- Footer Seal -->
     <div style="position: absolute; bottom: 40px; left: 48px; right: 48px; border-top: 1px solid #e2e8f0; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #94a3b8;">
-      <div>Ireme SchoolHub Candidate Dossier Submissions Engine</div>
+      <div>HireLink Candidate Dossier Submissions Engine</div>
       <div>Official Document Signature Logged</div>
     </div>
   `;
@@ -369,13 +369,13 @@ export async function buildExecutiveCvElement(dossierData: DossierData): Promise
   const gender = cand.gender || app.gender || 'N/A';
   const dob = cand.dob || app.dob || 'N/A';
   const marital = cand.maritalStatus || app.maritalStatus || 'N/A';
-  const bio = cand.bio || app.bio || 'Candidate profile registered on Ireme SchoolHub platform.';
+  const bio = cand.bio || app.bio || 'Candidate profile registered on HireLink platform.';
   const languagesList = (cand.languages && Array.isArray(cand.languages) && cand.languages.length > 0) 
     ? cand.languages 
     : ((app.languages && Array.isArray(app.languages) && app.languages.length > 0) ? app.languages : ['Not Specified']);
   
   const targetRole = job.title || app.jobTitle || 'Executive Candidate Profile';
-  const companyName = job.companyName || app.companyName || 'Ireme SchoolHub Partner Network';
+  const companyName = job.companyName || app.companyName || 'HireLink Partner Network';
   const empType = job.employmentType || 'Standard Contract';
   const requiredCert = job.requiredCertificate || 'Relevant Qualification';
 
@@ -777,7 +777,7 @@ async function drawExecutiveCvOnPdfLib(masterPdf: PDFDocument, dossierData: Doss
     color: rgb(0.06, 0.09, 0.16)
   });
 
-  const bioText = cand.bio || app.bio || 'Candidate profile registered on Ireme SchoolHub platform.';
+  const bioText = cand.bio || app.bio || 'Candidate profile registered on HireLink platform.';
   page.drawText(bioText.substring(0, 120), {
     x: 40,
     y: 645,
@@ -1000,7 +1000,7 @@ function addFallbackVerificationPage(
     color: rgb(0.28, 0.33, 0.41)
   });
 
-  page.drawText('This official credential has been authenticated and logged in Ireme SchoolHub records.', {
+  page.drawText('This official credential has been authenticated and logged in HireLink records.', {
     x: 70,
     y: 520,
     size: 9,
@@ -1266,7 +1266,7 @@ export const generateCandidateDossierPDF = async (
     const masterBytes = await masterPdf.save();
     const sanitizedCandidate = cName.replace(/[^a-zA-Z0-9]/g, '_');
     const sanitizedJob = jTitle.replace(/[^a-zA-Z0-9]/g, '_');
-    const fileName = `Ireme SchoolHub_Master_Dossier_${sanitizedCandidate}_${sanitizedJob}.pdf`;
+    const fileName = `HireLink_Master_Dossier_${sanitizedCandidate}_${sanitizedJob}.pdf`;
 
     if (!options?.returnBytes) {
       const blob = new Blob([masterBytes], { type: 'application/pdf' });

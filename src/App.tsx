@@ -13,8 +13,7 @@ import ExaminerPanel from './components/ExaminerPanel';
 import AuthPanel from './components/AuthPanel';
 import HomePanel from './components/HomePanel';
 import LegalPortal from './components/LegalPortal';
-import IremeLogo from './components/IremeLogo';
-import logoImg from './assets/logo.png';
+import HireLinkLogo from './components/HireLinkLogo';
 import { 
   Briefcase, 
   Users, 
@@ -234,8 +233,8 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center space-y-4">
-        <IremeLogo className="h-16 w-16 animate-pulse" customSrc={logoImg} />
-        <p className="text-xs font-mono text-slate-400 tracking-widest uppercase">Initializing Ireme SchoolHub...</p>
+        <HireLinkLogo className="h-16 w-16 animate-pulse" />
+        <p className="text-xs font-mono text-slate-400 tracking-widest uppercase">Initializing HireLink...</p>
       </div>
     );
   }
@@ -251,7 +250,7 @@ export default function App() {
       {seeding && (
         <div className="bg-blue-600 text-white text-xs text-center py-2 font-mono flex items-center justify-center gap-2 z-50 shrink-0">
           <span className="h-2 w-2 rounded-full bg-white animate-ping" />
-          <span>Synchronizing Ireme SchoolHub database blueprints and pre-loading test pools...</span>
+          <span>Synchronizing HireLink database blueprints and pre-loading test pools...</span>
         </div>
       )}
 
@@ -264,7 +263,7 @@ export default function App() {
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
             <span className="font-mono font-bold text-slate-300">
-              Ireme SchoolHub • Educational Management & Proctoring Portal
+              HireLink • Secure Recruitment & Exam Proctoring Ecosystem | The Palace Tech House
             </span>
           </div>
 
@@ -292,16 +291,16 @@ export default function App() {
             onClick={() => setCurrentView('home')}
             className="flex items-center gap-3 text-left focus:outline-none cursor-pointer group"
           >
-            <IremeLogo className="h-11 w-11 group-hover:scale-105 transition-transform" customSrc={logoImg} />
+            <HireLinkLogo className="h-11 w-11 group-hover:scale-105 transition-transform" />
             <div>
               <h1 className="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
-                Ireme SchoolHub
+                HireLink
                 <span className="text-[9px] uppercase font-bold tracking-wider bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-150 dark:border-indigo-900 px-1.5 py-0.5 rounded">
                   PROCTOR
                 </span>
               </h1>
               <p className="text-[9px] text-slate-500 font-bold tracking-wider uppercase flex items-center gap-0.5">
-                <Globe className="h-2.5 w-2.5 text-slate-400" /> Transforming Schools. Developing Excellence.
+                <Globe className="h-2.5 w-2.5 text-slate-400" /> The Palace, Inc. • The Palace Tech House
               </p>
             </div>
           </button>
@@ -500,10 +499,10 @@ export default function App() {
                   {activeRole === 'candidate' && "Applicant Portal - Take Proctored Tests"}
                   {activeRole === 'recruiter' && "Recruiter Portal - Verify ID & Monitor Live Exam"}
                   {activeRole === 'director' && "Director Control - Staff & Active Plan"}
-                  {activeRole === 'coordinator' && "Ireme SchoolHub Coordinator - Question pools & Institutional Support"}
-                  {activeRole === 'registrar' && "Ireme SchoolHub Registrar - Certification & Standards Desk"}
+                  {activeRole === 'coordinator' && "HireLink Coordinator - Question pools & Institutional Support"}
+                  {activeRole === 'registrar' && "HireLink Registrar - Certification & Standards Desk"}
                   {activeRole === 'examiner' && "Examiner Control - Build Proctored Technical Exams"}
-                  {activeRole === 'admin' && "Ireme SchoolHub Super Admin Hub"}
+                  {activeRole === 'admin' && "HireLink Super Admin Hub"}
                 </h2>
                 <p className="text-xs text-indigo-300 max-w-2xl">
                   {activeRole === 'candidate' && "Upload credential indices, review vacancy requirements, verify matching certificates, and complete securely proctored psychometric assessments."}
@@ -511,7 +510,7 @@ export default function App() {
                   {activeRole === 'director' && "Onboard your recruiters, upgrade institution plan limits, review diagnostic analytics, and manage active jobs."}
                   {activeRole === 'coordinator' && "Design global psychometric testing Pools, run Levenshtein anti-duplication scans, review incoming Director applications, and manage institutional support Outreach."}
                   {activeRole === 'registrar' && "Register accepted certificate standards, cross-reference and verify applicant uploaded credentials, and deprecate outdated certification systems."}
-                  {activeRole === 'examiner' && "Build custom specialized multiple choice exam questions, set marking schemes, and audit test pools inside Ireme SchoolHub secure environment."}
+                  {activeRole === 'examiner' && "Build custom specialized multiple choice exam questions, set marking schemes, and audit test pools inside HireLink secure environment."}
                   {activeRole === 'admin' && "Full access monitoring reports, manage workspaces, register workers, manage questions overrides, and test Levenshtein duplication checks."}
                 </p>
               </div>
@@ -560,7 +559,7 @@ export default function App() {
       <footer className="bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 py-6 px-6 text-xs text-slate-400 shrink-0 transition-all">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 text-center md:text-left">
-            <p className="font-medium text-slate-600 dark:text-slate-300">© 2026 Ireme SchoolHub. Transforming Schools. Developing Excellence.</p>
+            <p className="font-medium text-slate-600 dark:text-slate-300">© 2026 HireLink. Global & Rwandan Secure Recruitment Ecosystem.</p>
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3.5 text-[11px] text-indigo-500 font-bold">
               <button 
                 onClick={() => { setLegalTab('about'); setLegalOpen(true); }}
@@ -593,10 +592,10 @@ export default function App() {
           </div>
           <div className="text-center md:text-right space-y-1">
             <p className="font-semibold text-slate-600 dark:text-slate-300">
-              Designed by The Palace Tech House - Developed by NISHIMWWE Joel Patient
+              Developed & Owned by The Palace, Inc. - The Palace Tech House
             </p>
             <p className="text-[10px] text-slate-400">
-              Ireme SchoolHub Academic & Institutional Ecosystem
+              HireLink Institutional & Recruitment Ecosystem
             </p>
           </div>
         </div>

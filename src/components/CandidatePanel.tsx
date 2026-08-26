@@ -174,7 +174,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         },
         application: applications[0] || undefined,
         allApplications: applications,
-        job: { title: applications[0]?.jobTitle || "Executive Candidate Dossier", department: "Talent Profile", companyId: "Ireme SchoolHub" },
+        job: { title: applications[0]?.jobTitle || "Executive Candidate Dossier", department: "Talent Profile", companyId: "HireLink" },
         educations,
         experiences,
         references,
@@ -1226,7 +1226,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           {
             stage: 'applied',
             timestamp: new Date().toISOString(),
-            note: "Applied via Ireme SchoolHub job listings."
+            note: "Applied via HireLink job listings."
           }
         ],
         certificateMatch: hasMatch,
@@ -2039,7 +2039,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         recipientEmail: application.candidateEmail,
         recipientName: application.candidateName,
         jobTitle: job.title,
-        companyName: 'Ireme SchoolHub Organization',
+        companyName: 'HireLink Organization',
         stage: 'waiting_list',
         note: `You completed your proctored assessment with an official score of ${finalScore}%. Your candidate file has been placed on the organization waiting list for final decision by the Board of Directors.`
       }).catch(err => console.warn("Background email notification error:", err));
@@ -4495,7 +4495,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       Automated Evidentiary Captures & 30-Day Retention Policy
                     </p>
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Whenever compliance deviations are flagged, Ireme SchoolHub captures high-resolution camera snapshots and short 3-second video clips. These evidentiary assets are encrypted and preserved strictly for recruiter review if you file an official appeal. All recorded video clips and snapshots are permanently purged immediately upon expiry of the appeal window.
+                      Whenever compliance deviations are flagged, HireLink captures high-resolution camera snapshots and short 3-second video clips. These evidentiary assets are encrypted and preserved strictly for recruiter review if you file an official appeal. All recorded video clips and snapshots are permanently purged immediately upon expiry of the appeal window.
                     </p>
                   </div>
 
@@ -4581,7 +4581,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     {/* Header */}
                     <div className="flex justify-between items-center border-b border-slate-800 pb-3 mb-4 shrink-0">
                       <div>
-                        <h4 className="font-extrabold text-sm text-indigo-400">Ireme SchoolHub Proctor Exam Terminal</h4>
+                        <h4 className="font-extrabold text-sm text-indigo-400">HireLink Proctor Exam Terminal</h4>
                         <p className="text-xs text-slate-400">{activeQuiz.job.title} Psychometric Quiz</p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -4944,7 +4944,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               <div className="space-y-4">
                 <p className="text-xs text-slate-600">
                   You have been redirected to the organization's host site <span className="font-mono text-blue-600 font-bold">{activeExamSession.job.examSiteUrl}</span>.
-                  The Ireme SchoolHub Proctor component is listening in the background.
+                  The HireLink Proctor component is listening in the background.
                 </p>
 
                 <div className="bg-slate-50 border border-slate-150 rounded-xl p-4">
@@ -5120,7 +5120,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               <div className="bg-slate-50 border border-slate-150 rounded-xl p-4 h-48 overflow-y-auto text-xs text-slate-600 space-y-2 mb-4 scrollbar-thin font-serif leading-relaxed">
                 <p className="font-bold text-center text-slate-850">LETTER OF EMPLOYMENT AGREEMENT</p>
                 <p>This document constitutes an agreement between Kigali Tech Innovations ("the Employer") and the qualified Candidate ("the Employee") on this date.</p>
-                <p><strong>1. Position:</strong> You are offered the position of Software Engineer / Operations Manager as specified in your Ireme SchoolHub candidate profile.</p>
+                <p><strong>1. Position:</strong> You are offered the position of Software Engineer / Operations Manager as specified in your HireLink candidate profile.</p>
                 <p><strong>2. Compensation:</strong> Standard competitive compensation packages, health benefits, and performance bonuses will apply.</p>
                 <p><strong>3. Conduct:</strong> Employee agrees to uphold all corporate safety, intellectual property protection, and security regulations.</p>
               </div>

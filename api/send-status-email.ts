@@ -56,7 +56,7 @@ export default async function handler(req: any, res: any) {
     }
 
     const resend = new Resend(apiKey.trim());
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Ireme SchoolHub Recruitment <noreply@ndangira.rw>';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Recruitment <noreply@ndangira.rw>';
 
     let stageSubject = 'Application Status Update';
     if (stage === 'shortlisted') stageSubject = `🎉 You have been Shortlisted for ${jobTitle}!`;
@@ -68,7 +68,7 @@ export default async function handler(req: any, res: any) {
     const data = await resend.emails.send({
       from: fromEmail,
       to: [recipientEmail],
-      subject: `Ireme SchoolHub • ${stageSubject}`,
+      subject: `HireLink • ${stageSubject}`,
       html: emailHtml
     });
 

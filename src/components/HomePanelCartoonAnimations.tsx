@@ -152,7 +152,7 @@ export function JobRoleCartoonGraphic({ jobTitle, requiredCertificate = '' }: Jo
       </div>
       <div className="flex items-center gap-1 text-[10px] text-indigo-400 font-mono font-bold z-10">
         <ShieldCheck className="w-3 h-3" />
-        <span>Ireme SchoolHub Vetted</span>
+        <span>HireLink Vetted</span>
       </div>
     </div>
   );

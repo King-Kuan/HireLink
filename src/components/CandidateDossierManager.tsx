@@ -232,7 +232,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
       job: job || {
         title: application?.jobTitle || allApps[0]?.jobTitle || "Executive Candidate Profile",
         department: "Talent Pool",
-        companyId: application?.companyId || allApps[0]?.companyId || "Ireme SchoolHub"
+        companyId: application?.companyId || allApps[0]?.companyId || "HireLink"
       },
       educations: candidate?.educations || application?.educations || [],
       experiences: candidate?.experiences || application?.experiences || [],
@@ -311,7 +311,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
       const downloadUrl = URL.createObjectURL(zipBlob);
 
       const sanitizedZipTitle = zipName.replace(/[^a-zA-Z0-9]/g, '_');
-      const fileName = `Ireme SchoolHub_Bulk_Dossiers_${sanitizedZipTitle}.zip`;
+      const fileName = `HireLink_Bulk_Dossiers_${sanitizedZipTitle}.zip`;
 
       const a = document.createElement('a');
       a.href = downloadUrl;
@@ -376,7 +376,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     const sanitizedTitle = reportTitle.replace(/[^a-zA-Z0-9]/g, "_");
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Ireme SchoolHub_Candidates_Summary_${sanitizedTitle}.csv`;
+    link.download = `HireLink_Candidates_Summary_${sanitizedTitle}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -492,7 +492,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     allSystemCandidateItems.push({
       candidate: cand,
       application: undefined,
-      job: { title: "Unapplied Talent Pool Candidate", department: "General Directory", companyId: "Ireme SchoolHub" } as unknown as Job
+      job: { title: "Unapplied Talent Pool Candidate", department: "General Directory", companyId: "HireLink" } as unknown as Job
     });
   });
 
@@ -974,7 +974,7 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
                     const unappliedItems = unappliedCandidates.map(c => ({
                       candidate: c,
                       application: undefined,
-                      job: { title: "General Talent Pool Candidate", department: "Unapplied Directory", companyId: "Ireme SchoolHub" } as unknown as Job
+                      job: { title: "General Talent Pool Candidate", department: "Unapplied Directory", companyId: "HireLink" } as unknown as Job
                     }));
                     handleDownloadBulkZIP(unappliedItems, "UNAPPLIED_REGISTERED_CANDIDATES");
                   }}

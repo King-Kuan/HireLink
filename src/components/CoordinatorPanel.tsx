@@ -480,7 +480,7 @@ export default function CoordinatorPanel() {
 
       const targetEmail = (contactingDirector.email || '').trim().toLowerCase();
       const targetName = (contactingDirector.name || 'Director').trim();
-      const cleanSubject = (contactSubject || 'Ireme SchoolHub Official Communication').trim();
+      const cleanSubject = (contactSubject || 'HireLink Official Communication').trim();
       const cleanMessage = (contactMessage || '').trim();
 
       if (!targetEmail || !targetEmail.includes('@')) {
@@ -952,7 +952,7 @@ export default function CoordinatorPanel() {
                         )}
                         {isEnterprise && (
                           <p className="text-slate-600 dark:text-slate-300 font-medium">
-                            • <strong>Enterprise Grade:</strong> Unlimited vacancies + Ireme SchoolHub deep hands-on recruitment support.
+                            • <strong>Enterprise Grade:</strong> Unlimited vacancies + HireLink deep hands-on recruitment support.
                           </p>
                         )}
                       </div>
