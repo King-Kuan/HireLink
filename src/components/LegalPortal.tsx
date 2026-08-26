@@ -25,6 +25,12 @@ import {
   FileCheck
 } from 'lucide-react';
 import HireLinkLogo from './HireLinkLogo';
+import { 
+  BRAND_ASSET_SPECS, 
+  LogoAssetSpec, 
+  exportBrandAsset, 
+  getLiveAssetPreviewDataUrl 
+} from '../utils/logoRasterizer';
 
 interface LegalPortalProps {
   isOpen: boolean;
@@ -38,16 +44,12 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [openFaqId, setOpenFaqId] = useState<number | null>(1);
   const [copiedAsset, setCopiedAsset] = useState<string | null>(null);
-  const [previewAsset, setPreviewAsset] = useState<{
-    name: string;
-    desc: string;
-    path: string;
-    format: string;
-    size: string;
-    dimensions?: string;
-  } | null>(null);
+  const [downloadingAssetId, setDownloadingAssetId] = useState<string | null>(null);
+  const [previewAsset, setPreviewAsset] = useState<LogoAssetSpec | null>(null);
+  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [previewBg, setPreviewBg] = useState<'light' | 'dark' | 'checker'>('light');
   const [previewZoom, setPreviewZoom] = useState<number>(100);
+  const [isRasterizingPreview, setIsRasterizingPreview] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
@@ -55,6 +57,38 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
     navigator.clipboard.writeText(window.location.origin + path);
     setCopiedAsset(label);
     setTimeout(() => setCopiedAsset(null), 2500);
+  };
+
+  const handleOpenPreview = async (spec: LogoAssetSpec) => {
+    setPreviewAsset(spec);
+    setPreviewZoom(100);
+    setIsRasterizingPreview(true);
+    try {
+      const dataUrl = await getLiveAssetPreviewDataUrl(spec);
+      setPreviewDataUrl(dataUrl);
+    } catch (err) {
+      console.error('Preview rasterization error:', err);
+      // Fallback to static path
+      setPreviewDataUrl(`/Logos/${spec.filename}`);
+    } finally {
+      setIsRasterizingPreview(false);
+    }
+  };
+
+  const handleDownloadAsset = async (spec: LogoAssetSpec) => {
+    setDownloadingAssetId(spec.id);
+    try {
+      await exportBrandAsset(spec);
+    } catch (err) {
+      console.error('Download rasterization failed, falling back to direct stream:', err);
+      // Fallback
+      const a = document.createElement('a');
+      a.href = `/Logos/${spec.filename}`;
+      a.download = spec.filename;
+      a.click();
+    } finally {
+      setTimeout(() => setDownloadingAssetId(null), 800);
+    }
   };
 
   // Operational FAQ database
@@ -159,81 +193,6 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                          faq.answer.toLowerCase().includes(faqSearch.toLowerCase());
     return matchesCategory && matchesQuery;
   });
-
-  const logoDownloads = [
-    {
-      name: 'HireLink HD Master Print Logo (3000×3000)',
-      desc: 'High-DPI print master for t-shirts, embroidery, polo shirts & caps (300 DPI, RGBA PNG)',
-      path: '/Logos/HireLink-Logo-3000x3000-HD.png',
-      format: 'PNG',
-      size: '235 KB',
-      dimensions: '3000 × 3000 px'
-    },
-    {
-      name: 'HireLink Scalable Vector Logo',
-      desc: 'Infinite scalable vector graphic for web UI, vinyl plotters & laser engraving',
-      path: '/Logos/HireLink-Vector-Logo.svg',
-      format: 'SVG',
-      size: '2.3 KB',
-      dimensions: 'Vector Scalable'
-    },
-    {
-      name: 'HireLink Horizontal Brand Lockup',
-      desc: 'Full horizontal identity with wordmark and The Palace Tech House subtitle',
-      path: '/Logos/HireLink-Horizontal-Lockup.svg',
-      format: 'SVG',
-      size: '2.5 KB',
-      dimensions: 'Vector 500 × 120'
-    },
-    {
-      name: 'HireLink Standard Master Logo (1024×1024)',
-      desc: 'Optimized for office wall signage, roll-up banners & digital displays',
-      path: '/Logos/HireLink-Logo-1024x1024.png',
-      format: 'PNG',
-      size: '61 KB',
-      dimensions: '1024 × 1024 px'
-    },
-    {
-      name: 'HireLink Transparent Background Logo',
-      desc: 'Lossless transparent RGBA overlay for dark websites, merchandise & videos',
-      path: '/Logos/HireLink-Logo-Transparent.png',
-      format: 'PNG',
-      size: '48 KB',
-      dimensions: '1024 × 1024 px'
-    },
-    {
-      name: 'HireLink WebP Ultra-Compact Master',
-      desc: 'Next-gen web format for ultra-fast CDN asset delivery',
-      path: '/Logos/HireLink-Logo-1024x1024.webp',
-      format: 'WebP',
-      size: '34 KB',
-      dimensions: '1024 × 1024 px'
-    },
-    {
-      name: 'HireLink High-Quality JPEG Master',
-      desc: 'Standard JFIF RGB JPEG with 95% quality for legacy viewers and office docs',
-      path: '/Logos/HireLink-Master-Logo.jpg',
-      format: 'JPEG',
-      size: '86 KB',
-      dimensions: '1024 × 1024 px'
-    },
-    {
-      name: 'HireLink Mobile & Web App Icon (192×192)',
-      desc: 'PWA icon, browser shortcut & mobile dashboard avatar',
-      path: '/Logos/HireLink-Logo-192x192.png',
-      format: 'PNG',
-      size: '9.6 KB',
-      dimensions: '192 × 192 px'
-    },
-    {
-      name: 'HireLink Multi-Res Windows & Web Favicon',
-      desc: 'Standard multi-layer Windows DIB icon resource (16, 32, 48, 64px)',
-      path: '/Logos/HireLink-Favicon-32x32.ico',
-      format: 'ICO',
-      size: '7.0 KB',
-      dimensions: 'Multi-layer DIB'
-    }
-  ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-950/80 backdrop-blur-md animate-fade-in" id="legal_portal_modal">
@@ -490,24 +449,25 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {logoDownloads.map((item, idx) => (
-                      <div key={idx} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-600 transition-all">
+                    {BRAND_ASSET_SPECS.map((item) => (
+                      <div key={item.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-600 transition-all">
                         
                         {/* Thumbnail Banner */}
                         <div 
-                          onClick={() => {
-                            setPreviewAsset(item);
-                            setPreviewZoom(100);
-                          }}
+                          onClick={() => handleOpenPreview(item)}
                           className="h-28 w-full bg-slate-100 dark:bg-slate-950/80 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center p-3 cursor-pointer group relative overflow-hidden"
                         >
                           <img 
-                            src={item.path} 
+                            src={`/Logos/${item.filename}`} 
                             alt={item.name}
                             className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105"
                             onError={(e) => {
-                              // Fallback display if direct path is not pre-cached
-                              (e.target as HTMLElement).style.display = 'none';
+                              // If static server has not refreshed, generate live preview data
+                              getLiveAssetPreviewDataUrl(item).then(url => {
+                                (e.target as HTMLImageElement).src = url;
+                              }).catch(() => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              });
                             }}
                           />
                           <div className="absolute inset-0 bg-indigo-950/40 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
@@ -520,10 +480,10 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="px-1.5 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono text-[9px] font-bold rounded">
-                              {item.format} • {item.size}
+                              {item.format} • {item.sizeLabel}
                             </span>
                             <span className="text-[9px] font-mono text-slate-400">
-                              {item.dimensions}
+                              {item.dimensionsLabel}
                             </span>
                           </div>
                           <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
@@ -536,27 +496,36 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
 
                         <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                           <button
-                            onClick={() => {
-                              setPreviewAsset(item);
-                              setPreviewZoom(100);
-                            }}
+                            type="button"
+                            onClick={() => handleOpenPreview(item)}
                             className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-[10px] py-1.5 px-2.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer"
                           >
                             <Eye className="h-3 w-3 text-indigo-500" />
                             <span>Preview</span>
                           </button>
                           
-                          <a
-                            href={item.path}
-                            download
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-sm"
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadAsset(item)}
+                            disabled={downloadingAssetId === item.id}
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 text-white font-bold text-[10px] py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
                           >
-                            <Download className="h-3 w-3" />
-                            <span>Download</span>
-                          </a>
+                            {downloadingAssetId === item.id ? (
+                              <>
+                                <Sparkles className="h-3 w-3 animate-spin text-indigo-200" />
+                                <span>Exporting...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Download className="h-3 w-3" />
+                                <span>Download</span>
+                              </>
+                            )}
+                          </button>
 
                           <button
-                            onClick={() => handleCopyPath(item.path, item.name)}
+                            type="button"
+                            onClick={() => handleCopyPath(`/Logos/${item.filename}`, item.name)}
                             title="Copy asset URL"
                             className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] transition-all cursor-pointer"
                           >
@@ -584,11 +553,14 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                           </span>
                         </h3>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {previewAsset.desc} • {previewAsset.dimensions} ({previewAsset.size})
+                          {previewAsset.desc} • {previewAsset.dimensionsLabel} ({previewAsset.sizeLabel})
                         </p>
                       </div>
                       <button 
-                        onClick={() => setPreviewAsset(null)}
+                        onClick={() => {
+                          setPreviewAsset(null);
+                          setPreviewDataUrl(null);
+                        }}
                         className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-all cursor-pointer"
                       >
                         <X className="h-5 w-5" />
@@ -655,47 +627,55 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                         style={{ transform: `scale(${previewZoom / 100})`, transformOrigin: 'center center' }}
                         className="transition-transform duration-200 flex items-center justify-center p-4 max-w-full"
                       >
-                        <img 
-                          src={previewAsset.path} 
-                          alt={previewAsset.name}
-                          className="max-h-[320px] max-w-full object-contain drop-shadow-md rounded-lg"
-                        />
+                        {isRasterizingPreview ? (
+                          <div className="flex flex-col items-center gap-2 text-slate-500">
+                            <Sparkles className="h-6 w-6 text-indigo-500 animate-spin" />
+                            <span className="text-xs font-mono">Rasterizing in-memory preview...</span>
+                          </div>
+                        ) : (
+                          <img 
+                            src={previewDataUrl || `/Logos/${previewAsset.filename}`} 
+                            alt={previewAsset.name}
+                            className="max-h-[320px] max-w-full object-contain drop-shadow-md rounded-lg"
+                          />
+                        )}
                       </div>
                     </div>
 
                     {/* Preview Modal Footer */}
                     <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-3">
                       <div className="text-[11px] font-mono text-slate-500">
-                        Path: {previewAsset.path}
+                        Path: /Logos/{previewAsset.filename}
                       </div>
 
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => handleCopyPath(previewAsset.path, previewAsset.name)}
+                          type="button"
+                          onClick={() => handleCopyPath(`/Logos/${previewAsset.filename}`, previewAsset.name)}
                           className="bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
                         >
                           {copiedAsset === previewAsset.name ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <ExternalLink className="h-3.5 w-3.5" />}
                           <span>{copiedAsset === previewAsset.name ? 'Copied URL!' : 'Copy CDN URL'}</span>
                         </button>
 
-                        <a
-                          href={previewAsset.path}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-all"
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadAsset(previewAsset)}
+                          disabled={downloadingAssetId === previewAsset.id}
+                          className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 text-white font-bold text-xs py-2 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
                         >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Open in Tab</span>
-                        </a>
-
-                        <a
-                          href={previewAsset.path}
-                          download
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          <span>Download {previewAsset.format}</span>
-                        </a>
+                          {downloadingAssetId === previewAsset.id ? (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5 animate-spin" />
+                              <span>Generating...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Download className="h-3.5 w-3.5" />
+                              <span>Download {previewAsset.format}</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
 
