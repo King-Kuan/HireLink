@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Copy, 
@@ -14,6 +14,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { getRasterizedDataUrl } from '../utils/logoRasterizer';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -31,6 +32,24 @@ export default function ShareModal({
   description = "Join HireLink to apply for verified institutional vacancies with meritocratic AI proctoring and verified credential standards."
 }: ShareModalProps) {
   const [copied, setCopied] = useState(false);
+  const [rasterBannerUrl, setRasterBannerUrl] = useState<string>('');
+
+  useEffect(() => {
+    let isMounted = true;
+    getRasterizedDataUrl('og-banner', 1200, 630, 'image/png')
+      .then((dataUrl) => {
+        if (isMounted) {
+          setRasterBannerUrl(dataUrl);
+        }
+      })
+      .catch((err) => {
+        console.warn('Canvas rasterizer fallback:', err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -139,7 +158,7 @@ export default function ShareModal({
           <div className="bg-slate-100 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-inner">
             <div className="aspect-[1200/630] w-full bg-slate-900 flex items-center justify-center relative overflow-hidden">
               <img 
-                src="/Logos/HireLink-OG-Banner-1200x630.jpg" 
+                src={rasterBannerUrl || "/Logos/HireLink-OG-Banner-1200x630.jpg"} 
                 alt="HireLink Open Graph Preview" 
                 className="w-full h-full object-cover"
                 onError={(e) => {

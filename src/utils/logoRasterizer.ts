@@ -589,3 +589,42 @@ export async function getLiveAssetPreviewDataUrl(spec: LogoAssetSpec): Promise<s
 
   return rasterizeSvgToPngDataUrl(svgSource, previewDim, targetH);
 }
+
+// In-Memory Raster Cache to eliminate re-computation and provide instant synchronous fallback
+const RASTER_DATA_URL_CACHE = new Map<string, string>();
+
+/**
+ * Universal SVG-to-Raster helper function adhering to strict HTML5 Canvas rendering pipeline:
+ * Wraps raw SVG source in a standardized Blob with type: 'image/svg+xml;charset=utf-8',
+ * instantiates a temporary HTMLImageElement via object URL,
+ * paints onto an off-screen HTML5 Canvas scaled to exact target dimensions,
+ * and extracts the real raster data using canvas.toDataURL('image/png') or canvas.toDataURL('image/jpeg').
+ */
+export async function getRasterizedDataUrl(
+  type: 'og-banner' | 'logo' | 'transparent' | 'lockup',
+  width?: number,
+  height?: number,
+  mimeType: 'image/png' | 'image/jpeg' = 'image/png'
+): Promise<string> {
+  const defaultDims: Record<string, { w: number; h: number; svg: string; bg?: string }> = {
+    'og-banner': { w: 1200, h: 630, svg: MASTER_OG_BANNER_SVG, bg: '#090D16' },
+    'logo': { w: 1024, h: 1024, svg: MASTER_HIRELINK_SVG, bg: '#FFFFFF' },
+    'transparent': { w: 1024, h: 1024, svg: MASTER_TRANSPARENT_SVG },
+    'lockup': { w: 1200, h: 360, svg: MASTER_HORIZONTAL_LOCKUP_SVG }
+  };
+
+  const config = defaultDims[type] || defaultDims['logo'];
+  const targetW = width || config.w;
+  const targetH = height || config.h;
+  const cacheKey = `${type}_${targetW}x${targetH}_${mimeType}`;
+
+  if (RASTER_DATA_URL_CACHE.has(cacheKey)) {
+    return RASTER_DATA_URL_CACHE.get(cacheKey)!;
+  }
+
+  const canvas = await rasterizeSvgToCanvas(config.svg, targetW, targetH, config.bg);
+  const dataUrl = canvas.toDataURL(mimeType, 0.95);
+  RASTER_DATA_URL_CACHE.set(cacheKey, dataUrl);
+  return dataUrl;
+}
+
