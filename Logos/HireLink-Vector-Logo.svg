@@ -1,0 +1,57 @@
+<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="hl-grad-primary" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4F46E5" />
+      <stop offset="0.5" stop-color="#2563EB" />
+      <stop offset="1" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="hl-grad-accent" x1="0" y1="100" x2="100" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10B981" />
+      <stop offset="1" stop-color="#F59E0B" />
+    </linearGradient>
+    <filter id="hl-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.15" />
+    </filter>
+  </defs>
+
+  <!-- Background Base Canvas -->
+  <rect width="100" height="100" rx="22" fill="#FFFFFF" />
+  <rect width="100" height="100" rx="22" stroke="#E2E8F0" stroke-width="1.5" />
+
+  <!-- Palace Crown Apex Node -->
+  <polygon points="50,14 62,30 38,30" fill="url(#hl-grad-accent)" filter="url(#hl-shadow)" />
+  <circle cx="50" cy="14" r="3.2" fill="#F59E0B" />
+
+  <!-- Dynamic Interlocking 'H' & 'L' Gateway Links -->
+  <!-- Left Vertical Pillar (H-Left) -->
+  <rect x="22" y="28" width="10" height="44" rx="5" fill="url(#hl-grad-primary)" filter="url(#hl-shadow)" />
+  
+  <!-- Right Vertical Pillar (H-Right / L-Upright) -->
+  <rect x="68" y="28" width="10" height="34" rx="5" fill="url(#hl-grad-primary)" filter="url(#hl-shadow)" />
+
+  <!-- Horizontal Bridge / Infinite Dynamic Link -->
+  <path 
+    d="M 27 50 C 38 42, 62 58, 73 50" 
+    stroke="url(#hl-grad-accent)" 
+    stroke-width="7" 
+    stroke-linecap="round" 
+    fill="none" 
+  />
+
+  <!-- Base Foundation (L-Base Platform & Palace Steps) -->
+  <path 
+    d="M 68 56 L 68 67 C 68 70, 71 72, 74 72 L 82 72" 
+    stroke="url(#hl-grad-primary)" 
+    stroke-width="8" 
+    stroke-linecap="round" 
+    fill="none" 
+  />
+
+  <!-- Grounding Base Architectural Bar -->
+  <rect x="18" y="77" width="64" height="6" rx="3" fill="url(#hl-grad-primary)" opacity="0.9" />
+
+  <!-- Precision Status Nodes -->
+  <circle cx="27" cy="33" r="3" fill="#10B981" />
+  <circle cx="73" cy="33" r="3" fill="#60A5FA" />
+  <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.5" />
+</svg>
