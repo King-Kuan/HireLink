@@ -78,6 +78,7 @@ export default function App() {
   useEffect(() => {
     const initializeDatabase = async () => {
       try {
+        document.title = "HireLink - Secure Global Recruitment & AI Proctoring Hub | The Palace Tech House";
         await seedDatabaseIfEmpty();
         setSeeding(false);
       } catch (e) {

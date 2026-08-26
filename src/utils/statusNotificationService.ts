@@ -21,7 +21,7 @@ export async function sendCandidateStatusEmail(params: SendStatusEmailParams): P
     return { success: false, message: "Invalid email address." };
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
 
   try {
     const response = await fetch('/api/send-status-email', {
@@ -86,7 +86,7 @@ export async function sendSystemNotificationEmail(params: SendSystemEmailParams)
     return { success: false, message: "Invalid email address." };
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
 
   try {
     const response = await fetch('/api/send-system-email', {
@@ -157,7 +157,7 @@ export async function sendCoordinatorEmail(params: SendCoordinatorEmailParams): 
     return { success: false, message: 'Subject and message body are required for email dispatch.' };
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw';
 
   try {
     const response = await fetch('/api/send-coordinator-email', {
