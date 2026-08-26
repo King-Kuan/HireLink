@@ -153,10 +153,10 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
   const logoDownloads = [
     {
       name: 'HireLink HD Master Print Logo (3000×3000)',
-      desc: 'High-DPI print master for t-shirts, embroidery, polo shirts & caps (300 DPI)',
+      desc: 'High-DPI print master for t-shirts, embroidery, polo shirts & caps (300 DPI, RGBA PNG)',
       path: '/Logos/HireLink-Logo-3000x3000-HD.png',
       format: 'PNG',
-      size: '4.1 MB'
+      size: '235 KB'
     },
     {
       name: 'HireLink Scalable Vector Logo',
@@ -170,28 +170,28 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
       desc: 'Full horizontal identity with wordmark and The Palace Tech House subtitle',
       path: '/Logos/HireLink-Horizontal-Lockup.svg',
       format: 'SVG',
-      size: '2.3 KB'
+      size: '2.5 KB'
     },
     {
       name: 'HireLink Signage & Display Logo (1024×1024)',
       desc: 'Optimized for office wall signage, roll-up banners & acrylic standees',
       path: '/Logos/HireLink-Logo-1024x1024.png',
       format: 'PNG',
-      size: '923 KB'
+      size: '61 KB'
     },
     {
       name: 'HireLink Mobile & Web App Icon (192×192)',
       desc: 'PWA icon, browser shortcut & mobile dashboard avatar',
       path: '/Logos/HireLink-Logo-192x192.png',
       format: 'PNG',
-      size: '38 KB'
+      size: '9.6 KB'
     },
     {
-      name: 'HireLink Root Favicon (32×32)',
-      desc: 'Standard multi-resolution web browser favicon',
+      name: 'HireLink Multi-Res Windows & Web Favicon',
+      desc: 'Standard multi-resolution icon (16×16, 32×32, 48×48, 64×64 RGBA)',
       path: '/Logos/HireLink-Favicon-32x32.ico',
       format: 'ICO',
-      size: '4.2 KB'
+      size: '7.0 KB'
     }
   ];
 
