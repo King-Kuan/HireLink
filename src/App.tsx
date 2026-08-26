@@ -79,6 +79,13 @@ export default function App() {
     const initializeDatabase = async () => {
       try {
         document.title = "HireLink - Secure Global Recruitment & AI Proctoring Hub | The Palace Tech House";
+        
+        // Dynamically ensure the favicon in the browser tab is updated to HireLink
+        const existingFavicon = document.querySelector("link[rel*='icon']") as HTMLLinkElement | null;
+        if (existingFavicon) {
+          existingFavicon.href = "/favicon.svg?v=2";
+        }
+        
         await seedDatabaseIfEmpty();
         setSeeding(false);
       } catch (e) {

@@ -452,6 +452,24 @@ app.use('/Logos', express.static(path.join(process.cwd(), 'public', 'Logos'), {
 }));
 
 // Serve root public assets (og-image.png, logo.png, favicon.ico) with CORS
+app.get('/favicon.ico', (req, res) => {
+  res.setHeader('Content-Type', 'image/x-icon');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(path.join(process.cwd(), 'public', 'favicon.ico'));
+});
+
+app.get('/favicon.svg', (req, res) => {
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(path.join(process.cwd(), 'public', 'favicon.svg'));
+});
+
+app.get('/favicon.png', (req, res) => {
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(path.join(process.cwd(), 'public', 'favicon.png'));
+});
+
 app.use(express.static(path.join(process.cwd(), 'public'), {
   maxAge: '1d',
   setHeaders: (res) => {
