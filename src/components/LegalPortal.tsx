@@ -37,9 +37,12 @@ interface LegalPortalProps {
   onClose: () => void;
   activeTab: 'about' | 'faq' | 'terms' | 'privacy';
   setActiveTab: (tab: 'about' | 'faq' | 'terms' | 'privacy') => void;
+  userRole?: string | null;
 }
 
-export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }: LegalPortalProps) {
+const AUTHORIZED_BRAND_ROLES = ['admin', 'coordinator', 'registrar', 'director'];
+
+export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab, userRole }: LegalPortalProps) {
   const [faqSearch, setFaqSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [openFaqId, setOpenFaqId] = useState<number | null>(1);
@@ -50,6 +53,24 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
   const [previewBg, setPreviewBg] = useState<'light' | 'dark' | 'checker'>('light');
   const [previewZoom, setPreviewZoom] = useState<number>(100);
   const [isRasterizingPreview, setIsRasterizingPreview] = useState<boolean>(false);
+
+  // Determine if the current active session is authorized to view and download brand media assets
+  const effectiveRole = userRole || (typeof window !== 'undefined' ? (() => {
+    try {
+      const savedUserStr = localStorage.getItem('hirelink_user');
+      if (savedUserStr) {
+        const parsed = JSON.parse(savedUserStr);
+        return parsed?.role || null;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  })() : null);
+
+  const canAccessBrandAssets = Boolean(
+    effectiveRole && AUTHORIZED_BRAND_ROLES.includes(String(effectiveRole).trim().toLowerCase())
+  );
 
   if (!isOpen) return null;
 
@@ -234,14 +255,14 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
         <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 p-2 gap-1.5 shrink-0 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('about')}
-            className={`flex-1 min-w-[170px] flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
+            className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-extrabold rounded-2xl transition-all cursor-pointer ${
               activeTab === 'about' 
                 ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-md border border-slate-200 dark:border-slate-700' 
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Fingerprint className="h-4 w-4 text-blue-500" />
-            <span>About & Brand Kit</span>
+            <span>{canAccessBrandAssets ? 'About & Brand Kit' : 'About HireLink'}</span>
           </button>
 
           <button
@@ -423,271 +444,275 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                 </div>
               </div>
 
-              {/* BRAND ASSETS & LOGO MEDIA KIT (Direct Downloads & Live Visual Inspector) */}
-              <div className="space-y-4 pt-2">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
-                    <Download className="h-4 w-4 text-indigo-500" />
-                    <span>Official Brand Assets & Logo Media Kit</span>
-                  </h4>
-                  <span className="text-[10px] font-mono text-slate-500 font-bold">
-                    Folder: /Logos & /public/Logos
-                  </span>
-                </div>
-
-                {/* Important Technical Note on Image Formats */}
-                <div className="bg-indigo-50/80 dark:bg-indigo-950/40 p-4 rounded-2xl border border-indigo-200 dark:border-indigo-800 flex items-start gap-3">
-                  <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                      Viewer & File Format Compatibility Guide
-                    </p>
-                    <p className="text-[11px] text-indigo-700 dark:text-indigo-300/90 leading-relaxed font-normal">
-                      <strong>• Code Editors (Monaco/AI Studio):</strong> Code editors are text viewers and will display <em>&ldquo;unsupported format / binary file&rdquo;</em> when opening binary raster files (<code>.png</code>, <code>.jpg</code>, <code>.ico</code>). This is standard behavior for code editors.<br />
-                      <strong>• In-App Viewing:</strong> Click <strong>&ldquo;Preview&rdquo;</strong> on any card below to open the interactive visual inspector with zoom, dark/light canvas switching, and direct rendering.<br />
-                      <strong>• Graphic Software & Browsers:</strong> All assets are standardized in 100% compliant W3C PNG/SVG/JPEG/WebP and Windows DIB multi-layer ICO formats.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-slate-950/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Select any format below to preview, download, or copy direct CDN URL:
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {BRAND_ASSET_SPECS.map((item) => (
-                      <div key={item.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-600 transition-all">
-                        
-                        {/* Thumbnail Banner */}
-                        <div 
-                          onClick={() => handleOpenPreview(item)}
-                          className="h-28 w-full bg-slate-100 dark:bg-slate-950/80 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center p-3 cursor-pointer group relative overflow-hidden"
-                        >
-                          <img 
-                            src={getAssetPublicPath(item.filename)} 
-                            alt={item.name}
-                            className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105"
-                            onError={(e) => {
-                              // If static server has not refreshed, generate live preview data
-                              getLiveAssetPreviewDataUrl(item).then(url => {
-                                (e.target as HTMLImageElement).src = url;
-                              }).catch(() => {
-                                (e.target as HTMLElement).style.display = 'none';
-                              });
-                            }}
-                          />
-                          <div className="absolute inset-0 bg-indigo-950/40 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
-                            <span className="bg-white text-indigo-900 text-[10px] font-black px-2.5 py-1 rounded-lg shadow flex items-center gap-1">
-                              <Eye className="h-3 w-3" /> Quick View
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="px-1.5 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono text-[9px] font-bold rounded">
-                              {item.format} • {item.sizeLabel}
-                            </span>
-                            <span className="text-[9px] font-mono text-slate-400">
-                              {item.dimensionsLabel}
-                            </span>
-                          </div>
-                          <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                            {item.name}
-                          </p>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                            {item.desc}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenPreview(item)}
-                            className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-[10px] py-1.5 px-2.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer"
-                          >
-                            <Eye className="h-3 w-3 text-indigo-500" />
-                            <span>Preview</span>
-                          </button>
-                          
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadAsset(item)}
-                            disabled={downloadingAssetId === item.id}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 text-white font-bold text-[10px] py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                          >
-                            {downloadingAssetId === item.id ? (
-                              <>
-                                <Sparkles className="h-3 w-3 animate-spin text-indigo-200" />
-                                <span>Exporting...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Download className="h-3 w-3" />
-                                <span>Download</span>
-                              </>
-                            )}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleCopyPath(item.filename, item.name)}
-                            title="Copy asset URL"
-                            className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] transition-all cursor-pointer"
-                          >
-                            {copiedAsset === item.name ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <ExternalLink className="h-3.5 w-3.5" />}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* LIVE VISUAL ASSET INSPECTOR MODAL */}
-              {previewAsset && (
-                <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
-                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-                    
-                    {/* Preview Modal Header */}
-                    <div className="p-4 md:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/60">
-                      <div>
-                        <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                          <span>{previewAsset.name}</span>
-                          <span className="px-2 py-0.5 bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 rounded-md text-[10px] font-mono font-bold">
-                            {previewAsset.format}
-                          </span>
-                        </h3>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {previewAsset.desc} • {previewAsset.dimensionsLabel} ({previewAsset.sizeLabel})
-                        </p>
-                      </div>
-                      <button 
-                        onClick={() => {
-                          setPreviewAsset(null);
-                          setPreviewDataUrl(null);
-                        }}
-                        className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-all cursor-pointer"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
+              {/* BRAND ASSETS & LOGO MEDIA KIT (Direct Downloads & Live Visual Inspector) - Restricted to Admin, Coordinator, Registrar, Director */}
+              {canAccessBrandAssets && (
+                <>
+                  <div className="space-y-4 pt-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
+                        <Download className="h-4 w-4 text-indigo-500" />
+                        <span>Official Brand Assets & Logo Media Kit</span>
+                      </h4>
+                      <span className="text-[10px] font-mono text-slate-500 font-bold">
+                        Folder: /Logos & /public/Logos
+                      </span>
                     </div>
 
-                    {/* Canvas Controls Toolbar */}
-                    <div className="px-4 py-2 bg-slate-100 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-                      {/* Background Mode Toggles */}
-                      <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                        <span>Canvas:</span>
-                        <button
-                          onClick={() => setPreviewBg('light')}
-                          className={`px-2 py-1 rounded-md text-[10px] cursor-pointer transition-all ${
-                            previewBg === 'light' ? 'bg-white text-slate-900 shadow-sm border border-slate-300 font-black' : 'hover:bg-slate-200 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          Light
-                        </button>
-                        <button
-                          onClick={() => setPreviewBg('dark')}
-                          className={`px-2 py-1 rounded-md text-[10px] cursor-pointer transition-all ${
-                            previewBg === 'dark' ? 'bg-slate-800 text-white shadow-sm border border-slate-700 font-black' : 'hover:bg-slate-200 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          Dark Slate
-                        </button>
-                        <button
-                          onClick={() => setPreviewBg('checker')}
-                          className={`px-2 py-1 rounded-md text-[10px] cursor-pointer transition-all ${
-                            previewBg === 'checker' ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shadow-sm border border-indigo-300 font-black' : 'hover:bg-slate-200 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          Checkerboard
-                        </button>
+                    {/* Important Technical Note on Image Formats */}
+                    <div className="bg-indigo-50/80 dark:bg-indigo-950/40 p-4 rounded-2xl border border-indigo-200 dark:border-indigo-800 flex items-start gap-3">
+                      <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                          Viewer & File Format Compatibility Guide
+                        </p>
+                        <p className="text-[11px] text-indigo-700 dark:text-indigo-300/90 leading-relaxed font-normal">
+                          <strong>• Code Editors (Monaco/AI Studio):</strong> Code editors are text viewers and will display <em>&ldquo;unsupported format / binary file&rdquo;</em> when opening binary raster files (<code>.png</code>, <code>.jpg</code>, <code>.ico</code>). This is standard behavior for code editors.<br />
+                          <strong>• In-App Viewing:</strong> Click <strong>&ldquo;Preview&rdquo;</strong> on any card below to open the interactive visual inspector with zoom, dark/light canvas switching, and direct rendering.<br />
+                          <strong>• Graphic Software & Browsers:</strong> All assets are standardized in 100% compliant W3C PNG/SVG/JPEG/WebP and Windows DIB multi-layer ICO formats.
+                        </p>
                       </div>
+                    </div>
 
-                      {/* Zoom Controls */}
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                        <span>Zoom:</span>
-                        {[50, 100, 150, 200].map((z) => (
-                          <button
-                            key={z}
-                            onClick={() => setPreviewZoom(z)}
-                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer transition-all ${
-                              previewZoom === z ? 'bg-indigo-600 text-white font-black' : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            {z}%
-                          </button>
+                    <div className="bg-slate-50 dark:bg-slate-950/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Select any format below to preview, download, or copy direct CDN URL:
+                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {BRAND_ASSET_SPECS.map((item) => (
+                          <div key={item.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-600 transition-all">
+                            
+                            {/* Thumbnail Banner */}
+                            <div 
+                              onClick={() => handleOpenPreview(item)}
+                              className="h-28 w-full bg-slate-100 dark:bg-slate-950/80 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center p-3 cursor-pointer group relative overflow-hidden"
+                            >
+                              <img 
+                                src={getAssetPublicPath(item.filename)} 
+                                alt={item.name}
+                                className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105"
+                                onError={(e) => {
+                                  // If static server has not refreshed, generate live preview data
+                                  getLiveAssetPreviewDataUrl(item).then(url => {
+                                    (e.target as HTMLImageElement).src = url;
+                                  }).catch(() => {
+                                    (e.target as HTMLElement).style.display = 'none';
+                                  });
+                                }}
+                              />
+                              <div className="absolute inset-0 bg-indigo-950/40 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
+                                <span className="bg-white text-indigo-900 text-[10px] font-black px-2.5 py-1 rounded-lg shadow flex items-center gap-1">
+                                  <Eye className="h-3 w-3" /> Quick View
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between">
+                                <span className="px-1.5 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono text-[9px] font-bold rounded">
+                                  {item.format} • {item.sizeLabel}
+                                </span>
+                                <span className="text-[9px] font-mono text-slate-400">
+                                  {item.dimensionsLabel}
+                                </span>
+                              </div>
+                              <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                                {item.name}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                {item.desc}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenPreview(item)}
+                                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-[10px] py-1.5 px-2.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer"
+                              >
+                                <Eye className="h-3 w-3 text-indigo-500" />
+                                <span>Preview</span>
+                              </button>
+                              
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadAsset(item)}
+                                disabled={downloadingAssetId === item.id}
+                                className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 text-white font-bold text-[10px] py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                              >
+                                {downloadingAssetId === item.id ? (
+                                  <>
+                                    <Sparkles className="h-3 w-3 animate-spin text-indigo-200" />
+                                    <span>Exporting...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Download className="h-3 w-3" />
+                                    <span>Download</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPath(item.filename, item.name)}
+                                title="Copy asset URL"
+                                className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] transition-all cursor-pointer"
+                              >
+                                {copiedAsset === item.name ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <ExternalLink className="h-3.5 w-3.5" />}
+                              </button>
+                            </div>
+                          </div>
                         ))}
                       </div>
                     </div>
-
-                    {/* Live Image Stage */}
-                    <div 
-                      className={`p-8 flex items-center justify-center min-h-[300px] overflow-auto flex-1 transition-colors duration-200 ${
-                        previewBg === 'light' ? 'bg-slate-50' :
-                        previewBg === 'dark' ? 'bg-slate-950' :
-                        'bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px] bg-slate-100 dark:bg-slate-900'
-                      }`}
-                    >
-                      <div 
-                        style={{ transform: `scale(${previewZoom / 100})`, transformOrigin: 'center center' }}
-                        className="transition-transform duration-200 flex items-center justify-center p-4 max-w-full"
-                      >
-                        {isRasterizingPreview ? (
-                          <div className="flex flex-col items-center gap-2 text-slate-500">
-                            <Sparkles className="h-6 w-6 text-indigo-500 animate-spin" />
-                            <span className="text-xs font-mono">Rasterizing in-memory preview...</span>
-                          </div>
-                        ) : (
-                          <img 
-                            src={previewDataUrl || `/Logos/${previewAsset.filename}`} 
-                            alt={previewAsset.name}
-                            className="max-h-[320px] max-w-full object-contain drop-shadow-md rounded-lg"
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Preview Modal Footer */}
-                    <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-3">
-                      <div className="text-[11px] font-mono text-slate-500">
-                        Path: /Logos/{previewAsset.filename}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPath(`/Logos/${previewAsset.filename}`, previewAsset.name)}
-                          className="bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
-                        >
-                          {copiedAsset === previewAsset.name ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <ExternalLink className="h-3.5 w-3.5" />}
-                          <span>{copiedAsset === previewAsset.name ? 'Copied URL!' : 'Copy CDN URL'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadAsset(previewAsset)}
-                          disabled={downloadingAssetId === previewAsset.id}
-                          className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 text-white font-bold text-xs py-2 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
-                        >
-                          {downloadingAssetId === previewAsset.id ? (
-                            <>
-                              <Sparkles className="h-3.5 w-3.5 animate-spin" />
-                              <span>Generating...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Download className="h-3.5 w-3.5" />
-                              <span>Download {previewAsset.format}</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
                   </div>
-                </div>
+
+                  {/* LIVE VISUAL ASSET INSPECTOR MODAL */}
+                  {previewAsset && (
+                    <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+                        
+                        {/* Preview Modal Header */}
+                        <div className="p-4 md:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/60">
+                          <div>
+                            <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                              <span>{previewAsset.name}</span>
+                              <span className="px-2 py-0.5 bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 rounded-md text-[10px] font-mono font-bold">
+                                {previewAsset.format}
+                              </span>
+                            </h3>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {previewAsset.desc} • {previewAsset.dimensionsLabel} ({previewAsset.sizeLabel})
+                            </p>
+                          </div>
+                          <button 
+                            onClick={() => {
+                              setPreviewAsset(null);
+                              setPreviewDataUrl(null);
+                            }}
+                            className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-all cursor-pointer"
+                          >
+                            <X className="h-5 w-5" />
+                          </button>
+                        </div>
+
+                        {/* Canvas Controls Toolbar */}
+                        <div className="px-4 py-2 bg-slate-100 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                          {/* Background Mode Toggles */}
+                          <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            <span>Canvas:</span>
+                            <button
+                              onClick={() => setPreviewBg('light')}
+                              className={`px-2 py-1 rounded-md text-[10px] cursor-pointer transition-all ${
+                                previewBg === 'light' ? 'bg-white text-slate-900 shadow-sm border border-slate-300 font-black' : 'hover:bg-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              Light
+                            </button>
+                            <button
+                              onClick={() => setPreviewBg('dark')}
+                              className={`px-2 py-1 rounded-md text-[10px] cursor-pointer transition-all ${
+                                previewBg === 'dark' ? 'bg-slate-800 text-white shadow-sm border border-slate-700 font-black' : 'hover:bg-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              Dark Slate
+                            </button>
+                            <button
+                              onClick={() => setPreviewBg('checker')}
+                              className={`px-2 py-1 rounded-md text-[10px] cursor-pointer transition-all ${
+                                previewBg === 'checker' ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shadow-sm border border-indigo-300 font-black' : 'hover:bg-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              Checkerboard
+                            </button>
+                          </div>
+
+                          {/* Zoom Controls */}
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            <span>Zoom:</span>
+                            {[50, 100, 150, 200].map((z) => (
+                              <button
+                                key={z}
+                                onClick={() => setPreviewZoom(z)}
+                                className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer transition-all ${
+                                  previewZoom === z ? 'bg-indigo-600 text-white font-black' : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700'
+                                }`}
+                              >
+                                {z}%
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Live Image Stage */}
+                        <div 
+                          className={`p-8 flex items-center justify-center min-h-[300px] overflow-auto flex-1 transition-colors duration-200 ${
+                            previewBg === 'light' ? 'bg-slate-50' :
+                            previewBg === 'dark' ? 'bg-slate-950' :
+                            'bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px] bg-slate-100 dark:bg-slate-900'
+                          }`}
+                        >
+                          <div 
+                            style={{ transform: `scale(${previewZoom / 100})`, transformOrigin: 'center center' }}
+                            className="transition-transform duration-200 flex items-center justify-center p-4 max-w-full"
+                          >
+                            {isRasterizingPreview ? (
+                              <div className="flex flex-col items-center gap-2 text-slate-500">
+                                <Sparkles className="h-6 w-6 text-indigo-500 animate-spin" />
+                                <span className="text-xs font-mono">Rasterizing in-memory preview...</span>
+                              </div>
+                            ) : (
+                              <img 
+                                src={previewDataUrl || `/Logos/${previewAsset.filename}`} 
+                                alt={previewAsset.name}
+                                className="max-h-[320px] max-w-full object-contain drop-shadow-md rounded-lg"
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Preview Modal Footer */}
+                        <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-3">
+                          <div className="text-[11px] font-mono text-slate-500">
+                            Path: /Logos/{previewAsset.filename}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyPath(`/Logos/${previewAsset.filename}`, previewAsset.name)}
+                              className="bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              {copiedAsset === previewAsset.name ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <ExternalLink className="h-3.5 w-3.5" />}
+                              <span>{copiedAsset === previewAsset.name ? 'Copied URL!' : 'Copy CDN URL'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadAsset(previewAsset)}
+                              disabled={downloadingAssetId === previewAsset.id}
+                              className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 text-white font-bold text-xs py-2 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+                            >
+                              {downloadingAssetId === previewAsset.id ? (
+                                <>
+                                  <Sparkles className="h-3.5 w-3.5 animate-spin" />
+                                  <span>Generating...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Download className="h-3.5 w-3.5" />
+                                  <span>Download {previewAsset.format}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               {/* Institutional Information & Contact */}

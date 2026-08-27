@@ -651,6 +651,7 @@ export default function App() {
         onClose={() => setLegalOpen(false)} 
         activeTab={legalTab} 
         setActiveTab={setLegalTab} 
+        userRole={currentUser?.role || activeRole}
       />
 
     </div>
