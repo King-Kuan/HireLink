@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
+import InAppNotificationsBanner from './InAppNotificationsBanner';
 import { 
   collection, 
   getDocs, 
@@ -573,6 +574,9 @@ export default function ExaminerPanel() {
   return (
     <div className="space-y-6" id="examiner_panel_root">
       
+      {/* IN-APP NOTIFICATIONS BANNER */}
+      <InAppNotificationsBanner />
+
       {/* LOADING OVERLAY */}
       {(loading || actionLoading) && (
         <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex flex-col items-center justify-center space-y-4">

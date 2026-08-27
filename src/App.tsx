@@ -123,11 +123,15 @@ export default function App() {
 
   // 2. Setup custom authentication persistence and Firebase Auth state listener
   useEffect(() => {
-    // Check if user is opening a password reset link
+    let hasVacancyDeepLink = false;
+    // Check if user is opening a password reset link or vacancy deep link
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('resetToken')) {
         setCurrentView('auth');
+      } else if (params.get('vacancy') || params.get('job') || params.get('v') || params.get('id') || params.get('jobId')) {
+        hasVacancyDeepLink = true;
+        setCurrentView('home');
       }
     }
 
@@ -145,7 +149,9 @@ export default function App() {
           }
           setCurrentUser(savedUser);
           setActiveRole(savedUser.role as UserRole);
-          setCurrentView('dashboard');
+          if (!hasVacancyDeepLink) {
+            setCurrentView('dashboard');
+          }
           setAuthLoading(false);
           return;
         }
@@ -187,7 +193,9 @@ export default function App() {
           setCurrentUser(profile);
           setActiveRole(profile.role as UserRole);
           localStorage.setItem('hirelink_user', JSON.stringify(profile));
-          setCurrentView('dashboard');
+          if (!hasVacancyDeepLink) {
+            setCurrentView('dashboard');
+          }
         } catch (err) {
           console.error("Error loading user profile:", err);
         }

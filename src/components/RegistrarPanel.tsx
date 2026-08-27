@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import InAppNotificationsBanner from './InAppNotificationsBanner';
 import { 
   collection, 
   doc, 
@@ -1042,6 +1043,9 @@ export default function RegistrarPanel() {
   return (
     <div className="space-y-8" id="registrar_panel_root">
       
+      {/* IN-APP NOTIFICATIONS BANNER */}
+      <InAppNotificationsBanner />
+
       {/* Top Header & Main Task Switcher Tabs */}
       <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

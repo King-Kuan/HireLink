@@ -11,11 +11,14 @@ export interface InAppNotification {
   targetUserId?: string;
   targetUserEmail?: string;
   targetRole?: string;
+  targetInstitutionId?: string;
+  targetInstitutionName?: string;
   disappearingDurationHours: number;
   createdAt: string;
   expiresAt: string;
   createdBy: string;
   createdByRole?: string;
+  priority?: 'normal' | 'important' | 'critical';
   overwrittenByAdmin?: boolean;
   overwrittenAt?: string;
   overwriteNotes?: string;
@@ -79,14 +82,40 @@ export default function InAppNotificationsBanner() {
     }
 
     const userRole = (loggedInUser.role || '').toLowerCase();
-    const userId = loggedInUser.id;
+    const userId = loggedInUser.id || loggedInUser.uid || '';
     const userEmail = (loggedInUser.email || '').toLowerCase();
+    const userCompanyId = loggedInUser.companyId || loggedInUser.institutionId || '';
+
+    // If an institution scope is set, check if user belongs to this institution
+    if (n.targetInstitutionId && n.targetInstitutionId !== 'all') {
+      const matchInst = userCompanyId === n.targetInstitutionId || 
+                        (loggedInUser.directorCompanyId && loggedInUser.directorCompanyId === n.targetInstitutionId) ||
+                        userRole === 'admin' || userRole === 'coordinator';
+      if (!matchInst && userRole !== 'candidate' && userRole !== 'applicant') {
+        return false;
+      }
+    }
 
     if (n.targetUserType === 'all_users') return true;
     if (n.targetUserType === 'all_directors' && (userRole === 'director' || userRole === 'admin' || userRole === 'coordinator')) return true;
-    if (n.targetUserType === 'role_based' && n.targetRole?.toLowerCase() === userRole) return true;
-    if ((n.targetUserType === 'specific_director' || n.targetUserType === 'specific_user')) {
-      if (n.targetUserId && n.targetUserId === userId) return true;
+
+    if (n.targetUserType === 'role_based') {
+      const targetRole = (n.targetRole || '').toLowerCase();
+      if (targetRole === 'candidate' || targetRole === 'candidates' || targetRole === 'applicant' || targetRole === 'applicants') {
+        if (userRole === 'candidate' || userRole === 'applicant') return true;
+      } else if (targetRole === 'examiner' || targetRole === 'examiners') {
+        if (userRole === 'examiner') return true;
+      } else if (targetRole === 'recruiter' || targetRole === 'recruiters' || targetRole === 'recruitment_officer') {
+        if (userRole === 'recruiter' || userRole === 'recruitment_officer') return true;
+      } else if (targetRole === 'director' || targetRole === 'directors') {
+        if (userRole === 'director' || userRole === 'admin' || userRole === 'coordinator') return true;
+      } else if (targetRole === userRole) {
+        return true;
+      }
+    }
+
+    if (n.targetUserType === 'specific_director' || n.targetUserType === 'specific_user') {
+      if (n.targetUserId && (n.targetUserId === userId || n.targetUserId === loggedInUser.uid)) return true;
       if (n.targetUserEmail && n.targetUserEmail.toLowerCase() === userEmail) return true;
     }
     return false;

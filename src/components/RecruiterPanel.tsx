@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import FormattedQuestionText from './FormattedQuestionText';
+import InAppNotificationsBanner from './InAppNotificationsBanner';
 import { 
   collection, 
   getDocs, 
@@ -1020,6 +1021,9 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   return (
     <div className="space-y-6" id="recruiter_panel_root">
       
+      {/* IN-APP NOTIFICATIONS BANNER */}
+      <InAppNotificationsBanner />
+
       {/* Support Banner */}
       <div className="bg-slate-900 border border-slate-800 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
