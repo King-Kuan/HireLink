@@ -53,7 +53,14 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
 
   if (!isOpen) return null;
 
-  const handleCopyPath = (path: string, label: string) => {
+  const getAssetPublicPath = (filename: string) => {
+    // Root files like logo.png, og-image.png, favicon.ico vs /Logos/...
+    const rootFiles = ['logo.png', 'logo.jpg', 'logo-192.png', 'logo-512.png', 'og-image.png', 'og-image.jpg', 'og-image-square.png', 'og-image-square.jpg', 'favicon.ico', 'favicon.svg', 'favicon.png'];
+    return rootFiles.includes(filename) ? `/${filename}` : `/Logos/${filename}`;
+  };
+
+  const handleCopyPath = (filename: string, label: string) => {
+    const path = getAssetPublicPath(filename);
     navigator.clipboard.writeText(window.location.origin + path);
     setCopiedAsset(label);
     setTimeout(() => setCopiedAsset(null), 2500);
@@ -69,7 +76,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
     } catch (err) {
       console.error('Preview rasterization error:', err);
       // Fallback to static path
-      setPreviewDataUrl(`/Logos/${spec.filename}`);
+      setPreviewDataUrl(getAssetPublicPath(spec.filename));
     } finally {
       setIsRasterizingPreview(false);
     }
@@ -83,7 +90,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
       console.error('Download rasterization failed, falling back to direct stream:', err);
       // Fallback
       const a = document.createElement('a');
-      a.href = `/Logos/${spec.filename}`;
+      a.href = getAssetPublicPath(spec.filename);
       a.download = spec.filename;
       a.click();
     } finally {
@@ -458,7 +465,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
                           className="h-28 w-full bg-slate-100 dark:bg-slate-950/80 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center p-3 cursor-pointer group relative overflow-hidden"
                         >
                           <img 
-                            src={`/Logos/${item.filename}`} 
+                            src={getAssetPublicPath(item.filename)} 
                             alt={item.name}
                             className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105"
                             onError={(e) => {
@@ -525,7 +532,7 @@ export default function LegalPortal({ isOpen, onClose, activeTab, setActiveTab }
 
                           <button
                             type="button"
-                            onClick={() => handleCopyPath(`/Logos/${item.filename}`, item.name)}
+                            onClick={() => handleCopyPath(item.filename, item.name)}
                             title="Copy asset URL"
                             className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] transition-all cursor-pointer"
                           >

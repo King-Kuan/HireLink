@@ -225,42 +225,100 @@ export const MASTER_OG_BANNER_SVG = `<?xml version="1.0" encoding="UTF-8"?>
 </svg>`;
 
 export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
+  // Primary Social & Open Graph Assets
   {
     id: 'og-banner-1200x630',
-    name: 'HireLink Social Media & WhatsApp Open Graph Card (1200×630)',
-    desc: 'Universal high-DPI social share card optimized for WhatsApp, LinkedIn, Twitter/X, and Facebook links',
+    name: 'HireLink Social & WhatsApp OG Banner (PNG)',
+    desc: 'Universal high-DPI social share card optimized for WhatsApp, LinkedIn, X/Twitter, and Facebook (1200×630)',
     format: 'PNG',
     width: 1200,
     height: 630,
     filename: 'HireLink-OG-Banner-1200x630.png',
     dimensionsLabel: '1200 × 630 px',
-    sizeLabel: 'WhatsApp & Social OG'
+    sizeLabel: 'PNG (Social OG)'
   },
+  {
+    id: 'og-banner-jpg-1200x630',
+    name: 'HireLink Social & WhatsApp OG Banner (JPG)',
+    desc: 'Compressed JPG Open Graph banner for lightweight social sharing (1200×630)',
+    format: 'JPEG',
+    width: 1200,
+    height: 630,
+    filename: 'HireLink-OG-Banner-1200x630.jpg',
+    dimensionsLabel: '1200 × 630 px',
+    sizeLabel: 'JPG (Social OG)'
+  },
+  {
+    id: 'og-image-root-png',
+    name: 'HireLink Open Graph Image (Root /og-image.png)',
+    desc: 'Standard root-level open graph image for meta tags and web crawlers (1200×630 PNG)',
+    format: 'PNG',
+    width: 1200,
+    height: 630,
+    filename: 'og-image.png',
+    dimensionsLabel: '1200 × 630 px',
+    sizeLabel: 'PNG (Root)'
+  },
+  {
+    id: 'og-image-root-jpg',
+    name: 'HireLink Open Graph Image (Root /og-image.jpg)',
+    desc: 'Standard root-level open graph image in JPEG format (1200×630 JPG)',
+    format: 'JPEG',
+    width: 1200,
+    height: 630,
+    filename: 'og-image.jpg',
+    dimensionsLabel: '1200 × 630 px',
+    sizeLabel: 'JPG (Root)'
+  },
+  {
+    id: 'og-image-square-png',
+    name: 'HireLink Square Social Card (Root /og-image-square.png)',
+    desc: '1:1 Square avatar and feed image for mobile messaging (1024×1024 PNG)',
+    format: 'PNG',
+    width: 1024,
+    height: 1024,
+    filename: 'og-image-square.png',
+    dimensionsLabel: '1024 × 1024 px',
+    sizeLabel: 'PNG (Square)'
+  },
+  {
+    id: 'og-image-square-jpg',
+    name: 'HireLink Square Social Card (Root /og-image-square.jpg)',
+    desc: '1:1 Square avatar image in JPG format (1024×1024 JPG)',
+    format: 'JPEG',
+    width: 1024,
+    height: 1024,
+    filename: 'og-image-square.jpg',
+    dimensionsLabel: '1024 × 1024 px',
+    sizeLabel: 'JPG (Square)'
+  },
+
+  // High-Resolution Print & Vector Formats
   {
     id: 'hd-print-png',
     name: 'HireLink High-DPI Print Master (3000×3000)',
-    desc: 'High-DPI print master for t-shirts, embroidery, polo shirts & caps (300 DPI, RGBA PNG)',
+    desc: 'High-DPI print master for t-shirts, embroidery, banners & stationery (300 DPI, RGBA PNG)',
     format: 'PNG',
     width: 3000,
     height: 3000,
     filename: 'HireLink-Logo-3000x3000-HD.png',
     dimensionsLabel: '3000 × 3000 px',
-    sizeLabel: '300 DPI HD'
+    sizeLabel: '300 DPI HD PNG'
   },
   {
     id: 'vector-svg',
-    name: 'HireLink Scalable Vector Logo',
+    name: 'HireLink Scalable Vector Logo (SVG)',
     desc: 'Infinite resolution XML vector master for billboards, print houses & branding guidelines',
     format: 'SVG',
     width: 1000,
     height: 1000,
     filename: 'HireLink-Vector-Logo.svg',
     dimensionsLabel: 'Vector Scalable',
-    sizeLabel: 'XML Vector'
+    sizeLabel: 'XML Vector SVG'
   },
   {
     id: 'horizontal-lockup-svg',
-    name: 'HireLink Horizontal Brand Lockup',
+    name: 'HireLink Horizontal Brand Lockup (SVG)',
     desc: 'Full corporate lockup with emblem, typography & Proctor certification badge',
     format: 'SVG',
     width: 1000,
@@ -268,11 +326,13 @@ export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
     filename: 'HireLink-Horizontal-Lockup.svg',
     isLockup: true,
     dimensionsLabel: 'Vector 500 × 120',
-    sizeLabel: 'Full Lockup'
+    sizeLabel: 'Full SVG Lockup'
   },
+
+  // Master Square Branding & Media Logos
   {
     id: 'standard-png-1024',
-    name: 'HireLink Standard Master Logo (1024×1024)',
+    name: 'HireLink Standard Master Logo (1024×1024 PNG)',
     desc: 'Optimized for office wall signage, roll-up banners & digital displays',
     format: 'PNG',
     width: 1024,
@@ -282,32 +342,31 @@ export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
     sizeLabel: 'Standard PNG'
   },
   {
-    id: 'transparent-png-1024',
-    name: 'HireLink Transparent Background Logo',
-    desc: 'Lossless transparent RGBA overlay for dark websites, merchandise & videos',
+    id: 'master-logo-root-png',
+    name: 'HireLink Brand Emblem (Root /logo.png)',
+    desc: 'Standard root master emblem for web and mobile layouts (1024×1024 PNG)',
     format: 'PNG',
     width: 1024,
     height: 1024,
-    transparent: true,
-    filename: 'HireLink-Logo-Transparent.png',
+    filename: 'logo.png',
     dimensionsLabel: '1024 × 1024 px',
-    sizeLabel: 'Transparent RGBA'
+    sizeLabel: 'PNG (Root)'
   },
   {
-    id: 'webp-1024',
-    name: 'HireLink WebP Ultra-Compact Master',
-    desc: 'Next-gen web format for ultra-fast CDN asset delivery',
-    format: 'WebP',
+    id: 'master-logo-root-jpg',
+    name: 'HireLink Brand Emblem (Root /logo.jpg)',
+    desc: 'Standard root master emblem in JPEG format (1024×1024 JPG)',
+    format: 'JPEG',
     width: 1024,
     height: 1024,
-    filename: 'HireLink-Logo-1024x1024.webp',
+    filename: 'logo.jpg',
     dimensionsLabel: '1024 × 1024 px',
-    sizeLabel: 'Next-Gen WebP'
+    sizeLabel: 'JPG (Root)'
   },
   {
     id: 'jpeg-1024',
-    name: 'HireLink High-Quality JPEG Master',
-    desc: 'Standard JFIF RGB JPEG with 95% quality for legacy viewers and office docs',
+    name: 'HireLink High-Quality JPEG Master (/Logos/HireLink-Master-Logo.jpg)',
+    desc: 'Standard JFIF RGB JPEG with 95% quality for legacy viewers and office documents',
     format: 'JPEG',
     width: 1024,
     height: 1024,
@@ -316,26 +375,152 @@ export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
     sizeLabel: 'Baseline JPEG'
   },
   {
-    id: 'icon-png-192',
-    name: 'HireLink Mobile & Web App Icon (192×192)',
-    desc: 'PWA home screen icon, touch shortcut & high-res browser tab',
+    id: 'transparent-png-1024',
+    name: 'HireLink Transparent Background Logo (PNG)',
+    desc: 'Lossless transparent RGBA overlay for dark websites, merchandise & videos',
+    format: 'PNG',
+    width: 1024,
+    height: 1024,
+    transparent: true,
+    filename: 'HireLink-Logo-Transparent.png',
+    dimensionsLabel: '1024 × 1024 px',
+    sizeLabel: 'Transparent RGBA PNG'
+  },
+  {
+    id: 'webp-1024',
+    name: 'HireLink WebP Ultra-Compact Master (WebP)',
+    desc: 'Next-gen web format for ultra-fast CDN asset delivery',
+    format: 'WebP',
+    width: 1024,
+    height: 1024,
+    filename: 'HireLink-Logo-1024x1024.webp',
+    dimensionsLabel: '1024 × 1024 px',
+    sizeLabel: 'Next-Gen WebP'
+  },
+
+  // Multi-Scale App Icons & PWA Bundles
+  {
+    id: 'icon-png-512-root',
+    name: 'HireLink Large App Icon (Root /logo-512.png)',
+    desc: 'Android splash & high-DPI desktop shortcut (512×512 PNG)',
+    format: 'PNG',
+    width: 512,
+    height: 512,
+    filename: 'logo-512.png',
+    dimensionsLabel: '512 × 512 px',
+    sizeLabel: '512px PNG'
+  },
+  {
+    id: 'icon-png-512-logos',
+    name: 'HireLink Large App Icon (/Logos/HireLink-Logo-512x512.png)',
+    desc: 'Android splash & high-DPI desktop shortcut in /Logos directory (512×512 PNG)',
+    format: 'PNG',
+    width: 512,
+    height: 512,
+    filename: 'HireLink-Logo-512x512.png',
+    dimensionsLabel: '512 × 512 px',
+    sizeLabel: '512px PNG'
+  },
+  {
+    id: 'icon-png-192-root',
+    name: 'HireLink Mobile App Icon (Root /logo-192.png)',
+    desc: 'PWA home screen icon, touch shortcut & high-res browser tab (192×192 PNG)',
+    format: 'PNG',
+    width: 192,
+    height: 192,
+    filename: 'logo-192.png',
+    dimensionsLabel: '192 × 192 px',
+    sizeLabel: '192px PNG'
+  },
+  {
+    id: 'icon-png-192-logos',
+    name: 'HireLink Mobile App Icon (/Logos/HireLink-Logo-192x192.png)',
+    desc: 'PWA home screen icon, touch shortcut & high-res browser tab in /Logos (192×192 PNG)',
     format: 'PNG',
     width: 192,
     height: 192,
     filename: 'HireLink-Logo-192x192.png',
     dimensionsLabel: '192 × 192 px',
-    sizeLabel: 'PWA Icon'
+    sizeLabel: '192px PNG'
   },
   {
-    id: 'favicon-ico',
-    name: 'HireLink Multi-Res Windows & Web Favicon',
-    desc: 'Universal multi-resolution Windows DIB icon resource (16, 32, 48, 64px)',
+    id: 'icon-png-64',
+    name: 'HireLink Desktop Icon (64×64 PNG)',
+    desc: 'Desktop taskbar and bookmark icon (64×64 PNG)',
+    format: 'PNG',
+    width: 64,
+    height: 64,
+    filename: 'HireLink-Logo-64x64.png',
+    dimensionsLabel: '64 × 64 px',
+    sizeLabel: '64px PNG'
+  },
+  {
+    id: 'icon-png-32',
+    name: 'HireLink Tab Favicon (32×32 PNG)',
+    desc: 'Standard browser tab icon (32×32 PNG)',
+    format: 'PNG',
+    width: 32,
+    height: 32,
+    filename: 'HireLink-Logo-32x32.png',
+    dimensionsLabel: '32 × 32 px',
+    sizeLabel: '32px PNG'
+  },
+  {
+    id: 'icon-png-16',
+    name: 'HireLink Micro Favicon (16×16 PNG)',
+    desc: 'Compact browser tab & address bar icon (16×16 PNG)',
+    format: 'PNG',
+    width: 16,
+    height: 16,
+    filename: 'HireLink-Logo-16x16.png',
+    dimensionsLabel: '16 × 16 px',
+    sizeLabel: '16px PNG'
+  },
+
+  // Multi-Res Favicon & Windows ICO Resources
+  {
+    id: 'favicon-ico-root',
+    name: 'HireLink Windows & Browser Favicon (Root /favicon.ico)',
+    desc: 'Universal multi-resolution Windows DIB icon resource (16, 32, 48, 64px) at root /favicon.ico',
+    format: 'ICO',
+    width: 32,
+    height: 32,
+    filename: 'favicon.ico',
+    dimensionsLabel: 'Multi-layer ICO',
+    sizeLabel: 'ICO (Root)'
+  },
+  {
+    id: 'favicon-ico-logos',
+    name: 'HireLink Windows & Browser Favicon (/Logos/HireLink-Favicon-32x32.ico)',
+    desc: 'Universal multi-resolution Windows DIB icon resource in /Logos folder',
     format: 'ICO',
     width: 32,
     height: 32,
     filename: 'HireLink-Favicon-32x32.ico',
     dimensionsLabel: 'Multi-layer ICO',
-    sizeLabel: 'Windows & Web ICO'
+    sizeLabel: 'ICO (/Logos)'
+  },
+  {
+    id: 'favicon-svg-root',
+    name: 'HireLink Vector Favicon (Root /favicon.svg)',
+    desc: 'Vector SVG favicon for modern high-DPI browser tabs and dark/light system adaptation',
+    format: 'SVG',
+    width: 100,
+    height: 100,
+    filename: 'favicon.svg',
+    dimensionsLabel: 'Vector Favicon',
+    sizeLabel: 'SVG (Root)'
+  },
+  {
+    id: 'favicon-png-root',
+    name: 'HireLink PNG Favicon (Root /favicon.png)',
+    desc: 'Direct 32×32 PNG favicon for standard web clients at /favicon.png',
+    format: 'PNG',
+    width: 32,
+    height: 32,
+    filename: 'favicon.png',
+    dimensionsLabel: '32 × 32 px',
+    sizeLabel: 'PNG (Root)'
   }
 ];
 

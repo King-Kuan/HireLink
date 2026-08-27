@@ -36,6 +36,7 @@ import {
   seedQuestions
 } from '../firebase';
 import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
+import { buildVacancyShareUrl } from '../utils/shareUtils';
 import { 
   Job, 
   Application, 
@@ -239,8 +240,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
   const handleCopyJobLink = (job: Job) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const shareUrl = `${origin}/?jobId=${encodeURIComponent(job.id)}&companyId=${encodeURIComponent(job.companyId)}&title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(job.companyName || '')}`;
+    const shareUrl = buildVacancyShareUrl(job);
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(shareUrl).then(() => {

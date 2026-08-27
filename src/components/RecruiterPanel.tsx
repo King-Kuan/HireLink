@@ -18,6 +18,7 @@ import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
 import SearchableCertificateMultiSelect from './SearchableCertificateMultiSelect';
 import { PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
+import { buildVacancyShareUrl } from '../utils/shareUtils';
 import { 
   Job, 
   Application, 
@@ -265,8 +266,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
   const handleCopyJobLink = (job: Job) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const shareUrl = `${origin}/?jobId=${encodeURIComponent(job.id)}&companyId=${encodeURIComponent(companyId)}&title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(companyInfo?.name || '')}`;
+    const shareUrl = buildVacancyShareUrl({
+      id: job.id,
+      title: job.title,
+      companyName: companyInfo?.name || job.companyName
+    });
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(shareUrl).then(() => {

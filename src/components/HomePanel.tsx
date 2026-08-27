@@ -14,6 +14,7 @@ import { db } from '../firebase';
 import { Job, Application, Candidate } from '../types';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
 import ShareModal from './ShareModal';
+import { buildVacancyShareUrl, parseVacancyDeepLink } from '../utils/shareUtils';
 import { 
   Briefcase, 
   Search, 
@@ -137,14 +138,13 @@ export default function HomePanel({
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
-  // Direct share link handler that copies the link to the clipboard with system logo metadata
+  // Direct share link handler that copies the link to the clipboard with clean short URL displaying the vacancy name
   const handleCopyJobLink = (job: Job, e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
       e.preventDefault();
     }
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const shareUrl = `${origin}/?jobId=${encodeURIComponent(job.id)}&companyId=${encodeURIComponent(job.companyId)}&title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(job.companyName || '')}`;
+    const shareUrl = buildVacancyShareUrl(job);
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(shareUrl).then(() => {
@@ -219,10 +219,15 @@ export default function HomePanel({
   // 2. Deep-linking support: When a shared link is opened, automatically open the See More details view
   useEffect(() => {
     if (typeof window !== 'undefined' && jobs.length > 0) {
-      const params = new URLSearchParams(window.location.search);
-      const targetJobId = params.get('jobId');
-      if (targetJobId) {
-        const matched = jobs.find(j => j.id === targetJobId);
+      const { jobId, slug } = parseVacancyDeepLink(window.location.search);
+      if (jobId) {
+        const matched = jobs.find(j => j.id === jobId);
+        if (matched) {
+          handleOpenVacancyDetails(matched);
+        }
+      } else if (slug) {
+        const normalizedSlug = slug.toLowerCase().replace(/[-_]+/g, ' ').trim();
+        const matched = jobs.find(j => j.title.toLowerCase().includes(normalizedSlug) || normalizedSlug.includes(j.title.toLowerCase()));
         if (matched) {
           handleOpenVacancyDetails(matched);
         }
@@ -633,7 +638,7 @@ export default function HomePanel({
           onClose={() => setSharingJob(null)}
           title={`${sharingJob.title} at ${sharingJob.companyName || 'HireLink Partner'}`}
           description={`Apply for ${sharingJob.title} requiring ${sharingJob.requiredCertificate}. Secure proctoring, transparent verification, and anti-cheat merit standard.`}
-          url={typeof window !== 'undefined' ? `${window.location.origin}/?jobId=${encodeURIComponent(sharingJob.id)}&companyId=${encodeURIComponent(sharingJob.companyId)}&title=${encodeURIComponent(sharingJob.title)}&company=${encodeURIComponent(sharingJob.companyName || '')}` : undefined}
+          url={buildVacancyShareUrl(sharingJob)}
         />
       )}
 
