@@ -529,12 +529,12 @@ export default function HomePanel({
           <p className="text-xs text-slate-400 max-w-sm mx-auto">Try adjusting your filters or search terms to find matching active roles.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filteredJobs.map((job) => (
             <motion.div
               layout
               key={job.id}
-              className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-2xl p-6 hover:shadow-md transition-all flex flex-col justify-between space-y-5"
+              className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-2xl p-5 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
             >
               {/* Header block */}
               <div className="space-y-3">
@@ -547,87 +547,43 @@ export default function HomePanel({
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">{job.title}</h3>
                   </div>
                   
-                  {/* Category Plan indicators */}
-                  <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded shrink-0 border ${
-                    (job as any).companyCategory === 'Enterprise' 
-                      ? 'bg-rose-50 text-rose-700 border-rose-200/50 dark:bg-rose-950/20 dark:text-rose-400' 
-                      : (job as any).companyCategory === 'Growth'
-                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200/50 dark:bg-indigo-950/20 dark:text-indigo-400'
-                      : 'bg-slate-50 text-slate-600 border-slate-200/50 dark:bg-slate-950/20 dark:text-slate-400'
-                  }`}>
-                    {(job as any).companyCategory || 'Growth'} Tenant
+                  {/* Employment type badge */}
+                  <span className="text-[9px] font-black uppercase px-2.5 py-1 rounded-lg shrink-0 border bg-indigo-50/70 text-indigo-700 border-indigo-200/50 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/50 flex items-center gap-1">
+                    <Briefcase className="h-2.5 w-2.5 text-indigo-500" />
+                    <span>{job.employmentType || 'Contract'}</span>
                   </span>
                 </div>
 
-                {/* Animated Role-Specific Cartoon Illustration Banner */}
+                {/* Role-Specific Cartoon Illustration Banner */}
                 <JobRoleCartoonGraphic jobTitle={job.title} requiredCertificate={job.requiredCertificate} />
-
-                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">
-                  {job.description}
-                </p>
-                               {/* Requirements list */}
-                <div className="space-y-1.5 pt-1.5">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Recruiter-Set Criteria:</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="text-[10px] bg-rose-50/70 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 px-2 py-1 rounded-lg font-semibold border border-rose-100/50 dark:border-rose-900/40 flex items-center gap-1.5">
-                      <Briefcase className="h-3 w-3 shrink-0 text-rose-600 dark:text-rose-400" />
-                      <span>{job.employmentType || 'Under-Contract'}</span>
-                    </span>
-                    <span className="text-[10px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 px-2 py-1 rounded-lg font-semibold border border-indigo-100/50 dark:border-indigo-900/40 flex items-center gap-1.5">
-                      <GraduationCap className="h-3 w-3 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                      <span>{job.requiredCertificate}</span>
-                    </span>
-                    {job.psychometricRequired ? (
-                      <span className="text-[10px] bg-amber-50/75 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2 py-1 rounded-lg font-semibold border border-amber-100/50 dark:border-amber-900/40 flex items-center gap-1.5">
-                        <Sparkles className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
-                        <span>Psychometrics ({job.psychometricConfig?.passScore || 60}% Pass)</span>
-                      </span>
-                    ) : (
-                      <span className="text-[10px] bg-slate-50/75 dark:bg-slate-950/45 text-slate-600 dark:text-slate-400 px-2 py-1 rounded-lg font-semibold border border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
-                        <Sparkles className="h-3 w-3 shrink-0 text-slate-400" />
-                        <span>No Psychometrics</span>
-                      </span>
-                    )}
-                    <span className="text-[10px] bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-2 py-1 rounded-lg font-semibold border border-emerald-100/50 dark:border-emerald-900/40 flex items-center gap-1.5">
-                      <FileText className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <span>Exam ({job.examPassScore || 70}% Pass)</span>
-                    </span>
-                  </div>
-                </div>
               </div>
 
-              {/* Bottom block: verification details and CTA */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-850 space-y-4">
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850">
-                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Verification Standard</p>
-                    <p className="font-bold text-slate-700 dark:text-slate-200 mt-0.5 truncate" title={job.requiredCertificate}>
-                      {job.requiredCertificate}
-                    </p>
-                  </div>
-                  <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
-                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Proctored Evaluation</p>
+              {/* Minimal Bottom block: Deadline, Evaluation format & Primary CTA */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-850 space-y-3">
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="bg-slate-50 dark:bg-slate-950 p-2 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
+                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Evaluation Format</p>
                     <p className="font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex items-center gap-1 text-[10px]">
                       {job.psychometricRequired ? (
                         <>
                           <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                          <span>Psychometrics + Exams</span>
+                          <span>Proctored Psychometrics</span>
                         </>
                       ) : (
                         <>
                           <Clock className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                          <span>Standard Exam</span>
+                          <span>Standard Examination</span>
                         </>
                       )}
                     </p>
                   </div>
-                  <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
-                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Deadline</p>
-                    <div className="mt-1">
+                  <div className="bg-slate-50 dark:bg-slate-950 p-2 rounded-xl border border-slate-100 dark:border-slate-850 flex flex-col justify-between">
+                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Application Deadline</p>
+                    <div className="mt-0.5">
                       {job.deadline ? (
                         <DeadlineCountdown deadlineStr={job.deadline} />
                       ) : (
-                        <span className="font-bold text-slate-400 text-[10px]">N/A</span>
+                        <span className="font-bold text-slate-400 text-[10px]">Open</span>
                       )}
                     </div>
                   </div>
@@ -636,7 +592,7 @@ export default function HomePanel({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleOpenVacancyDetails(job)}
-                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm hover:shadow"
                   >
                     <span>See More</span>
                     <Eye className="h-3.5 w-3.5" />
