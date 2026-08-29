@@ -17,6 +17,7 @@ import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
 import InAppNotificationsBanner from './InAppNotificationsBanner';
+import ExpandableQuestionList from './ExpandableQuestionList';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail, sendAppealDecisionEmailNotification } from '../utils/statusNotificationService';
 import { 
   Users, 
@@ -1709,43 +1710,14 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
                       {/* Question Drawer Inspector */}
                       {isExpanded && hasQuestions && (
-                        <div className="bg-slate-900 text-white rounded-xl p-4 space-y-3 mt-2 border border-slate-800 font-mono text-[11px]">
-                          <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                            <span className="font-bold text-indigo-300">Exam Question Suite ({exam.questions.length} questions)</span>
-                            <span className="text-slate-400">Total Marks: {exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)}</span>
-                          </div>
-
-                          <div className="space-y-3 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
-                            {exam.questions.map((q, idx) => (
-                              <div key={q.id || idx} className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 space-y-1.5">
-                                <div className="flex justify-between items-start">
-                                  <span className="text-[9px] bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded uppercase font-bold">
-                                    {q.subjectCategory || 'General'}
-                                  </span>
-                                  <span className="text-emerald-400 font-bold">{q.marks} Marks</span>
-                                </div>
-                                <div className="flex items-start gap-1.5 font-bold text-slate-100">
-                                  <span className="shrink-0">Q{idx + 1}.</span>
-                                  <FormattedQuestionText text={q.question} className="flex-1 text-xs" />
-                                </div>
-                                <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 pt-1">
-                                  {q.options.map((opt, oIdx) => (
-                                    <div key={oIdx} className={`p-1.5 rounded border flex items-center justify-between ${
-                                      q.correctAnswer === oIdx 
-                                        ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200 font-bold' 
-                                        : 'bg-slate-900/50 border-slate-700'
-                                    }`}>
-                                      <div className="flex items-center gap-1">
-                                        <span>{String.fromCharCode(65 + oIdx)}.</span>
-                                        <FormattedQuestionText text={opt} className="inline-block" />
-                                      </div>
-                                      {q.correctAnswer === oIdx && <span>✓</span>}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
+                        <div className="bg-slate-900 text-white rounded-xl p-4 mt-2 border border-slate-800">
+                          <ExpandableQuestionList
+                            questions={exam.questions}
+                            initialLimit={3}
+                            theme="dark"
+                            showSearch={true}
+                            title={`Exam Question Suite (${exam.questions.length} questions, Total Marks: ${exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)})`}
+                          />
                         </div>
                       )}
 

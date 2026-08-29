@@ -137,6 +137,83 @@ const ScreeningCountdown = ({ screenedAt }: { screenedAt: string }) => {
   );
 };
 
+const TwoDayAppealCountdown = ({ baseTimestamp }: { baseTimestamp: string }) => {
+  const [timeLeft, setTimeLeft] = useState<string>('');
+  const [isExpired, setIsExpired] = useState<boolean>(false);
+
+  useEffect(() => {
+    const update = () => {
+      const baseTime = new Date(baseTimestamp).getTime();
+      const deadline = baseTime + 2 * 24 * 60 * 60 * 1000; // 48 hours
+      const diff = deadline - Date.now();
+
+      if (diff <= 0) {
+        setIsExpired(true);
+        setTimeLeft('Appeal Window Closed (2-Day Deadline Expired)');
+      } else {
+        setIsExpired(false);
+        const hours = Math.floor(diff / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+        setTimeLeft(`${hours}h ${minutes}m ${seconds}s remaining`);
+      }
+    };
+
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [baseTimestamp]);
+
+  return (
+    <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
+      isExpired 
+        ? 'text-slate-500 bg-slate-100 border-slate-200' 
+        : 'text-rose-600 bg-rose-50 border-rose-200 animate-pulse'
+    }`}>
+      {timeLeft || 'Calculating...'}
+    </span>
+  );
+};
+
+const FiveDayAppealReviewCountdown = ({ appealSubmittedAt }: { appealSubmittedAt: string }) => {
+  const [timeLeft, setTimeLeft] = useState<string>('');
+  const [isAutoRejected, setIsAutoRejected] = useState<boolean>(false);
+
+  useEffect(() => {
+    const update = () => {
+      const baseTime = new Date(appealSubmittedAt).getTime();
+      const deadline = baseTime + 5 * 24 * 60 * 60 * 1000; // 5 days (120 hours)
+      const diff = deadline - Date.now();
+
+      if (diff <= 0) {
+        setIsAutoRejected(true);
+        setTimeLeft('Auto-Decision: Rejected (5 Consecutive Days Expired)');
+      } else {
+        setIsAutoRejected(false);
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+        setTimeLeft(`${days}d ${hours}h ${minutes}m ${seconds}s until auto-expiration`);
+      }
+    };
+
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [appealSubmittedAt]);
+
+  return (
+    <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
+      isAutoRejected
+        ? 'text-rose-700 bg-rose-100 border-rose-300'
+        : 'text-amber-700 bg-amber-50 border-amber-200'
+    }`}>
+      {timeLeft || 'Calculating...'}
+    </span>
+  );
+};
+
 export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [profile, setProfile] = useState<Candidate | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -3931,90 +4008,151 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           </div>
                         )}
 
-                        {app.stage === 'rejected' && (
-                          <div className="space-y-2">
-                            {app.appealSubmitted ? (
-                              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-2 text-amber-900 mt-2">
-                                <div className="flex justify-between items-center">
-                                  <p className="text-xs font-bold flex items-center gap-1.5 text-amber-800">
-                                    <ShieldAlert className="h-4 w-4 text-amber-600" />
-                                    Formal Appeal Claim Submitted
-                                  </p>
-                                  <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase ${
-                                    app.appealStatus === 'approved' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
-                                    app.appealStatus === 'declined' || app.appealStatus === 'rejected' ? 'bg-rose-100 text-rose-800 border border-rose-200' :
-                                    'bg-amber-100 text-amber-800 border border-amber-200'
-                                  }`}>
-                                    {app.appealStatus ? app.appealStatus.toUpperCase() : 'PENDING REVIEW'}
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-amber-700 leading-relaxed">
-                                  {app.appealStatus === 'approved'
-                                    ? '✓ Your appeal claim has been approved by management. You are re-authorized to retake the assessment.'
-                                    : app.appealStatus === 'declined' || app.appealStatus === 'rejected'
-                                    ? '✘ Your appeal claim was reviewed and declined by management.'
-                                    : 'Your appeal claim is currently under active review by the Recruiter and Organization Director.'}
-                                </p>
-                                {app.appealStatus === 'approved' && job && (
-                                  <button
-                                    onClick={() => enterPreCheck(job, app)}
-                                    className="mt-1 w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
-                                  >
-                                    <Play className="h-3.5 w-3.5 fill-current" />
-                                    Retake Psychometric Assessment Now
-                                  </button>
-                                )}
-                              </div>
-                            ) : app.isScreenedOut ? (
-                              <>
-                                <p className="text-xs text-rose-600 font-semibold bg-rose-50/50 p-2.5 rounded-xl border border-rose-150">
-                                  ✘ Screened Out: Your CV, certificate, and experience requirements did not match the criteria set by the recruiter.
-                                </p>
-                                <div className="flex flex-col gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100 mt-2">
-                                  <p className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider">Screening Appeal Countdown</p>
+                        {app.stage === 'rejected' && (() => {
+                          const failureTime = app.psychometricCompletedAt || app.flaggedAt || app.screenedAt || app.appliedAt || new Date().toISOString();
+                          const isTwoDayActive = (new Date(failureTime).getTime() + 2 * 24 * 60 * 60 * 1000) > Date.now();
+                          const isFiveDayExpired = app.appealSubmitted && app.appealStatus === 'pending' && app.appealSubmittedAt && (Date.now() - new Date(app.appealSubmittedAt).getTime() >= 5 * 24 * 60 * 60 * 1000);
+                          const effectiveAppealStatus = isFiveDayExpired ? 'rejected' : (app.appealStatus || (app.appealSubmitted ? 'pending' : null));
+
+                          return (
+                            <div className="space-y-3">
+                              {app.appealSubmitted ? (
+                                <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
                                   <div className="flex justify-between items-center">
-                                    <ScreeningCountdown screenedAt={app.screenedAt || new Date().toISOString()} />
-                                    {new Date(app.screenedAt || '').getTime() + 2 * 24 * 60 * 60 * 1000 > Date.now() && (
-                                      <button 
-                                        onClick={() => {
-                                          setAppealCategory('Proctoring Disqualification Error');
-                                          setActiveAppealApp(app);
-                                        }}
-                                        className="text-xs text-rose-600 hover:text-rose-700 font-extrabold underline cursor-pointer"
-                                      >
-                                        Submit Appeal Claim
-                                      </button>
+                                    <p className="text-xs font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
+                                      <ShieldAlert className="h-4 w-4 text-amber-500" />
+                                      Official Appeal Claim
+                                    </p>
+                                    <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase border ${
+                                      effectiveAppealStatus === 'approved' 
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300' 
+                                        : effectiveAppealStatus === 'rejected' || effectiveAppealStatus === 'declined' 
+                                        ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/40 dark:text-rose-300' 
+                                        : 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300'
+                                    }`}>
+                                      {effectiveAppealStatus === 'approved' ? '✓ APPROVED' :
+                                       effectiveAppealStatus === 'rejected' ? '✘ REJECTED / EXPIRED' :
+                                       '⏳ UNDER 5-DAY REVIEW'}
+                                    </span>
+                                  </div>
+
+                                  <div className="text-xs space-y-1.5">
+                                    {effectiveAppealStatus === 'approved' ? (
+                                      <div className="bg-emerald-50 dark:bg-emerald-950/20 p-3 rounded-lg border border-emerald-200 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-300 space-y-2">
+                                        <p className="font-semibold">
+                                          ✓ Management has approved your appeal. You are authorized to retake the test. (Note: Any subsequent flag will require a new appeal approval).
+                                        </p>
+                                        {job && (
+                                          <button
+                                            onClick={() => enterPreCheck(job, app)}
+                                            className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+                                          >
+                                            <Play className="h-3.5 w-3.5 fill-current" />
+                                            Retake Psychometric Assessment Now
+                                          </button>
+                                        )}
+                                      </div>
+                                    ) : effectiveAppealStatus === 'rejected' ? (
+                                      <div className="bg-rose-50 dark:bg-rose-950/20 p-3 rounded-lg border border-rose-200 dark:border-rose-900/30 text-rose-800 dark:text-rose-300 space-y-2">
+                                        <p className="font-semibold">
+                                          {isFiveDayExpired 
+                                            ? '✘ Appeal decision period expired: 5 consecutive days elapsed without recruiter decision. Deemed officially rejected. Retake is permanently blocked.' 
+                                            : '✘ Appeal claim reviewed and rejected by management. Retake is permanently locked.'}
+                                        </p>
+                                        <button
+                                          disabled
+                                          className="w-full py-2 bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-xl text-xs font-bold cursor-not-allowed flex items-center justify-center gap-1.5"
+                                        >
+                                          🔒 Retake Permanently Blocked
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <div className="bg-amber-50/70 dark:bg-amber-950/20 p-3 rounded-lg border border-amber-200/70 dark:border-amber-900/30 space-y-2">
+                                        <p className="text-amber-800 dark:text-amber-300">
+                                          Your appeal is awaiting recruiter/director decision. If no decision is reached within 5 consecutive days, it will automatically transition to rejected.
+                                        </p>
+                                        {app.appealSubmittedAt && (
+                                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pt-1 border-t border-amber-200/50">
+                                            <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400">5-Day Decision Timer:</span>
+                                            <FiveDayAppealReviewCountdown appealSubmittedAt={app.appealSubmittedAt} />
+                                          </div>
+                                        )}
+                                        <button
+                                          disabled
+                                          className="w-full py-2 bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-xl text-xs font-bold cursor-not-allowed flex items-center justify-center gap-1.5"
+                                        >
+                                          🔒 Retake Disabled (Awaiting Appeal Decision)
+                                        </button>
+                                      </div>
                                     )}
                                   </div>
                                 </div>
-                              </>
-                            ) : (
-                              <>
-                                <p className="text-xs text-rose-600 font-semibold">
-                                  ✘ Assessment did not meet the company requirements or was interrupted.
-                                </p>
-                                {app.psychometricScore !== undefined && (
-                                  <p className="text-xs text-slate-500">
-                                    Your Psychometric Score: {app.psychometricScore}% (Pass requirement: {job?.psychometricConfig?.passScore || 60}%)
-                                  </p>
-                                )}
-                                {/* Check 4 day appeal window */}
-                                <div className="pt-2 border-t border-rose-100 flex justify-between items-center">
-                                  <span className="text-[10px] text-slate-400">Appeal Window: 4 days remaining</span>
-                                  <button 
-                                    onClick={() => {
-                                      setAppealCategory('Proctoring Disqualification Error');
-                                      setActiveAppealApp(app);
-                                    }}
-                                    className="text-xs text-rose-600 hover:text-rose-700 font-semibold underline cursor-pointer"
+                              ) : (
+                                <div className="bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 rounded-xl p-4 space-y-3">
+                                  <div className="flex justify-between items-start">
+                                    <div className="space-y-1">
+                                      <p className="text-xs font-bold text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+                                        <XCircle className="h-4 w-4 shrink-0" />
+                                        {app.isScreenedOut 
+                                          ? 'Screened Out: Criteria Not Met' 
+                                          : 'Assessment Not Passed / Flagged'}
+                                      </p>
+                                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                                        {app.isScreenedOut
+                                          ? 'Your submitted qualifications did not meet recruiter criteria.'
+                                          : `Score: ${app.psychometricScore !== undefined ? `${app.psychometricScore}%` : 'N/A'} (Required: ${job?.psychometricConfig?.passScore || 60}%). Retrying is strictly disabled unless an appeal is submitted.`}
+                                      </p>
+                                    </div>
+                                    <span className="text-[10px] bg-rose-100 text-rose-800 font-extrabold px-2 py-0.5 rounded border border-rose-200 uppercase">
+                                      Failed / Blocked
+                                    </span>
+                                  </div>
+
+                                  {/* 2-Day Appeal Submission Window */}
+                                  <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-rose-150 dark:border-slate-800 space-y-2">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                      <div className="space-y-0.5">
+                                        <p className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                                          2-Day Appeal Submission Window:
+                                        </p>
+                                        <TwoDayAppealCountdown baseTimestamp={failureTime} />
+                                      </div>
+
+                                      {isTwoDayActive ? (
+                                        <button 
+                                          onClick={() => {
+                                            setAppealCategory(app.isScreenedOut ? 'Screening Review Claim' : 'Proctoring Disqualification Error');
+                                            setActiveAppealApp(app);
+                                          }}
+                                          className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg shadow-sm transition-colors cursor-pointer self-start sm:self-center"
+                                        >
+                                          Submit Appeal Claim
+                                        </button>
+                                      ) : (
+                                        <span className="text-[11px] font-bold text-slate-400 italic">
+                                          Appeal deadline expired
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[10px] text-slate-400 leading-tight">
+                                      {isTwoDayActive 
+                                        ? 'Note: You have exactly 2 days (48 hours) from test completion to file an appeal. Once submitted, management will review.' 
+                                        : 'The 2-day submission window has closed. Assessment retake is permanently unavailable.'}
+                                    </p>
+                                  </div>
+
+                                  {/* Disabled Retry Button */}
+                                  <button
+                                    disabled
+                                    className="w-full py-2 bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-xl text-xs font-bold cursor-not-allowed flex items-center justify-center gap-1.5"
                                   >
-                                    Submit Official Appeal
+                                    🔒 Retake Disabled (Requires Approved Appeal)
                                   </button>
                                 </div>
-                              </>
-                            )}
-                          </div>
-                        )}
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   );

@@ -57,8 +57,12 @@ import {
   Trash2,
   X,
   Share2,
-  Check
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Layers
 } from 'lucide-react';
+import ExpandableQuestionList from './ExpandableQuestionList';
 import JSZip from 'jszip';
 
 export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { companyId?: string }) {
@@ -77,7 +81,8 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   } | null>(null);
   
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'psychometric-passed' | 'exams-review' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+  const [activeTab, setActiveTab] = useState<'jobs' | 'pipeline' | 'dossiers' | 'psychometric-passed' | 'exams-review' | 'codes' | 'proctoring' | 'appeals'>('jobs');
+  const [isJobsDropdownOpen, setIsJobsDropdownOpen] = useState(false);
   const [isBulkZipping, setIsBulkZipping] = useState(false);
   const [bulkZipProgress, setBulkZipProgress] = useState('');
 
@@ -1074,32 +1079,130 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
       </div>
 
       {/* Workspace Navigation tabs */}
-      <div className="flex gap-1.5 bg-slate-100 dark:bg-slate-900 p-1.5 rounded-2xl w-full overflow-x-auto scrollbar-none border border-slate-200 dark:border-slate-800">
-        {[
-          { key: 'jobs', label: 'Create & Manage Jobs', shortLabel: 'Jobs', icon: <Briefcase className="h-4 w-4 shrink-0" /> },
-          { key: 'pipeline', label: 'Applicant Pipeline', shortLabel: 'Pipeline', icon: <Users className="h-4 w-4 shrink-0" /> },
-          { key: 'dossiers', label: 'Candidate Dossiers & Documents', shortLabel: 'Dossiers', icon: <FileText className="h-4 w-4 shrink-0" /> },
-          { key: 'psychometric-passed', label: 'Psychometric Passed', shortLabel: 'Psychometric', icon: <Award className="h-4 w-4 shrink-0" /> },
-          { key: 'exams-review', label: 'Exam Dual Vetting', shortLabel: 'Vetting', icon: <ShieldCheck className="h-4 w-4 shrink-0" /> },
-          { key: 'codes', label: 'Attending Codes', shortLabel: 'Codes', icon: <Key className="h-4 w-4 shrink-0" /> },
-          { key: 'proctoring', label: 'Live Proctor Surveillance', shortLabel: 'Surveillance', icon: <Radio className="h-4 w-4 shrink-0" /> },
-          { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, shortLabel: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, icon: <AlertTriangle className="h-4 w-4 shrink-0" /> }
-        ].map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setActiveTab(t.key as any)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-              activeTab === t.key 
-                ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-extrabold" 
-                : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
-            }`}
-            title={t.label}
-          >
-            {t.icon}
-            <span className="hidden md:inline">{t.label}</span>
-            <span className="md:hidden">{t.shortLabel}</span>
-          </button>
-        ))}
+      <div className="flex flex-col gap-2">
+        <div className="flex gap-2 bg-slate-100 dark:bg-slate-900 p-1.5 rounded-2xl w-full overflow-x-auto scrollbar-none border border-slate-200 dark:border-slate-800 items-center">
+          
+          {/* Group: Create & Manage Jobs (Roll-down Menu) */}
+          <div className="relative shrink-0">
+            <button
+              onClick={() => setIsJobsDropdownOpen(!isJobsDropdownOpen)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                ['jobs', 'pipeline', 'dossiers', 'psychometric-passed', 'appeals'].includes(activeTab)
+                  ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-extrabold"
+                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
+              }`}
+            >
+              <Briefcase className="h-4 w-4 shrink-0" />
+              <span>Create & Manage Jobs</span>
+              {appeals.filter(a => a.status === 'pending').length > 0 && (
+                <span className="bg-amber-500 text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-full">
+                  {appeals.filter(a => a.status === 'pending').length}
+                </span>
+              )}
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isJobsDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {/* Roll-Down Dropdown for Jobs Hub */}
+            {isJobsDropdownOpen && (
+              <div 
+                className="absolute left-0 top-full mt-1.5 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-150 dark:border-slate-800 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                onMouseLeave={() => setIsJobsDropdownOpen(false)}
+              >
+                <div className="px-3.5 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
+                  Jobs & Candidates Sector
+                </div>
+                {[
+                  { key: 'jobs', label: 'Job Vacancies & Creation', desc: 'Create, edit and publish openings', icon: <Briefcase className="h-4 w-4" /> },
+                  { key: 'pipeline', label: 'Applicant Pipeline', desc: 'Manage applicant evaluation stages', icon: <Users className="h-4 w-4" /> },
+                  { key: 'dossiers', label: 'Candidate Dossiers & Documents', desc: 'Full dossier audit & PDF downloads', icon: <FileText className="h-4 w-4" /> },
+                  { key: 'psychometric-passed', label: 'Psychometric Passed', desc: 'Vetted candidates who passed testing', icon: <Award className="h-4 w-4" /> },
+                  { key: 'appeals', label: `Appeals (${appeals.filter(a => a.status === 'pending').length} pending)`, desc: 'Candidate appeal claims & reviews', icon: <AlertTriangle className="h-4 w-4" /> }
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    onClick={() => {
+                      setActiveTab(item.key as any);
+                      setIsJobsDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer ${
+                      activeTab === item.key 
+                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-bold' 
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${
+                      activeTab === item.key ? 'bg-blue-100 dark:bg-blue-900 text-blue-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                    }`}>
+                      {item.icon}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold leading-tight">{item.label}</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">{item.desc}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Other Dashboards and Management Tools */}
+          {[
+            { key: 'exams-review', label: 'Exam Dual Vetting', shortLabel: 'Vetting', icon: <ShieldCheck className="h-4 w-4 shrink-0" /> },
+            { key: 'codes', label: 'Attending Codes', shortLabel: 'Codes', icon: <Key className="h-4 w-4 shrink-0" /> },
+            { key: 'proctoring', label: 'Live Proctor Surveillance', shortLabel: 'Surveillance', icon: <Radio className="h-4 w-4 shrink-0" /> },
+          ].map((t) => (
+            <button
+              key={t.key}
+              onClick={() => {
+                setActiveTab(t.key as any);
+                setIsJobsDropdownOpen(false);
+              }}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                activeTab === t.key 
+                  ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm font-extrabold" 
+                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
+              }`}
+              title={t.label}
+            >
+              {t.icon}
+              <span className="hidden md:inline">{t.label}</span>
+              <span className="md:hidden">{t.shortLabel}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Sub-Navigation Strip under Create & Manage Jobs */}
+        {['jobs', 'pipeline', 'dossiers', 'psychometric-passed', 'appeals'].includes(activeTab) && (
+          <div className="flex items-center gap-1.5 bg-blue-50/70 dark:bg-blue-950/20 p-1.5 rounded-xl border border-blue-100 dark:border-blue-900/40 overflow-x-auto scrollbar-none text-xs">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300 px-2 py-0.5 shrink-0 hidden sm:inline">
+              Create & Manage Jobs Sub-Pages:
+            </span>
+            {[
+              { key: 'jobs', label: 'Vacancies', icon: <Briefcase className="h-3.5 w-3.5" /> },
+              { key: 'pipeline', label: 'Applicant Pipeline', icon: <Users className="h-3.5 w-3.5" /> },
+              { key: 'dossiers', label: 'Candidate Dossiers & Documents', icon: <FileText className="h-3.5 w-3.5" /> },
+              { key: 'psychometric-passed', label: 'Psychometric Passed', icon: <Award className="h-3.5 w-3.5" /> },
+              { 
+                key: 'appeals', 
+                label: `Appeals (${appeals.filter(a => a.status === 'pending').length})`, 
+                icon: <AlertTriangle className="h-3.5 w-3.5" /> 
+              },
+            ].map(sub => (
+              <button
+                key={sub.key}
+                onClick={() => setActiveTab(sub.key as any)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                  activeTab === sub.key
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-white/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-white'
+                }`}
+              >
+                {sub.icon}
+                <span>{sub.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Loading state */}
@@ -2378,43 +2481,14 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
                     {/* Question Drawer Inspector */}
                     {isExpanded && hasQuestions && (
-                      <div className="bg-slate-900 text-white rounded-xl p-4 space-y-3 mt-2 border border-slate-800 font-mono text-[11px]">
-                        <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                          <span className="font-bold text-indigo-300">Question Suite Inspection ({exam.questions.length} questions)</span>
-                          <span className="text-slate-400">Total Score: {exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)} Marks</span>
-                        </div>
-
-                        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
-                          {exam.questions.map((q, idx) => (
-                            <div key={q.id || idx} className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 space-y-1.5">
-                              <div className="flex justify-between items-start">
-                                <span className="text-[9px] bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded uppercase font-bold">
-                                  {q.subjectCategory || 'General'}
-                                </span>
-                                <span className="text-emerald-400 font-bold">{q.marks} Marks</span>
-                              </div>
-                              <div className="flex items-start gap-1.5 font-bold text-slate-100">
-                                <span className="shrink-0">Q{idx + 1}.</span>
-                                <FormattedQuestionText text={q.question} className="flex-1 text-xs" />
-                              </div>
-                              <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 pt-1">
-                                {q.options.map((opt, oIdx) => (
-                                  <div key={oIdx} className={`p-1.5 rounded border flex items-center justify-between ${
-                                    q.correctAnswer === oIdx 
-                                      ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200 font-bold' 
-                                      : 'bg-slate-900/50 border-slate-700'
-                                  }`}>
-                                    <div className="flex items-center gap-1">
-                                      <span>{String.fromCharCode(65 + oIdx)}.</span>
-                                      <FormattedQuestionText text={opt} className="inline-block" />
-                                    </div>
-                                    {q.correctAnswer === oIdx && <span>✓</span>}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                      <div className="bg-slate-900 text-white rounded-xl p-4 mt-2 border border-slate-800">
+                        <ExpandableQuestionList 
+                          questions={exam.questions} 
+                          initialLimit={3} 
+                          theme="dark" 
+                          showSearch={true}
+                          title={`Question Suite Pool (${exam.questions.length} total, ${exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)} Marks)`}
+                        />
                       </div>
                     )}
 

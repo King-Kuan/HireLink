@@ -15,6 +15,7 @@ import {
 import { db } from '../firebase';
 import { Job, Exam, ExamQuestion, GlobalQuestion } from '../types';
 import { PSYCHOMETRIC_CATEGORIES, normalizeCategory } from '../utils/categoryUtils';
+import ExpandableQuestionList from './ExpandableQuestionList';
 import { 
   FileText, 
   Plus, 
@@ -1260,70 +1261,15 @@ export default function ExaminerPanel() {
 
               {/* Existing Questions List */}
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 p-6 space-y-4 shadow-sm">
-                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-3 flex justify-between items-center">
-                  <span>Current Question Pool ({exam.questions.length})</span>
-                  <span className="text-[10px] bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 font-mono px-2 py-0.5 rounded">
-                    Total Marks: {exam.questions.reduce((sum, q) => sum + (q.marks || 0), 0)}
-                  </span>
-                </h3>
-
-                {exam.questions.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic py-4 text-center">No questions created yet for this exam pool.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {exam.questions.map((q, idx) => (
-                      <div key={q.id} className="border border-slate-100 dark:border-slate-800 rounded-xl p-4 space-y-3 hover:border-slate-200 dark:hover:border-slate-700 transition-all text-xs">
-                        <div className="flex justify-between items-start gap-4">
-                          <div className="space-y-1 flex-1">
-                            <span className="text-[9px] uppercase font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 rounded">
-                              {q.subjectCategory || 'General'}
-                            </span>
-                            <div className="flex items-start gap-2 text-slate-800 dark:text-slate-100 mt-1">
-                              <span className="font-extrabold font-mono text-xs shrink-0">Q{idx + 1}.</span>
-                              <FormattedQuestionText text={q.question} className="flex-1 text-xs" />
-                            </div>
-                          </div>
-                          <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-100 dark:border-indigo-900 px-2.5 py-0.5 rounded-full shrink-0">
-                            {q.marks} Marks
-                          </span>
-                        </div>
-
-                        {/* Options */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-2">
-                          {q.options.map((opt, oIdx) => {
-                            const isCorrect = q.correctAnswer === oIdx;
-                            return (
-                              <div 
-                                key={oIdx} 
-                                className={`p-2.5 rounded-xl border flex items-center justify-between ${
-                                  isCorrect 
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-300 text-emerald-800 dark:text-emerald-300' 
-                                    : 'bg-slate-50 dark:bg-slate-950 border-slate-150 dark:border-slate-850 text-slate-600 dark:text-slate-400'
-                                }`}
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-mono font-bold">{String.fromCharCode(65 + oIdx)}.</span>
-                                  <FormattedQuestionText text={opt} className="inline-block" />
-                                </div>
-                                {isCorrect && <Check className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400 shrink-0" />}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex justify-end pt-2 border-t border-slate-50 dark:border-slate-850">
-                          <button
-                            onClick={() => handleDeleteQuestion(q.id)}
-                            className="text-rose-500 hover:text-rose-600 flex items-center gap-1 font-bold cursor-pointer"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            <span>Remove Question</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <ExpandableQuestionList
+                  questions={exam.questions}
+                  initialLimit={5}
+                  theme="light"
+                  canDelete={exam.status !== 'submitted_for_review' && exam.status !== 'approved'}
+                  onDelete={handleDeleteQuestion}
+                  title={`Current Question Pool (${exam.questions.length})`}
+                  showSearch={true}
+                />
               </div>
 
             </div>
