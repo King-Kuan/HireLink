@@ -16,6 +16,7 @@ import {
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import { FaceTrackerOverlay } from './FaceTrackerOverlay';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
+import AppealIncidentInspector from './AppealIncidentInspector';
 import { 
   collection, 
   getDocs, 
@@ -52,7 +53,10 @@ import {
   AllowedCertificate,
   CandidateCertificate,
   FamilyMember,
-  CandidateReference
+  CandidateReference,
+  QuestionResultRecord,
+  ProctorIncidentSignal,
+  AppealIncidentData
 } from '../types';
 import { 
   Briefcase, 
@@ -433,7 +437,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [quizQuestions, setQuizQuestions] = useState<any[]>([]);
   const [selectedAnswers, setSelectedAnswers] = useState<{ [qId: string]: number }>({});
-  const [quizTimeLeft, setQuizTimeLeft] = useState(1200); // 20 minutes (in seconds)
+  const [quizTimeLeft, setQuizTimeLeft] = useState(3000); // 50 minutes (in seconds)
   const [warnings, setWarnings] = useState<string[]>([]);
   const [isTerminated, setIsTerminated] = useState(false);
   const [terminationReason, setTerminationReason] = useState('');
@@ -1659,6 +1663,62 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       const { application, job } = activeQuiz;
       sessionStorage.removeItem(`psychometric_quiz_${job.id}_${application.id}`);
       try {
+        // Construct comprehensive question result record & anti-cheating signals for appeal and review
+        const questionsBreakdown: QuestionResultRecord[] = (quizQuestions || []).map(q => {
+          const selected = selectedAnswers[q.id] !== undefined ? selectedAnswers[q.id] : -1;
+          const scoreRes = calculateQuestionScore(q, selected);
+          return {
+            questionId: q.id || `q_${Math.random()}`,
+            questionText: q.question || 'Psychometric Question',
+            category: q.category || 'General',
+            options: q.options || [],
+            selectedOption: selected,
+            selectedOptionText: selected >= 0 && q.options && q.options[selected] ? q.options[selected] : 'Not Answered / Disqualified',
+            correctAnswer: typeof q.correctAnswer === 'number' ? q.correctAnswer : 0,
+            correctAnswerText: q.options && typeof q.correctAnswer === 'number' && q.options[q.correctAnswer] ? q.options[q.correctAnswer] : `Option ${(q.correctAnswer || 0) + 1}`,
+            isCorrect: scoreRes.isOptimal,
+            marksEarned: scoreRes.earnedMarks,
+            maxMarks: scoreRes.maxMarks,
+            scoreTierLabel: scoreRes.scoreTierLabel
+          };
+        });
+
+        const signalsTriggered: ProctorIncidentSignal[] = (strikeLogsRef.current || []).map((log, idx) => ({
+          id: `sig_${Date.now()}_${idx}`,
+          timestamp: new Date().toISOString(),
+          category: 'Proctoring Lockout Strike',
+          warningNote: log,
+          warningCount: idx + 1
+        }));
+
+        if (signalsTriggered.length === 0) {
+          signalsTriggered.push({
+            id: `sig_${Date.now()}_0`,
+            timestamp: new Date().toISOString(),
+            category: 'Security Lockdown',
+            warningNote: reason,
+            warningCount: 1
+          });
+        }
+
+        const incidentPayload: AppealIncidentData = {
+          testType: 'psychometric',
+          score: 0,
+          passScoreRequired: job.psychometricConfig?.passScore || 60,
+          passed: false,
+          totalMarksEarned: 0,
+          totalMarksPossible: (quizQuestions || []).reduce((acc, q) => acc + (Number(q.marks) || 1), 0) || 50,
+          questionsTotal: (quizQuestions || []).length || 50,
+          questionsCorrect: questionsBreakdown.filter(q => q.isCorrect).length,
+          questionsWrong: questionsBreakdown.filter(q => !q.isCorrect).length,
+          questionsBreakdown,
+          signalsTriggered,
+          warningsCount: strikeCountRef.current || signalsTriggered.length,
+          terminated: true,
+          terminationReason: reason,
+          timestamp: new Date().toISOString()
+        };
+
         // Record Attempt as failed/terminated
         const attemptId = `att_${Date.now()}`;
         await setDoc(doc(db, 'psychometricAttempts', attemptId), {
@@ -1672,7 +1732,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           terminationReason: reason,
           startedAt: new Date().toISOString(),
           submittedAt: new Date().toISOString(),
-          internetDropped: false
+          internetDropped: false,
+          incidentData: incidentPayload
         });
 
         // Update application status to rejected with active flag; any prior approval expires!
@@ -1689,6 +1750,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           appealApproved: false, // Approvals expire after being flagged again
           appealSubmitted: false,
           appealStatus: undefined,
+          incidentData: incidentPayload,
+          latestTestAttempt: incidentPayload,
           stageHistory: [
             ...(application.stageHistory || []),
             {
@@ -1848,7 +1911,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       try {
         const parsed = JSON.parse(savedSession);
         const elapsedSecs = Math.floor((Date.now() - (parsed.sessionStartTime || Date.now())) / 1000);
-        const remainingTime = Math.max(0, (parsed.quizTimeLeft || 3300) - elapsedSecs);
+        const remainingTime = Math.max(0, (parsed.quizTimeLeft || 3000) - elapsedSecs);
 
         if (remainingTime > 0 && parsed.questions && parsed.questions.length > 0) {
           setQuizQuestions(parsed.questions);
@@ -1976,13 +2039,13 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setQuizQuestions(randomizedQuestions);
       setShowQuizMode(true);
       sessionStartTimeRef.current = Date.now();
-      setQuizTimeLeft(3300); // 55 minutes for 50 questions
+      setQuizTimeLeft(3000); // 50 minutes for 50 questions
 
       const initialSessionData = {
         questions: randomizedQuestions,
         currentQuestionIndex: 0,
         selectedAnswers: {},
-        quizTimeLeft: 3300,
+        quizTimeLeft: 3000,
         sessionStartTime: Date.now()
       };
       sessionStorage.setItem(sessionKey, JSON.stringify(initialSessionData));
@@ -2022,25 +2085,66 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       // Calculate marks and score with support for Likert, reverse-scored traits, and cognitive items
       let scoredMarks = 0;
       let totalMarks = 0;
-      const attemptAnswers = quizQuestions.map(q => {
+      const questionsBreakdown: QuestionResultRecord[] = quizQuestions.map(q => {
         const selected = selectedAnswers[q.id] !== undefined ? selectedAnswers[q.id] : -1;
         const scoreRes = calculateQuestionScore(q, selected);
         scoredMarks += scoreRes.earnedMarks;
         totalMarks += scoreRes.maxMarks;
         return {
-          questionId: q.id,
+          questionId: q.id || `q_${Math.random()}`,
+          questionText: q.question || 'Psychometric Assessment Question',
+          category: q.category || 'General',
+          options: q.options || [],
           selectedOption: selected,
+          selectedOptionText: selected >= 0 && q.options && q.options[selected] ? q.options[selected] : 'Not Answered / Blank',
+          correctAnswer: typeof q.correctAnswer === 'number' ? q.correctAnswer : 0,
+          correctAnswerText: q.options && typeof q.correctAnswer === 'number' && q.options[q.correctAnswer] ? q.options[q.correctAnswer] : `Option ${(q.correctAnswer || 0) + 1}`,
           isCorrect: scoreRes.isOptimal,
-          marks: scoreRes.earnedMarks,
+          marksEarned: scoreRes.earnedMarks,
           maxMarks: scoreRes.maxMarks,
           scoreRatio: scoreRes.scoreRatio,
           scoreTierLabel: scoreRes.scoreTierLabel
         };
       });
 
+      const attemptAnswers = questionsBreakdown.map(q => ({
+        questionId: q.questionId,
+        selectedOption: q.selectedOption,
+        isCorrect: q.isCorrect,
+        marks: q.marksEarned,
+        maxMarks: q.maxMarks,
+        scoreRatio: q.scoreRatio,
+        scoreTierLabel: q.scoreTierLabel
+      }));
+
       const percentageScore = totalMarks > 0 ? Math.round((scoredMarks / totalMarks) * 100) : 0;
       const passScoreRequired = job.psychometricConfig?.passScore || 60;
       const passed = percentageScore >= passScoreRequired;
+
+      const signalsTriggered: ProctorIncidentSignal[] = (strikeLogsRef.current || []).map((log, idx) => ({
+        id: `sig_${Date.now()}_${idx}`,
+        timestamp: new Date().toISOString(),
+        category: 'Proctor Warning Strike',
+        warningNote: log,
+        warningCount: idx + 1
+      }));
+
+      const incidentPayload: AppealIncidentData = {
+        testType: 'psychometric',
+        score: percentageScore,
+        passScoreRequired,
+        passed,
+        totalMarksEarned: scoredMarks,
+        totalMarksPossible: totalMarks,
+        questionsTotal: quizQuestions.length,
+        questionsCorrect: questionsBreakdown.filter(q => q.isCorrect).length,
+        questionsWrong: questionsBreakdown.filter(q => !q.isCorrect).length,
+        questionsBreakdown,
+        signalsTriggered,
+        warningsCount: strikeCountRef.current || signalsTriggered.length,
+        terminated: false,
+        timestamp: new Date().toISOString()
+      };
 
       // Create Attempt Record
       const attemptId = `att_${Date.now()}`;
@@ -2053,7 +2157,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         passed,
         terminated: false,
         startedAt: new Date().toISOString(),
-        submittedAt: new Date().toISOString()
+        submittedAt: new Date().toISOString(),
+        incidentData: incidentPayload
       });
 
       // Update Application pipeline state
@@ -2062,6 +2167,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         stage: passed ? 'screening' : 'rejected',
         psychometricScore: percentageScore,
         psychometricPassed: passed,
+        incidentData: incidentPayload,
+        latestTestAttempt: incidentPayload,
         stageHistory: [
           ...application.stageHistory,
           {
@@ -2074,7 +2181,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         ]
       };
 
-      await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+      const cleanApp = JSON.parse(JSON.stringify(updatedApp));
+      await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), cleanApp);
+      try {
+        await setDoc(doc(db, 'applications', application.id), cleanApp);
+      } catch (subErr) {
+        console.warn("Top level sync skipped:", subErr);
+      }
+      setApplications(prev => prev.map(a => a.id === application.id ? updatedApp : a));
 
       // Show Marks Score Result Modal to Candidate
       setCompletedQuizResult({
@@ -2175,12 +2289,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     const finalScore = parseFloat(examScoreSim) || 80;
     const passed = finalScore >= (job.examPassScore || 70);
 
+    const examIncident: AppealIncidentData = {
+      testType: 'exam',
+      score: finalScore,
+      passScoreRequired: job.examPassScore || 70,
+      passed,
+      totalMarksEarned: finalScore,
+      totalMarksPossible: 100,
+      timestamp: new Date().toISOString()
+    };
+
     try {
       // 1. Update Exam Session
       await updateDoc(doc(db, 'examSessions', session.id), {
         submittedAt: new Date().toISOString(),
         score: finalScore,
-        passed
+        passed,
+        incidentData: examIncident
       });
 
       // 2. Update Application stage to waiting_list
@@ -2189,6 +2314,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         stage: 'waiting_list' as const,
         examScore: finalScore,
         examPassed: passed,
+        incidentData: examIncident,
+        latestTestAttempt: examIncident,
         stageHistory: [
           ...application.stageHistory,
           {
@@ -2245,6 +2372,29 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       const jobId = activeAppealApp.jobId || targetJob?.id || 'job_default';
       const candidateId = profile.id || profile.uid || 'candidate_unknown';
 
+      // Gather incident data from application or fallback
+      let incidentData: AppealIncidentData | undefined = activeAppealApp.incidentData || activeAppealApp.latestTestAttempt;
+      
+      if (!incidentData) {
+        if (activeAppealApp.isScreenedOut) {
+          incidentData = {
+            testType: 'screening',
+            score: 0,
+            passed: false,
+            screenedOutReason: "Automatic credential requirement mismatch / insufficient qualification score",
+            timestamp: activeAppealApp.screenedAt || new Date().toISOString()
+          };
+        } else if (activeAppealApp.psychometricScore !== undefined) {
+          incidentData = {
+            testType: 'psychometric',
+            score: activeAppealApp.psychometricScore,
+            passScoreRequired: targetJob?.psychometricConfig?.passScore || 60,
+            passed: activeAppealApp.psychometricPassed || false,
+            timestamp: activeAppealApp.psychometricCompletedAt || new Date().toISOString()
+          };
+        }
+      }
+
       const newAppealData: Record<string, any> = {
         id: appealId,
         applicationId: activeAppealApp.id,
@@ -2261,7 +2411,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         submittedAt: new Date().toISOString(),
         appealDeadline: deadline.toISOString(),
         status: 'pending',
-        reason: `${appealCategory}: ${claimText}`
+        reason: `${appealCategory}: ${claimText}`,
+        incidentData: incidentData || null
       };
 
       if (appealEvidenceUrl && appealEvidenceUrl.trim() !== '') {
@@ -3776,37 +3927,78 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         </span>
                       </div>
 
-                      {/* Stage progress timeline visual */}
-                      <div className="flex items-center gap-1.5 overflow-x-auto py-2 mb-4 scrollbar-thin">
-                        {['applied', 'psychometric', 'shortlisted', 'waiting_list', 'interview', 'offer', 'onboarding'].map((stg, idx) => {
-                          // Determine if this step is past, current or future
-                          const stages = ['applied', 'psychometric', 'shortlisted', 'waiting_list', 'interview', 'offer', 'onboarding'];
-                          let mappedStage: string = app.stage;
-                          if (mappedStage === 'exam') mappedStage = 'shortlisted';
-                          const currentIdx = stages.indexOf(app.stage === 'rejected' ? 'applied' : mappedStage);
-                          const isCompleted = idx < currentIdx;
-                          const isCurrent = idx === currentIdx && app.stage !== 'rejected';
-                          
-                          return (
-                            <React.Fragment key={stg}>
-                              {idx > 0 && <ChevronRight className="h-3 w-3 text-slate-300 shrink-0" />}
-                              <div className="flex items-center gap-1 shrink-0">
-                                <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-semibold ${
-                                  isCompleted ? 'bg-emerald-500 text-white' :
-                                  isCurrent ? 'bg-indigo-600 text-white ring-4 ring-indigo-50 font-bold' :
-                                  'bg-slate-100 text-slate-400'
-                                }`}>
-                                  {idx + 1}
-                                </div>
-                                <span className={`text-[11px] capitalize ${
-                                  isCurrent ? 'text-indigo-600 font-bold' : 'text-slate-500'
-                                }`}>
-                                  {stg}
-                                </span>
-                              </div>
-                            </React.Fragment>
-                          );
-                        })}
+                      {/* Stage progress timeline visual with Reached Markers */}
+                      <div className="bg-slate-50/80 dark:bg-slate-900/50 p-3 rounded-2xl border border-slate-200/60 dark:border-slate-800 mb-4 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Applicant Stage Progression:
+                          </p>
+                          <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-md">
+                            Current: {app.stage === 'rejected' ? 'Rejected / Blocked' : app.stage}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-thin">
+                          {(() => {
+                            const stagesList = ['applied', 'psychometric', 'shortlisted', 'waiting_list', 'interview', 'offer', 'onboarding'];
+                            const reachedStages = new Set<string>(['applied']);
+                            
+                            if (app.stageHistory && Array.isArray(app.stageHistory)) {
+                              app.stageHistory.forEach(h => {
+                                if (h.stage) reachedStages.add(h.stage);
+                              });
+                            }
+                            if (app.psychometricCompletedAt || app.psychometricScore !== undefined || app.psychometricPassed !== undefined) {
+                              reachedStages.add('psychometric');
+                            }
+                            if (['shortlisted', 'exam', 'waiting_list', 'interview', 'offer', 'onboarding'].includes(app.stage)) {
+                              reachedStages.add('psychometric');
+                              reachedStages.add('shortlisted');
+                            }
+                            if (app.stage === 'waiting_list') reachedStages.add('waiting_list');
+                            if (['interview', 'offer', 'onboarding'].includes(app.stage)) reachedStages.add('interview');
+                            if (['offer', 'onboarding'].includes(app.stage)) reachedStages.add('offer');
+                            if (app.stage === 'onboarding') reachedStages.add('onboarding');
+
+                            let currentEffectiveStage = app.stage;
+                            if (currentEffectiveStage === 'exam') currentEffectiveStage = 'shortlisted';
+
+                            return stagesList.map((stg, idx) => {
+                              const hasReached = reachedStages.has(stg);
+                              const isCurrent = currentEffectiveStage === stg && app.stage !== 'rejected';
+                              const isPastReached = hasReached && !isCurrent;
+
+                              return (
+                                <React.Fragment key={stg}>
+                                  {idx > 0 && <ChevronRight className="h-3 w-3 text-slate-300 dark:text-slate-700 shrink-0" />}
+                                  <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl shrink-0 transition-all border ${
+                                    isCurrent 
+                                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm font-bold ring-2 ring-indigo-200 dark:ring-indigo-900' 
+                                      : isPastReached
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50'
+                                      : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800'
+                                  }`}>
+                                    <div className={`h-4 w-4 rounded-full flex items-center justify-center text-[9px] font-black shrink-0 ${
+                                      isCurrent ? 'bg-white text-indigo-700' :
+                                      isPastReached ? 'bg-emerald-600 text-white' :
+                                      'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                                    }`}>
+                                      {isPastReached ? '✓' : idx + 1}
+                                    </div>
+                                    <span className="text-[11px] capitalize whitespace-nowrap">
+                                      {stg.replace('_', ' ')}
+                                    </span>
+                                    {isPastReached && (
+                                      <span className="text-[8px] font-bold uppercase tracking-wider bg-emerald-200/70 dark:bg-emerald-900/70 text-emerald-900 dark:text-emerald-200 px-1 rounded">
+                                        Reached
+                                      </span>
+                                    )}
+                                  </div>
+                                </React.Fragment>
+                              );
+                            });
+                          })()}
+                        </div>
                       </div>
 
                       {/* Interaction buttons depending on Stage */}
@@ -4086,6 +4278,12 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                                       </div>
                                     )}
                                   </div>
+
+                                  {/* Incident Telemetry & Marks Record Inspector */}
+                                  <AppealIncidentInspector 
+                                    incidentData={app.incidentData} 
+                                    candidateName={app.candidateName} 
+                                  />
                                 </div>
                               ) : (
                                 <div className="bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 rounded-xl p-4 space-y-3">
@@ -4446,110 +4644,33 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               }
             >
               
-              {/* IF Quiz is NOT in full simulation mode, show hardware validation screen */}
+              {/* IF Quiz is NOT in full simulation mode, show streamlined hardware validation screen */}
               {!showQuizMode ? (
-                <div className="p-6 md:p-8 space-y-6 max-h-[85vh] overflow-y-auto">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                    <div className="flex items-center gap-3">
-                      <ShieldAlert className="h-8 w-8 text-indigo-600 shrink-0" />
+                <div className="p-5 md:p-6 space-y-4">
+                  {/* Header: Concise & Clear */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
+                        <ShieldAlert className="h-5 w-5" />
+                      </div>
                       <div>
-                        <h3 className="text-xl font-extrabold text-slate-900">Candidate Security & Behavioral Guidelines</h3>
-                        <p className="text-xs text-slate-500">Review mandatory exam compliance rules before initializing the secure environment.</p>
+                        <h3 className="text-base font-extrabold text-slate-900 leading-tight">Hardware & Identity Pre-Check</h3>
+                        <p className="text-[11px] text-slate-500">Quick 10-second verification of your camera, microphone, and room lighting.</p>
                       </div>
                     </div>
                     
-                    {/* Exam Environment Mode Badge */}
-                    <div className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                      examEnvironmentMode === 'psychometric_remote' 
-                        ? 'bg-purple-50 text-purple-900 border-purple-200' 
-                        : 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                    }`}>
-                      <span className="relative flex h-2 w-2">
-                        <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                          examEnvironmentMode === 'psychometric_remote' ? 'bg-purple-400' : 'bg-emerald-400'
-                        }`}></span>
-                        <span className={`relative inline-flex rounded-full h-2 w-2 ${
-                          examEnvironmentMode === 'psychometric_remote' ? 'bg-purple-500' : 'bg-emerald-500'
-                        }`}></span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold font-mono">
+                        50 Questions • 50 Minutes
                       </span>
-                      {examEnvironmentMode === 'psychometric_remote' ? '🔒 Remote Psychometric Mode (Strict)' : '🏛️ Hall Technical Exam Mode'}
                     </div>
                   </div>
 
-                  {/* Mode-specific Notice Banner */}
-                  <div className={`p-4 rounded-xl text-xs border ${
-                    examEnvironmentMode === 'psychometric_remote'
-                      ? 'bg-purple-50/70 border-purple-200 text-purple-950'
-                      : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-                  }`}>
-                    <p className="font-bold flex items-center gap-1.5 mb-1">
-                      <Info className="h-4 w-4" />
-                      {examEnvironmentMode === 'psychometric_remote' ? 'Strict Remote Environment Calibration' : 'Exam Hall Calibration Active'}
-                    </p>
-                    <p className="text-[11px] leading-relaxed">
-                      {examEnvironmentMode === 'psychometric_remote' 
-                        ? 'Psychometric tests are taken in unmonitored private spaces. Acoustic sensitivity and face presence monitoring are set to strict thresholds. Please ensure you are alone in a completely silent room.'
-                        : 'Technical exams are conducted in official exam halls. Acoustic noise thresholds are calibrated to permit ambient room echoes, footsteps, and proctor movements without false flags. Screen lockdown and web camera presence remain fully enforced.'}
-                    </p>
-                  </div>
-
-                  {/* Live Webcam Face Visibility & Position Calibration Box */}
-                  <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-4 shadow-lg">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                      <div>
-                        <h4 className="font-extrabold text-sm text-indigo-400 uppercase tracking-wide flex items-center gap-2">
-                          <Camera className="h-4 w-4 text-indigo-400" />
-                          Webcam Security & Face Quality Verification
-                        </h4>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          Real-time proctoring security calibration. Your face must be clearly visible and centered to start the exam.
-                        </p>
-                      </div>
-                      
-                      <div className={`px-3 py-1.5 rounded-full text-xs font-bold border shrink-0 flex items-center gap-1.5 ${
-                        preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60
-                          ? 'bg-emerald-950/90 text-emerald-300 border-emerald-700'
-                          : 'bg-amber-950/90 text-amber-300 border-amber-700 animate-pulse'
-                      }`}>
-                        {preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60 ? (
-                          <>
-                            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                            <span>✓ Real-Time Security Confirmed</span>
-                          </>
-                        ) : (
-                          <>
-                            <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
-                            <span>⚠️ Security Check Pending</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Real-Time Vision Quality Score Progress Bar */}
-                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
-                          <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" /> Live Vision Quality Index:
-                        </span>
-                        <span className={`font-mono font-extrabold ${
-                          preCheckVision.qualityScore >= 80 ? 'text-emerald-400' : preCheckVision.qualityScore >= 60 ? 'text-indigo-400' : 'text-amber-400'
-                        }`}>
-                          {preCheckVision.qualityScore}% {preCheckVision.qualityScore >= 80 ? '(OPTIMAL)' : preCheckVision.qualityScore >= 60 ? '(GOOD)' : '(NEEDS ADJUSTMENT)'}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-                        <div 
-                          className={`h-full transition-all duration-300 ${
-                            preCheckVision.qualityScore >= 80 ? 'bg-emerald-500' : preCheckVision.qualityScore >= 60 ? 'bg-indigo-500' : 'bg-amber-500'
-                          }`}
-                          style={{ width: `${Math.max(5, preCheckVision.qualityScore)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-                      {/* Video Stream Canvas with Target Box */}
-                      <div className="relative md:col-span-1 h-48 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+                  {/* 2-Column Balanced Dashboard (Zero Scroll) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Left Column: Live Camera & Microphone Diagnostics */}
+                    <div className="space-y-2.5">
+                      <div className="relative h-44 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center shadow-inner">
                         <video 
                           ref={videoRef} 
                           autoPlay 
@@ -4558,8 +4679,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           className="h-full w-full object-cover scale-x-[-1]" 
                         />
                         {!streamRef.current && (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-slate-400 space-y-1 bg-slate-950/90 z-10">
-                            <Camera className="h-6 w-6 mx-auto animate-pulse text-indigo-400" />
+                          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-slate-400 space-y-1.5 bg-slate-950/90 z-10">
+                            <Camera className="h-6 w-6 text-indigo-400 animate-pulse" />
                             <p className="text-xs font-semibold">Webcam Feed Pending</p>
                             <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline cursor-pointer">Enable Camera</button>
                           </div>
@@ -4580,7 +4701,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             }}
                           />
                         )}
-                        <div className={`absolute inset-3 border-2 rounded-2xl pointer-events-none flex flex-col justify-between p-2 transition-all ${
+
+                        <div className={`absolute inset-2 border-2 rounded-xl pointer-events-none flex flex-col justify-between p-1.5 transition-all ${
                           preCheckVision.faceDetected && !preCheckVision.faceObscured
                             ? 'border-emerald-400/80 shadow-[0_0_15px_rgba(52,211,153,0.3)]'
                             : 'border-amber-400/70 border-dashed animate-pulse'
@@ -4589,238 +4711,120 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                             <span className={`px-1.5 py-0.5 rounded ${
                               preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-700' : 'bg-amber-950/90 text-amber-300 border border-amber-700'
                             }`}>
-                              {preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'TRACKING ACTIVE' : 'ALIGN FACE'}
+                              {preCheckVision.faceDetected && !preCheckVision.faceObscured ? '✓ TRACKING ACTIVE' : '⚠️ ALIGN FACE'}
                             </span>
-                            <span className="text-slate-400 bg-slate-950/80 px-1 rounded">1080P PROCTOR</span>
+                            <span className="text-slate-300 bg-slate-950/80 px-1 rounded text-[8px]">PROCTOR ENGINE</span>
                           </div>
                           <div className="text-center">
-                            <span className="text-[8px] text-indigo-300/80 uppercase tracking-widest font-mono bg-slate-950/80 px-2 py-0.5 rounded border border-slate-800">
-                              {preCheckVision.isHeadTurned ? '⚠️ LOOK FORWARD' : preCheckVision.faceObscured ? '⚠️ STEP INTO FRAME' : '✓ POSITION CENTERED'}
+                            <span className="text-[8px] text-indigo-200 uppercase tracking-wider font-mono bg-slate-950/90 px-2 py-0.5 rounded border border-slate-800">
+                              {preCheckVision.isHeadTurned ? '⚠️ LOOK AT SCREEN' : preCheckVision.faceObscured ? '⚠️ STEP INTO FRAME' : '✓ POSITION CENTERED'}
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      {/* Live Security Checklist Badges */}
-                      <div className="md:col-span-2 space-y-3">
-                        <div className={`p-3 rounded-xl border text-xs font-medium ${
-                          preCheckVision.faceDetected && !preCheckVision.faceObscured && preCheckVision.qualityScore >= 60
-                            ? 'bg-emerald-950/50 border-emerald-800/80 text-emerald-200'
-                            : 'bg-amber-950/50 border-amber-800/80 text-amber-200'
-                        }`}>
-                          <p className="font-bold mb-1 flex items-center gap-1.5">
-                            <Info className="h-4 w-4 shrink-0" />
-                            Real-Time Face Verification Diagnosis
-                          </p>
-                          <p className="text-[11px] leading-relaxed">{preCheckVision.statusMessage}</p>
-                        </div>
-
-                        {/* 4 Diagnostic Check Badges */}
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
-                            {preCheckVision.faceDetected && !preCheckVision.faceObscured ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                            ) : (
-                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
-                            )}
-                            <div>
-                              <p className="text-[10px] text-slate-400 font-semibold">Face Presence</p>
-                              <p className="text-xs font-bold text-white">
-                                {preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'Clear & Visible' : 'Missing / Obscured'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
-                            {!preCheckVision.isHeadTurned ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                            ) : (
-                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
-                            )}
-                            <div>
-                              <p className="text-[10px] text-slate-400 font-semibold">Head Alignment</p>
-                              <p className="text-xs font-bold text-white">
-                                {!preCheckVision.isHeadTurned ? 'Facing Forward' : 'Turned Off-Screen'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
-                            {preCheckVision.lightingQuality === 'OPTIMAL' ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                            ) : (
-                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
-                            )}
-                            <div>
-                              <p className="text-[10px] text-slate-400 font-semibold">Lighting Level</p>
-                              <p className="text-xs font-bold text-white">
-                                {preCheckVision.lightingQuality === 'OPTIMAL' ? 'Optimal Light' : preCheckVision.lightingQuality === 'LOW_LIGHT' ? 'Low Room Light' : 'Glare Detected'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex items-center gap-2">
-                            {cameraAccess && micAccess ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                            ) : (
-                              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
-                            )}
-                            <div>
-                              <p className="text-[10px] text-slate-400 font-semibold">Hardware Sensors</p>
-                              <p className="text-xs font-bold text-white">
-                                {cameraAccess && micAccess ? 'Cam & Mic Active' : 'Sensor Pending'}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Mandatory Tab-Closing Order Notice Banner */}
-                  <div className="bg-amber-50 border-2 border-amber-300/80 rounded-xl p-4 flex items-start gap-3 text-amber-950">
-                    <ShieldAlert className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
-                    <div className="text-xs space-y-1">
-                      <p className="font-extrabold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
-                        ⚠️ MANDATORY SECURITY DIRECTIVE: CLOSE ALL OTHER WINDOWS & TABS
-                      </p>
-                      <p className="text-amber-900/90 leading-relaxed font-medium">
-                        You are strictly required to close all other browser tabs, background applications, communication tools (Slack, Teams, WhatsApp, Discord), and secondary screens before starting. Navigating away or losing window focus during the exam triggers instant proctoring strikes.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Hardware Test Checklist */}
-                    <div className="bg-slate-50 rounded-xl p-5 border border-slate-200/80 space-y-4">
-                      <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800 flex items-center gap-1.5">
-                        <Cpu className="h-4 w-4 text-indigo-600" />
-                        Hardware Sensor Verification
-                      </h4>
-                      
-                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-100">
+                      {/* Microphone Sound Gate Meter */}
+                      <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-2">
-                          <Camera className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-700 font-medium">Web Camera Sensor</span>
+                          <Mic className={`h-4 w-4 ${micAccess ? 'text-emerald-600' : 'text-slate-400'}`} />
+                          <span className="font-semibold text-slate-700 text-[11px]">Acoustic Gate</span>
                         </div>
-                        {cameraAccess ? (
-                          <span className="text-xs text-emerald-600 font-bold flex items-center gap-1">✓ Active</span>
-                        ) : (
-                          <button onClick={startHardwareCheck} className="text-xs text-indigo-600 font-bold hover:underline">Verify Access</button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-100">
                         <div className="flex items-center gap-2">
-                          <Mic className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-700 font-medium">Microphone Decibel Gate</span>
-                        </div>
-                        {micAccess ? (
-                          <span className="text-xs text-emerald-600 font-bold flex items-center gap-1">✓ Active</span>
-                        ) : (
-                          <button onClick={startHardwareCheck} className="text-xs text-indigo-600 font-bold hover:underline">Verify Access</button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-100">
-                        <div className="flex items-center gap-2">
-                          <ShieldAlert className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-700 font-medium">Sandbox Security Level</span>
-                        </div>
-                        <span className="text-xs text-emerald-600 font-bold">OS Hook & Lock</span>
-                      </div>
-                    </div>
-
-                    {/* Strictly Prohibited Intolerable Behaviors */}
-                    <div className="bg-rose-50 rounded-xl p-5 border border-rose-200 space-y-3 text-rose-950">
-                      <h4 className="font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 text-rose-900">
-                        <AlertTriangle className="h-4 w-4 text-rose-700" />
-                        Intolerable Behaviors (Automatic Suspension)
-                      </h4>
-                      <ul className="text-xs space-y-1.5 list-disc pl-4 text-rose-900">
-                        <li><strong>Tab Switching & Minimizing:</strong> Navigating away from active window triggers strike warnings.</li>
-                        <li><strong>Face Absence / Obscuration:</strong> Leaving the web camera view for over 3s triggers strikes.</li>
-                        <li><strong>Clipboard & OS Shortcuts:</strong> Ctrl+C, Ctrl+V, Alt+Tab, Cmd+Tab, PrintScreen, F12 disabled.</li>
-                        <li><strong>Secondary Displays & VMs:</strong> Dual monitors and remote desktop software are blocked.</li>
-                        <li><strong>Speech Assistance & Substitutions:</strong> Verbal answer prompting or secondary persons in frame.</li>
-                      </ul>
-                    </div>
-                  </div>
-
-                  {/* Evidentiary Capture & Retention Policy Banner */}
-                  <div className="bg-slate-900 text-slate-200 rounded-xl p-4 space-y-2 border border-slate-800 text-xs">
-                    <p className="font-bold text-white flex items-center gap-2">
-                      <Camera className="h-4 w-4 text-amber-400" />
-                      Automated Evidentiary Captures & 30-Day Retention Policy
-                    </p>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Whenever compliance deviations are flagged, HireLink captures high-resolution camera snapshots and short 3-second video clips. These evidentiary assets are encrypted and preserved strictly for recruiter review if you file an official appeal. All recorded video clips and snapshots are permanently purged immediately upon expiry of the appeal window.
-                    </p>
-                  </div>
-
-                  {/* Accept terms & Actions */}
-                  <div className="border-t border-slate-100 pt-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                      <label className="flex items-start gap-2 max-w-xl cursor-pointer">
-                        <input 
-                          type="checkbox" 
-                          checked={termsAccepted}
-                          onChange={(e) => setTermsAccepted(e.target.checked)}
-                          className="rounded border-slate-300 mt-0.5 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        <span className="text-xs text-slate-700 font-medium leading-tight">
-                          I have verified my face in the live video preview above and agree to all behavioral guidelines. I understand that violating these rules will trigger warning strikes, and 3 strikes cause automatic test suspension.
-                        </span>
-                      </label>
-
-                      <div className="flex gap-3 shrink-0">
-                        <button 
-                          onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
-                          className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
-                        >
-                          Cancel
-                        </button>
-                        <button 
-                          disabled={!termsAccepted || !cameraAccess}
-                          onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
-                          className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                            termsAccepted && cameraAccess
-                              ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
-                              : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-80"
-                          }`}
-                        >
-                          Confirm Face Visibility & Launch 50-Question Exam (55 Mins)
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Helper Banner when button is locked */}
-                    {(!termsAccepted || !cameraAccess) && (
-                      <div className="text-[11px] font-bold text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200/80 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-                          <span>
-                            {!termsAccepted 
-                              ? 'Exam launch locked: Please check the box above to accept behavioral rules.' 
-                              : 'Exam launch locked: Web camera hardware initialization is required.'}
+                          <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div className="h-full bg-emerald-500 rounded-full" style={{ width: micAccess ? '85%' : '15%' }} />
+                          </div>
+                          <span className="text-[10px] font-mono font-bold text-emerald-700">
+                            {micAccess ? 'Active' : 'Standby'}
                           </span>
                         </div>
                       </div>
-                    )}
-                    {termsAccepted && cameraAccess && (preCheckVision.qualityScore < 60 || !preCheckVision.faceDetected) && (
-                      <div className="text-[11px] font-medium text-indigo-700 bg-indigo-50 p-2.5 rounded-xl border border-indigo-200/80 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Info className="h-4 w-4 text-indigo-600 shrink-0" />
-                          <span>Facial quality check pending ({preCheckVision.qualityScore}% quality). You can still proceed directly into the exam.</span>
+                    </div>
+
+                    {/* Right Column: 4 Diagnostics + 3 Core Rules */}
+                    <div className="space-y-3 flex flex-col justify-between">
+                      {/* 4 Sensor Status Grid */}
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                          {cameraAccess ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />}
+                          <div>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Webcam</p>
+                            <p className="text-[11px] font-bold text-slate-800">{cameraAccess ? 'Connected' : 'Pending'}</p>
+                          </div>
                         </div>
-                        <button 
-                          onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
-                          className="text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-lg cursor-pointer shrink-0 transition-colors"
-                        >
-                          Launch Exam Now
-                        </button>
+
+                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                          {micAccess ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />}
+                          <div>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Microphone</p>
+                            <p className="text-[11px] font-bold text-slate-800">{micAccess ? 'Connected' : 'Pending'}</p>
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                          {preCheckVision.faceDetected && !preCheckVision.faceObscured ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />}
+                          <div>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Face Position</p>
+                            <p className="text-[11px] font-bold text-slate-800">{preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'Centered' : 'Align Head'}</p>
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                          {preCheckVision.lightingQuality === 'OPTIMAL' ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-indigo-500 shrink-0" />}
+                          <div>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Lighting</p>
+                            <p className="text-[11px] font-bold text-slate-800">{preCheckVision.lightingQuality === 'OPTIMAL' ? 'Optimal' : 'Good'}</p>
+                          </div>
+                        </div>
                       </div>
-                    )}
+
+                      {/* 3 Core Rules - Concise 1-Liners */}
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                        <p className="font-bold text-[11px] text-slate-800 flex items-center gap-1.5">
+                          <Info className="h-3.5 w-3.5 text-indigo-600" />
+                          Exam Proctoring Directives:
+                        </p>
+                        <ul className="text-[11px] text-slate-600 space-y-1 pl-4 list-disc">
+                          <li>Keep your face centered in the camera frame throughout.</li>
+                          <li>Do not switch tabs or minimize the browser window.</li>
+                          <li>Remain in a quiet room with no second person present.</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions & Agreement: Streamlined Single Line */}
+                  <div className="border-t border-slate-100 pt-3 space-y-2.5">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input 
+                        type="checkbox" 
+                        checked={termsAccepted}
+                        onChange={(e) => setTermsAccepted(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span className="text-xs text-slate-700 font-medium leading-tight">
+                        I confirm my camera and mic are working and agree to strict proctored testing rules.
+                      </span>
+                    </label>
+
+                    <div className="flex items-center justify-end gap-3 pt-1">
+                      <button 
+                        onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
+                        className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button 
+                        disabled={!termsAccepted || !cameraAccess}
+                        onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
+                        className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
+                          termsAccepted && cameraAccess
+                            ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
+                            : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-80"
+                        }`}
+                      >
+                        Launch 50-Question Assessment (50 Mins)
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (

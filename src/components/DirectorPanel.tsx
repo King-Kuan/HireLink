@@ -18,6 +18,7 @@ import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
 import InAppNotificationsBanner from './InAppNotificationsBanner';
 import ExpandableQuestionList from './ExpandableQuestionList';
+import AppealIncidentInspector from './AppealIncidentInspector';
 import { sendCandidateStatusEmail, sendSystemNotificationEmail, sendAppealDecisionEmailNotification } from '../utils/statusNotificationService';
 import { 
   Users, 
@@ -1988,6 +1989,12 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
                       <p className="font-semibold not-italic text-slate-700 text-[11px] mb-1">Claim Grounds: {appl.claimCategory || 'General Appeal'}</p>
                       "{appl.reason || appl.claimReason}"
                     </div>
+
+                    {/* Click to Reveal Incident Details (Marks Breakdown & Proctor Signals) */}
+                    <AppealIncidentInspector 
+                      incidentData={appl.incidentData} 
+                      candidateName={appl.candidateName} 
+                    />
 
                     {appl.status === 'pending' && (
                       <div className="flex gap-2 justify-end pt-1">

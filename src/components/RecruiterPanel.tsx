@@ -18,6 +18,7 @@ import ProctoringIncidentModal from './ProctoringIncidentModal';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
 import SearchableCertificateMultiSelect from './SearchableCertificateMultiSelect';
+import AppealIncidentInspector from './AppealIncidentInspector';
 import { PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { buildVacancyShareUrl } from '../utils/shareUtils';
 import { 
@@ -2733,6 +2734,12 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   <div className="bg-slate-50 rounded-xl p-4 border border-slate-100 text-xs text-slate-600 font-serif italic">
                     "{appeal.reason}"
                   </div>
+
+                  {/* Click to Reveal Incident Details (Marks Breakdown & Proctor Signals) */}
+                  <AppealIncidentInspector 
+                    incidentData={appeal.incidentData} 
+                    candidateName={appeal.candidateName} 
+                  />
 
                   {appeal.status === 'pending' && (
                     <div className="flex gap-2 justify-end">

@@ -234,6 +234,8 @@ export interface Application {
   lastApprovedBy?: string;
   isStopped?: boolean;
   stoppedReason?: string | null;
+  incidentData?: AppealIncidentData;
+  latestTestAttempt?: AppealIncidentData;
 }
 
 export interface ExamQuestion {
@@ -417,6 +419,60 @@ export interface ProctoringEvent {
   details?: string;
 }
 
+export interface QuestionResultRecord {
+  questionId: string;
+  questionText: string;
+  category?: string;
+  options?: string[];
+  selectedOption?: number | string;
+  selectedOptionText?: string;
+  selectedAnswer?: string;
+  correctAnswer?: number | string;
+  correctAnswerText?: string;
+  isCorrect: boolean;
+  marksEarned?: number;
+  marksPossible?: number;
+  maxMarks?: number;
+  scoreRatio?: number;
+  scoreTierLabel?: string;
+}
+
+export interface ProctorIncidentSignal {
+  id?: string;
+  timestamp?: string;
+  category?: string;
+  warningNote?: string;
+  type?: string;
+  signalType?: 'tab_switch' | 'face_missing' | 'multi_face' | 'audio_spike' | 'copy_paste' | 'window_blur' | 'fullscreen_exit' | 'hardware_tamper' | 'general' | string;
+  severity?: 'warning' | 'strike' | 'critical' | string;
+  warningCount?: number;
+  message?: string;
+  evidenceSnapshotUrl?: string;
+  snapshotUrl?: string;
+  details?: string;
+}
+
+export interface AppealIncidentData {
+  testType?: 'screening' | 'psychometric' | 'exam' | string;
+  score?: number;
+  passScoreRequired?: number;
+  passed?: boolean;
+  disqualified?: boolean;
+  disqualificationReason?: string;
+  totalMarksEarned?: number;
+  totalMarksPossible?: number;
+  questionsTotal?: number;
+  questionsCorrect?: number;
+  questionsWrong?: number;
+  questionsBreakdown?: QuestionResultRecord[];
+  signalsTriggered?: ProctorIncidentSignal[];
+  warningsCount?: number;
+  terminated?: boolean;
+  terminationReason?: string;
+  screenedOutReason?: string;
+  timestamp?: string;
+}
+
 export interface Appeal {
   id: string;
   applicationId: string;
@@ -439,6 +495,7 @@ export interface Appeal {
   adminNotes?: string;
   resolvedAt?: string;
   resolvedBy?: string;
+  incidentData?: AppealIncidentData;
 }
 
 export interface UpgradeRequest {
