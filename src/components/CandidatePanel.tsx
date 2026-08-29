@@ -361,6 +361,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
   const [isTerminated, setIsTerminated] = useState(false);
   const [terminationReason, setTerminationReason] = useState('');
   const [internetFailed, setInternetFailed] = useState(false);
+  const [fontSizeScale, setFontSizeScale] = useState<'normal' | 'large' | 'xlarge' | 'ultra'>('large');
 
   // Attending Code Exam States
   const [showExamInput, setShowExamInput] = useState<string | null>(null); // applicationId
@@ -1597,15 +1598,38 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           internetDropped: false
         });
 
-        // Update application status to rejected
-        const updatedApp = { ...application, stage: 'rejected' as const };
-        updatedApp.stageHistory.push({
-          stage: 'rejected',
-          timestamp: new Date().toISOString(),
-          note: `Terminated from assessment: ${reason}`
-        });
+        // Update application status to rejected with active flag; any prior approval expires!
+        const updatedApp: Application = { 
+          ...application, 
+          stage: 'rejected' as const,
+          isFlagged: true,
+          flagStatus: 'flagged',
+          flagReason: reason,
+          flaggedAt: new Date().toISOString(),
+          isStopped: true,
+          stoppedReason: reason,
+          flagApprovalStatus: 'pending_appeal',
+          appealApproved: false, // Approvals expire after being flagged again
+          appealSubmitted: false,
+          appealStatus: undefined,
+          stageHistory: [
+            ...(application.stageHistory || []),
+            {
+              stage: 'rejected',
+              timestamp: new Date().toISOString(),
+              note: `Security Flagged & Assessment Terminated: ${reason}. Retake blocked until official Directorate approval.`
+            }
+          ]
+        };
 
-        await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), updatedApp);
+        const cleanApp = JSON.parse(JSON.stringify(updatedApp));
+        await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', application.id), cleanApp);
+        try {
+          await setDoc(doc(db, 'applications', application.id), cleanApp);
+        } catch (subErr) {
+          console.warn("Top level sync skipped:", subErr);
+        }
+        setApplications(prev => prev.map(a => a.id === application.id ? updatedApp : a));
       } catch (e) {
         console.error(e);
       }
@@ -1639,6 +1663,25 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       alert("⚠️ Mobile Blocked: All tests and assessments must be completed using a computer browser. This page is restricted on mobile devices.");
       return;
     }
+
+    const isAppFlagged = app.isFlagged === true || app.flagStatus === 'flagged' || app.isStopped === true;
+    const isApprovalValid = app.flagApprovalStatus === 'approved' && app.appealApproved === true;
+
+    if (isAppFlagged && !isApprovalValid) {
+      if (app.flagApprovalStatus === 'appeal_submitted' || app.appealStatus === 'pending') {
+        alert("⚠️ Assessment Access Locked: You have an active proctoring flag. Your appeal claim has been submitted and is currently pending review by the Institutional Directorate. You will receive an email notification when a decision is made.");
+        return;
+      } else if (app.flagApprovalStatus === 'denied' || app.appealStatus === 'rejected') {
+        alert("⛔ Assessment Access Denied: Your appeal was reviewed and rejected by the Directorate. Retesting is unauthorized.");
+        return;
+      } else {
+        alert("⚠️ Security Flagged: You have an active security flag on this assessment. Every flag must wait for an official Directorate approval. Please submit a formal appeal claim to request re-authorization.");
+        setAppealCategory('Proctoring Disqualification Error');
+        setActiveAppealApp(app);
+        return;
+      }
+    }
+
     setExamEnvironmentMode('psychometric_remote');
     setActiveQuiz({ job, application: app });
     setHardwareChecked(false);
@@ -1700,6 +1743,24 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Start actual proctored test
   const startQuiz = async (job: Job, app: Application) => {
+    const isAppFlagged = app.isFlagged === true || app.flagStatus === 'flagged' || app.isStopped === true;
+    const isApprovalValid = app.flagApprovalStatus === 'approved' && app.appealApproved === true;
+
+    if (isAppFlagged && !isApprovalValid) {
+      if (app.flagApprovalStatus === 'appeal_submitted' || app.appealStatus === 'pending') {
+        alert("⚠️ Assessment Access Locked: You have an active proctoring flag. Your appeal claim has been submitted and is currently pending review by the Institutional Directorate. You will receive an email notification when a decision is made.");
+        return;
+      } else if (app.flagApprovalStatus === 'denied' || app.appealStatus === 'rejected') {
+        alert("⛔ Assessment Access Denied: Your appeal was reviewed and rejected by the Directorate. Retesting is unauthorized.");
+        return;
+      } else {
+        alert("⚠️ Security Flagged: Every flag must wait for an official Directorate approval. Please submit a formal appeal claim below.");
+        setAppealCategory('Proctoring Disqualification Error');
+        setActiveAppealApp(app);
+        return;
+      }
+    }
+
     setIsStartingQuiz(true);
     setStartingQuizStep('Validating active session & hardware configuration...');
     const sessionKey = `psychometric_quiz_${job.id}_${app.id}`;
@@ -1962,6 +2023,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       setExamError("⚠️ Mobile Blocked: All secure examinations must be completed using a desktop or laptop computer.");
       return;
     }
+
+    const isAppFlagged = app.isFlagged === true || app.flagStatus === 'flagged' || app.isStopped === true;
+    const isApprovalValid = app.flagApprovalStatus === 'approved' && app.appealApproved === true;
+    if (isAppFlagged && !isApprovalValid) {
+      setExamError("⛔ Test Access Locked: You have an active security flag. Every flag must wait for official Directorate approval.");
+      return;
+    }
+
     if (!attendingCodeText.startsWith('HL-')) {
       setExamError('Incorrect format. Must start with "HL-XXXX-XXXX"');
       return;
@@ -2134,6 +2203,8 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         appealSubmitted: true,
         appealId,
         appealStatus: 'pending',
+        flagApprovalStatus: 'appeal_submitted',
+        appealApproved: false,
         appealSubmittedAt: new Date().toISOString(),
         stageHistory: [
           ...(activeAppealApp.stageHistory || []),
@@ -4157,7 +4228,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       {/* ===================== PROCTORING EXAM OVERLAYS ===================== */}
       <AnimatePresence>
         {activeQuiz && (
-          <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className={showQuizMode 
+            ? "fixed inset-0 w-screen h-screen z-50 bg-white !bg-white text-slate-900 !text-slate-900 overflow-hidden flex flex-col p-0 m-0" 
+            : "fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto"
+          }>
             {/* Hidden Canvas for Offscreen Computer Vision Processing */}
             <canvas ref={hiddenCanvasRef} width="320" height="240" className="hidden" />
 
@@ -4228,7 +4302,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden border border-slate-200"
+              className={showQuizMode 
+                ? "w-full h-full bg-white !bg-white text-slate-900 !text-slate-900 rounded-none border-0 shadow-none flex flex-col overflow-hidden" 
+                : "bg-white rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden border border-slate-200"
+              }
             >
               
               {/* IF Quiz is NOT in full simulation mode, show hardware validation screen */}
@@ -4610,33 +4687,70 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                 </div>
               ) : (
                 
-                /* EXAM RUNNING MODE */
+                /* EXAM RUNNING MODE - High Contrast Pure White Background with Dark Text & Accessibility Scale */
                 <div 
                   onCopy={(e) => { e.preventDefault(); triggerStrike("Unauthorized Copy Attempt Blocked"); }}
                   onCut={(e) => { e.preventDefault(); triggerStrike("Unauthorized Cut Attempt Blocked"); }}
                   onPaste={(e) => { e.preventDefault(); triggerStrike("Unauthorized Paste Attempt Blocked"); }}
                   onContextMenu={(e) => e.preventDefault()}
-                  className="flex flex-col md:flex-row h-[550px] bg-slate-900 text-slate-100 select-none"
+                  className="flex flex-col md:flex-row min-h-[620px] max-h-[90vh] bg-white !bg-white text-slate-900 !text-slate-900 select-none overflow-hidden"
                 >
                   
                   {/* Left Side: Exam content */}
-                  <div className="flex-1 flex flex-col p-6 overflow-y-auto">
+                  <div className="flex-1 flex flex-col p-6 md:p-8 bg-white !bg-white text-slate-900 !text-slate-900 overflow-y-auto">
                     
-                    {/* Header */}
-                    <div className="flex justify-between items-center border-b border-slate-800 pb-3 mb-4 shrink-0">
+                    {/* Header with High-Contrast Layout and Accessibility Text Sizing Controls */}
+                    <div className="flex flex-wrap justify-between items-center border-b-2 border-slate-200 pb-4 mb-4 shrink-0 gap-3">
                       <div>
-                        <h4 className="font-extrabold text-sm text-indigo-400">HireLink Proctor Exam Terminal</h4>
-                        <p className="text-xs text-slate-400">{activeQuiz.job.title} Psychometric Quiz</p>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-black text-base md:text-lg text-slate-900 tracking-tight">HireLink Proctored Examination</h4>
+                          <span className="bg-indigo-100 text-indigo-900 border border-indigo-300 font-extrabold text-[10px] uppercase px-2 py-0.5 rounded-md">Live Portal</span>
+                        </div>
+                        <p className="text-xs md:text-sm text-slate-600 font-semibold mt-0.5">{activeQuiz.job.title} Psychometric Evaluation</p>
                       </div>
-                      <div className="flex items-center gap-2">
+
+                      <div className="flex items-center gap-2.5">
+                        {/* Accessibility Text Size Scaler */}
+                        <div className="flex items-center gap-1 bg-slate-100 border-2 border-slate-300 rounded-xl p-1 text-slate-800">
+                          <span className="text-[10px] font-extrabold text-slate-600 px-1 uppercase">Font Size:</span>
+                          <button
+                            onClick={() => setFontSizeScale('normal')}
+                            title="Normal Font Size (16px)"
+                            className={`px-2 py-0.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${fontSizeScale === 'normal' ? 'bg-indigo-600 text-white shadow-xs font-black' : 'hover:bg-slate-200 text-slate-800'}`}
+                          >
+                            A
+                          </button>
+                          <button
+                            onClick={() => setFontSizeScale('large')}
+                            title="Large Font Size (20px)"
+                            className={`px-2 py-0.5 rounded-lg text-xs font-black transition-colors cursor-pointer ${fontSizeScale === 'large' ? 'bg-indigo-600 text-white shadow-xs' : 'hover:bg-slate-200 text-slate-800'}`}
+                          >
+                            A+
+                          </button>
+                          <button
+                            onClick={() => setFontSizeScale('xlarge')}
+                            title="Extra Large Font Size (24px)"
+                            className={`px-2 py-0.5 rounded-lg text-xs font-black transition-colors cursor-pointer ${fontSizeScale === 'xlarge' ? 'bg-indigo-600 text-white shadow-xs' : 'hover:bg-slate-200 text-slate-800'}`}
+                          >
+                            A++
+                          </button>
+                          <button
+                            onClick={() => setFontSizeScale('ultra')}
+                            title="Ultra High-Visibility Font Size (30px) for Poor Eyesight"
+                            className={`px-2 py-0.5 rounded-lg text-xs font-black transition-colors cursor-pointer ${fontSizeScale === 'ultra' ? 'bg-indigo-600 text-white shadow-xs' : 'hover:bg-slate-200 text-slate-800'}`}
+                          >
+                            A+++
+                          </button>
+                        </div>
+
                         <button
                           onClick={() => setShowEarlySubmitModal(true)}
-                          className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-3 py-1 rounded-xl border border-slate-700 font-semibold transition-colors cursor-pointer"
+                          className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs md:text-sm px-3.5 py-1.5 rounded-xl border border-slate-300 font-bold transition-colors cursor-pointer"
                         >
                           Submit Early
                         </button>
-                        <div className="bg-slate-800 border border-slate-700 px-3 py-1 rounded-xl text-sm font-mono flex items-center gap-2">
-                          <Clock className="h-4 w-4 text-amber-500" />
+                        <div className="bg-slate-100 border-2 border-slate-300 px-3.5 py-1.5 rounded-xl text-sm md:text-base font-mono font-black text-slate-900 flex items-center gap-2 shadow-xs">
+                          <Clock className="h-4 w-4 text-amber-600 animate-pulse" />
                           <span>
                             {Math.floor(quizTimeLeft / 60)}:{(quizTimeLeft % 60).toString().padStart(2, '0')}
                           </span>
@@ -4644,58 +4758,57 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       </div>
                     </div>
 
-                    {/* Acoustic Noise Warning Banner (Warns candidate first on louder sounds) */}
+                    {/* Acoustic Noise Warning Banner */}
                     {audioWarningActive && !isTerminated && !internetFailed && (
-                      <div className="mb-4 bg-rose-950/90 border border-rose-600/80 rounded-xl p-3 flex items-center gap-3 text-rose-200 animate-pulse shrink-0">
-                        <Volume2 className="h-5 w-5 text-rose-400 shrink-0 animate-bounce" />
+                      <div className="mb-4 bg-rose-50 border-2 border-rose-500 rounded-xl p-3.5 flex items-center gap-3 text-rose-950 shadow-sm shrink-0">
+                        <Volume2 className="h-5 w-5 text-rose-600 shrink-0 animate-bounce" />
                         <div className="text-xs">
-                          <p className="font-bold text-rose-300">⚠️ HIGH ACOUSTIC NOISE WARNING ({liveAudioDb} dB)</p>
-                          <p className="text-[11px] text-rose-200/90">Louder sound detected. Psychometric proctoring requires a silent exam room. Please remain quiet!</p>
+                          <p className="font-black text-rose-900">⚠️ HIGH ACOUSTIC NOISE WARNING ({liveAudioDb} dB)</p>
+                          <p className="text-[11px] text-rose-800 font-semibold">Elevated sound detected in your room. Psychometric assessments require a silent testing environment.</p>
                         </div>
                       </div>
                     )}
 
-                    {/* Face Visibility Warning Banner (non-punitive alert to help candidate adjust camera position) */}
+                    {/* Face Visibility Warning Banner */}
                     {faceWarningActive && !isTerminated && !internetFailed && (
-                      <div className="mb-4 bg-amber-950/90 border border-amber-600/80 rounded-xl p-3 flex items-center gap-3 text-amber-200 animate-pulse shrink-0">
-                        <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />
+                      <div className="mb-4 bg-amber-50 border-2 border-amber-500 rounded-xl p-3.5 flex items-center gap-3 text-amber-950 shadow-sm shrink-0">
+                        <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
                         <div className="text-xs">
-                          <p className="font-bold text-amber-300">⚠️ Face Missing or Low Light Warning</p>
-                          <p className="text-[11px] text-amber-200/90">Please align your face directly toward the webcam. A strike will be registered if missing for over 8s.</p>
+                          <p className="font-black text-amber-900">⚠️ Face Missing or Low Light Warning</p>
+                          <p className="text-[11px] text-amber-800 font-semibold">Please align your face directly toward your webcam. A compliance strike will register if missing for over 8s.</p>
                         </div>
                       </div>
                     )}
 
                     {/* Terminated View */}
                     {isTerminated ? (
-                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4">
-                        <ShieldAlert className="h-16 w-16 text-rose-500" />
-                        <h4 className="text-lg font-bold text-rose-400">Lockout Triggered: Assessment Blocked</h4>
-                        <p className="text-xs text-slate-400 max-w-md">
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4 bg-white text-slate-900">
+                        <ShieldAlert className="h-16 w-16 text-rose-600" />
+                        <h4 className="text-xl font-black text-rose-700">Lockout Triggered: Assessment Blocked</h4>
+                        <p className="text-sm text-slate-700 max-w-md font-medium">
                           {terminationReason}
                         </p>
-                        <p className="text-xs text-rose-300 font-semibold bg-rose-950/50 border border-rose-900 px-3 py-1 rounded-full">
-                          Result recorded: Failed / Lockout.
+                        <p className="text-xs text-rose-900 font-bold bg-rose-50 border-2 border-rose-200 px-4 py-2 rounded-xl">
+                          Security Flag Active: Every flag must wait for Directorate approval.
                         </p>
                         <button 
                           onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
-                          className="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-xl text-xs font-bold"
+                          className="bg-slate-900 hover:bg-slate-800 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer transition-colors"
                         >
-                          Close Terminal
+                          Close Exam Terminal
                         </button>
                       </div>
                     ) : internetFailed ? (
                       /* Internet Disconnection Screen */
-                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4">
-                        <AlertTriangle className="h-16 w-16 text-amber-500" />
-                        <h4 className="text-lg font-bold text-amber-400">Internet Connection Dropped</h4>
-                        <p className="text-xs text-slate-400 max-w-md">
-                          According to our anti-cheating policy, to prevent off-line material access during internet disconnection,
-                          this session must be restarted from scratch with a **new randomized set of questions**.
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4 bg-white text-slate-900">
+                        <AlertTriangle className="h-16 w-16 text-amber-600" />
+                        <h4 className="text-xl font-black text-amber-700">Internet Connection Dropped</h4>
+                        <p className="text-sm text-slate-700 max-w-md font-medium">
+                          To maintain integrity during network disconnection, this session will restart with a new randomized question pool.
                         </p>
                         <button 
                           onClick={restartQuizAfterFailure}
-                          className="bg-indigo-600 hover:bg-indigo-700 px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"
+                          className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md cursor-pointer"
                         >
                           <RefreshCw className="h-4 w-4" />
                           Generate New Questions & Restart
@@ -4703,31 +4816,37 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       </div>
                     ) : (
                       
-                      /* Question Body */
-                      <div className="flex-1 flex flex-col justify-between">
+                      /* Question Body - High Visibility, Scaled for Low Eyesight */
+                      <div className="flex-1 flex flex-col justify-between space-y-6">
                         {quizQuestions.length > 0 && (
-                          <div className="space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                               <div className="flex items-center gap-2">
-                                <span className="text-xs text-slate-400 font-medium">
+                                <span className="text-xs md:text-sm text-slate-700 font-bold">
                                   Question {currentQuestionIndex + 1} of {quizQuestions.length}
                                 </span>
                                 {quizQuestions[currentQuestionIndex].category && (
-                                  <span className="text-[10px] bg-slate-800 text-indigo-300 border border-slate-700 px-2 py-0.5 rounded-md font-bold">
+                                  <span className="text-xs bg-indigo-50 text-indigo-900 border border-indigo-200 px-2.5 py-0.5 rounded-md font-extrabold">
                                     {quizQuestions[currentQuestionIndex].category}
                                   </span>
                                 )}
                               </div>
-                              <span className="text-xs bg-indigo-950 text-indigo-400 border border-indigo-900 px-2 py-0.5 rounded-full font-bold">
+                              <span className="text-xs bg-emerald-50 text-emerald-950 border border-emerald-300 px-2.5 py-0.5 rounded-full font-black">
                                 Value: {quizQuestions[currentQuestionIndex].marks} Marks
                               </span>
                             </div>
 
-                            <div className="text-sm font-bold text-slate-100">
+                            {/* Question Text with Dynamic Font Scaling */}
+                            <div className={`font-black text-slate-900 leading-relaxed tracking-tight ${
+                              fontSizeScale === 'ultra' ? 'text-3xl md:text-4xl' :
+                              fontSizeScale === 'xlarge' ? 'text-2xl md:text-3xl' :
+                              fontSizeScale === 'large' ? 'text-xl md:text-2xl' : 'text-lg md:text-xl'
+                            }`}>
                               <FormattedQuestionText text={quizQuestions[currentQuestionIndex].question} />
                             </div>
 
-                            <div className="space-y-2 pt-2">
+                            {/* Options List with High-Contrast White Background, Bold Dark Typography */}
+                            <div className="space-y-3 pt-2">
                               {quizQuestions[currentQuestionIndex].options.map((opt: string, optIdx: number) => {
                                 const qId = quizQuestions[currentQuestionIndex].id;
                                 const isSelected = selectedAnswers[qId] === optIdx;
@@ -4735,14 +4854,29 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                                   <button
                                     key={optIdx}
                                     onClick={() => setSelectedAnswers({ ...selectedAnswers, [qId]: optIdx })}
-                                    className={`w-full text-left text-xs p-3 rounded-xl border transition-all flex items-center gap-2 ${
+                                    className={`w-full text-left p-4 md:p-5 rounded-2xl border-2 transition-all flex items-center gap-3.5 cursor-pointer ${
                                       isSelected 
-                                        ? "bg-indigo-950 border-indigo-500 text-indigo-200 font-semibold" 
-                                        : "bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-850"
+                                        ? "bg-indigo-50 border-indigo-600 text-indigo-950 font-bold ring-2 ring-indigo-500/30 shadow-sm" 
+                                        : "bg-white border-slate-300 hover:border-indigo-400 hover:bg-slate-50 text-slate-900"
                                     }`}
                                   >
-                                    <span className="font-mono font-bold">{String.fromCharCode(65 + optIdx)}.</span>
-                                    <FormattedQuestionText text={opt} className="inline-block" />
+                                    <span className={`w-9 h-9 md:w-10 md:h-10 rounded-xl font-mono font-black text-sm md:text-base flex items-center justify-center shrink-0 border-2 ${
+                                      isSelected 
+                                        ? 'bg-indigo-600 text-white border-indigo-700' 
+                                        : 'bg-slate-100 text-slate-900 border-slate-300'
+                                    }`}>
+                                      {String.fromCharCode(65 + optIdx)}
+                                    </span>
+                                    <span className={`flex-1 text-slate-900 ${
+                                      fontSizeScale === 'ultra' ? 'text-xl md:text-2xl font-bold' :
+                                      fontSizeScale === 'xlarge' ? 'text-lg md:text-xl font-bold' :
+                                      fontSizeScale === 'large' ? 'text-base md:text-lg font-semibold' : 'text-sm md:text-base font-medium'
+                                    }`}>
+                                      <FormattedQuestionText text={opt} className="inline-block text-slate-900" />
+                                    </span>
+                                    {isSelected && (
+                                      <CheckCircle2 className="h-6 w-6 text-indigo-600 shrink-0" />
+                                    )}
                                   </button>
                                 );
                               })}
@@ -4750,19 +4884,63 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           </div>
                         )}
 
-                        {/* Pagination buttons */}
-                        <div className="flex justify-between items-center pt-6 border-t border-slate-800 shrink-0">
+                        {/* 50-Question Quick Jump Navigator Strip for Low Eyesight / High Accessibility */}
+                        {quizQuestions.length > 1 && (
+                          <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-3.5 space-y-2">
+                            <div className="flex justify-between items-center text-xs">
+                              <span className="font-extrabold text-slate-800 uppercase tracking-wide text-[11px]">
+                                Assessment Question Map ({Object.keys(selectedAnswers).length}/{quizQuestions.length} Answered)
+                              </span>
+                              <div className="flex items-center gap-3 text-[10px] font-bold">
+                                <span className="flex items-center gap-1 text-indigo-900">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-600 inline-block" /> Current
+                                </span>
+                                <span className="flex items-center gap-1 text-emerald-800">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-600 inline-block" /> Answered
+                                </span>
+                                <span className="flex items-center gap-1 text-slate-500">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-slate-300 inline-block" /> Pending
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1 scrollbar-thin">
+                              {quizQuestions.map((q, qIndex) => {
+                                const isCurrent = qIndex === currentQuestionIndex;
+                                const isAnswered = selectedAnswers[q.id] !== undefined;
+                                return (
+                                  <button
+                                    key={q.id || qIndex}
+                                    onClick={() => setCurrentQuestionIndex(qIndex)}
+                                    title={`Question ${qIndex + 1}: ${isAnswered ? 'Answered' : 'Unanswered'}`}
+                                    className={`w-7 h-7 md:w-8 md:h-8 rounded-lg text-[11px] md:text-xs font-black transition-all cursor-pointer flex items-center justify-center border-2 ${
+                                      isCurrent 
+                                        ? 'bg-indigo-600 text-white border-indigo-700 ring-2 ring-indigo-300 scale-105 z-10' 
+                                        : isAnswered 
+                                        ? 'bg-emerald-100 text-emerald-900 border-emerald-400 hover:bg-emerald-200' 
+                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {qIndex + 1}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Pagination buttons with Clear Contrast */}
+                        <div className="flex justify-between items-center pt-6 border-t-2 border-slate-200 shrink-0">
                           <button
                             disabled={currentQuestionIndex === 0}
                             onClick={() => setCurrentQuestionIndex(prev => prev - 1)}
-                            className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs px-3.5 py-1.5 rounded-xl"
+                            className="bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-900 border border-slate-300 text-xs md:text-sm px-4 py-2 rounded-xl font-bold transition-colors cursor-pointer"
                           >
                             Previous
                           </button>
 
                           <button
                             onClick={() => setShowEarlySubmitModal(true)}
-                            className="text-xs text-amber-400 hover:text-amber-300 font-semibold underline cursor-pointer"
+                            className="text-xs md:text-sm text-amber-800 hover:text-amber-900 font-extrabold underline cursor-pointer"
                           >
                             Submit Early ({Object.keys(selectedAnswers).length}/{quizQuestions.length} Answered)
                           </button>
@@ -4770,14 +4948,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           {currentQuestionIndex < quizQuestions.length - 1 ? (
                             <button
                               onClick={() => setCurrentQuestionIndex(prev => prev + 1)}
-                              className="bg-indigo-600 hover:bg-indigo-700 text-xs px-4 py-1.5 rounded-xl font-bold"
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs md:text-sm px-5 py-2 rounded-xl font-bold shadow-sm transition-colors cursor-pointer"
                             >
                               Next Question
                             </button>
                           ) : (
                             <button
                               onClick={() => submitQuiz(false)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-xs px-5 py-1.5 rounded-xl font-extrabold"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs md:text-sm px-6 py-2 rounded-xl font-black shadow-md transition-colors cursor-pointer"
                             >
                               Submit Assessment
                             </button>
@@ -4787,19 +4965,20 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     )}
                   </div>
 
-                  {/* Right Side: Secure Proctoring Sidebar */}
-                  <div className="w-full md:w-72 bg-slate-950 border-t md:border-t-0 md:border-l border-slate-800 p-4 flex flex-col shrink-0 text-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <h5 className="font-extrabold text-xs text-indigo-400 tracking-widest uppercase">
+                  {/* Right Side: Secure Proctoring Sidebar - High Contrast Light Scheme */}
+                  <div className="w-full md:w-80 bg-slate-50 !bg-slate-50 border-t-2 md:border-t-0 md:border-l-2 border-slate-200 p-5 flex flex-col shrink-0 text-slate-900 !text-slate-900">
+                    <div className="flex items-center justify-between mb-3">
+                      <h5 className="font-black text-xs text-indigo-900 tracking-wider uppercase flex items-center gap-1.5">
+                        <ShieldAlert className="h-4 w-4 text-indigo-600" />
                         Proctoring Center
                       </h5>
-                      <span className="text-[9px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded font-bold">
-                        DETERMINISTIC
+                      <span className="text-[9px] font-mono bg-indigo-100 text-indigo-900 border border-indigo-300 px-2 py-0.5 rounded font-extrabold">
+                        ACTIVE
                       </span>
                     </div>
 
                     {/* Live Camera Feed */}
-                    <div className="relative h-28 w-full bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-3">
+                    <div className="relative h-32 w-full bg-white border-2 border-slate-300 rounded-xl overflow-hidden flex items-center justify-center mb-3 shadow-xs">
                       <video 
                         ref={videoRef} 
                         autoPlay 
@@ -4808,10 +4987,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         className="h-full w-full object-cover scale-x-[-1]" 
                       />
                       {!streamRef.current && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center p-2 space-y-1 text-indigo-400 bg-slate-950/90 z-10">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center p-2 space-y-1 text-indigo-600 bg-white/90 z-10">
                           <Camera className="h-5 w-5 mx-auto animate-pulse" />
-                          <p className="text-[10px] uppercase font-bold tracking-wider">Live Sandbox Stream</p>
-                          <p className="text-[9px] text-slate-500">Video Hardware Validated</p>
+                          <p className="text-[10px] uppercase font-bold tracking-wider">Live Proctor Stream</p>
+                          <p className="text-[9px] text-slate-500">Video Hardware Active</p>
                         </div>
                       )}
                       
@@ -4825,32 +5004,32 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       )}
                       
                       {/* Geometric Vision Tracking Overlay Badge */}
-                      <div className="absolute top-1.5 left-1.5 bg-slate-950/80 backdrop-blur-xs px-1.5 py-0.5 rounded border border-slate-800 text-[8px] font-mono text-emerald-400 font-bold flex items-center gap-1">
+                      <div className="absolute top-1.5 left-1.5 bg-slate-900/90 backdrop-blur-xs px-2 py-0.5 rounded border border-slate-700 text-[8px] font-mono text-emerald-400 font-bold flex items-center gap-1 shadow-xs">
                         <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
                         <span>VISION: {visionAnalysis?.faceDetected ? (visionAnalysis.isHeadTurned ? `TURNED (${visionAnalysis.headTurnDirection?.toUpperCase()})` : 'CENTERED') : 'NO FACE'}</span>
                       </div>
 
-                      <div className="absolute bottom-1 right-1 text-[8px] font-mono text-slate-300 font-bold bg-slate-950/80 px-1 rounded border border-slate-800">
-                        720P STREAM
+                      <div className="absolute bottom-1 right-1 text-[8px] font-mono text-slate-100 font-bold bg-slate-900/90 px-1.5 rounded border border-slate-700">
+                        720P PROCTOR
                       </div>
                     </div>
 
                     {/* Audio Decibel dB Threshold Meter */}
-                    <div className="bg-slate-900 border border-slate-850 p-2.5 rounded-xl space-y-1 mb-3">
+                    <div className="bg-white border-2 border-slate-200 p-3 rounded-xl space-y-1.5 mb-3 shadow-xs">
                       <div className="flex justify-between items-center text-[10px] font-bold">
-                        <span className="text-slate-400 flex items-center gap-1">
-                          <Mic className="h-3 w-3 text-indigo-400" /> Acoustic Sensor:
+                        <span className="text-slate-700 flex items-center gap-1">
+                          <Mic className="h-3 w-3 text-indigo-600" /> Acoustic Sensor:
                         </span>
-                        <span className={`font-mono ${liveAudioDb > 68 ? 'text-rose-400 font-extrabold animate-pulse' : 'text-slate-200'}`}>
+                        <span className={`font-mono font-bold ${liveAudioDb > 68 ? 'text-rose-600 font-extrabold animate-pulse' : 'text-slate-900'}`}>
                           {liveAudioDb} dB {liveAudioDb > 68 ? '(SPIKE!)' : ''}
                         </span>
                       </div>
                       
                       {/* dB Meter Meter Bar */}
-                      <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-300">
                         <div 
                           className={`h-full transition-all duration-300 ${
-                            liveAudioDb > 68 ? 'bg-rose-500' : liveAudioDb > 50 ? 'bg-amber-400' : 'bg-emerald-500'
+                            liveAudioDb > 68 ? 'bg-rose-600' : liveAudioDb > 50 ? 'bg-amber-500' : 'bg-emerald-500'
                           }`}
                           style={{ width: `${Math.min(100, Math.max(5, (liveAudioDb / 90) * 100))}%` }}
                         />
@@ -4858,34 +5037,34 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                     </div>
 
                     {/* Hardware Device Audit Badges */}
-                    <div className="grid grid-cols-2 gap-1.5 text-[9px] mb-3">
-                      <div className="bg-slate-900 p-1.5 rounded-lg border border-slate-850 text-center">
-                        <span className="text-slate-500 block text-[8px] uppercase">Monitors</span>
-                        <span className={`font-bold ${hardwareAudit?.multiMonitorDetected ? 'text-rose-400' : 'text-emerald-400'}`}>
+                    <div className="grid grid-cols-2 gap-2 text-[10px] mb-3">
+                      <div className="bg-white p-2 rounded-xl border-2 border-slate-200 text-center shadow-xs">
+                        <span className="text-slate-500 block text-[9px] uppercase font-bold">Monitors</span>
+                        <span className={`font-black ${hardwareAudit?.multiMonitorDetected ? 'text-rose-600' : 'text-emerald-700'}`}>
                           {hardwareAudit?.multiMonitorDetected ? 'Dual / Multi' : '1 Display'}
                         </span>
                       </div>
-                      <div className="bg-slate-900 p-1.5 rounded-lg border border-slate-850 text-center">
-                        <span className="text-slate-500 block text-[8px] uppercase">Virtualization</span>
-                        <span className={`font-bold ${hardwareAudit?.virtualMachineDetected ? 'text-rose-400' : 'text-emerald-400'}`}>
-                          {hardwareAudit?.virtualMachineDetected ? 'VM Flagged' : 'Bare-metal GPU'}
+                      <div className="bg-white p-2 rounded-xl border-2 border-slate-200 text-center shadow-xs">
+                        <span className="text-slate-500 block text-[9px] uppercase font-bold">Hardware GPU</span>
+                        <span className={`font-black ${hardwareAudit?.virtualMachineDetected ? 'text-rose-600' : 'text-emerald-700'}`}>
+                          {hardwareAudit?.virtualMachineDetected ? 'VM Flagged' : 'Bare-metal'}
                         </span>
                       </div>
                     </div>
 
                     {/* Strikes & cheating warning dashboard */}
                     <div className="flex-1 overflow-y-auto space-y-2.5">
-                      <div>
-                        <div className="flex justify-between items-center text-xs mb-1">
-                          <span className="font-semibold text-slate-400">Warning Strikes:</span>
-                          <span className="font-bold text-amber-500">{warnings.length}/3</span>
+                      <div className="bg-white border-2 border-slate-200 p-3 rounded-xl shadow-xs space-y-1.5">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-bold text-slate-800">Warning Strikes:</span>
+                          <span className="font-black text-sm text-amber-700">{warnings.length}/3</span>
                         </div>
-                        <div className="flex gap-1">
+                        <div className="flex gap-1.5">
                           {[1, 2, 3].map((s) => (
                             <div 
                               key={s} 
-                              className={`h-1.5 flex-1 rounded ${
-                                s <= warnings.length ? 'bg-rose-500 animate-pulse' : 'bg-slate-800'
+                              className={`h-2 flex-1 rounded-full ${
+                                s <= warnings.length ? 'bg-rose-600 animate-pulse' : 'bg-slate-200'
                               }`} 
                             />
                           ))}
@@ -4894,19 +5073,17 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
                       {/* Active Logger */}
                       <div className="space-y-1">
-                        <p className="text-[9px] uppercase tracking-wider text-slate-500 font-extrabold">Live Incident Log</p>
-                        <div className="bg-slate-900 border border-slate-850 rounded-lg p-2 h-20 overflow-y-auto text-[9px] font-mono text-slate-400 space-y-1 scrollbar-thin">
+                        <p className="text-[10px] uppercase tracking-wider text-slate-600 font-black">Live Incident Log</p>
+                        <div className="bg-white border-2 border-slate-200 rounded-xl p-2.5 h-24 overflow-y-auto text-[10px] font-mono text-slate-800 space-y-1 shadow-xs scrollbar-thin">
                           {warnings.length === 0 ? (
-                            <p className="text-emerald-500 text-center py-2">✓ Lockout active. No violations.</p>
+                            <p className="text-emerald-700 font-bold text-center py-2">✓ Lockout active. No violations.</p>
                           ) : (
                             warnings.map((w, i) => (
-                              <p key={i} className="text-rose-400">{w}</p>
+                              <p key={i} className="text-rose-700 font-bold leading-tight">{w}</p>
                             ))
                           )}
                         </div>
                       </div>
-
-
                     </div>
                   </div>
 

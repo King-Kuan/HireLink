@@ -958,6 +958,298 @@ export interface CoordinatorDirectorEmailParams {
 /**
  * Generates an ultra-clear, mobile-responsive HTML email template for Coordinator/Director outreach.
  */
+export interface AppealDecisionEmailParams {
+  recipientEmail: string;
+  recipientName: string;
+  jobTitle: string;
+  companyName: string;
+  decision: 'approved' | 'denied' | 'rejected';
+  reason?: string;
+  adminNotes?: string;
+  actionUrl?: string;
+  reviewerRole?: string;
+}
+
+/**
+ * Generates an official, high-contrast HTML email notification for candidate appeal decisions (Approved vs Denied).
+ */
+export function generateAppealDecisionEmailHtml(params: AppealDecisionEmailParams): string {
+  const {
+    recipientEmail,
+    recipientName = 'Candidate',
+    jobTitle = 'Position Assessment',
+    companyName = 'HireLink Partner',
+    decision,
+    reason = 'Your appeal claim has been reviewed by the authorization board.',
+    adminNotes = '',
+    actionUrl = 'https://ndangira.rw',
+    reviewerRole = 'Directorate & Security Board'
+  } = params;
+
+  const isApproved = decision === 'approved';
+  const badgeColor = isApproved ? '#10b981' : '#f43f5e';
+  const badgeBg = isApproved ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)';
+  const badgeBorder = isApproved ? '#059669' : '#e11d48';
+  const titleText = isApproved ? 'Appeal Claim Approved • Test Access Restored' : 'Appeal Claim Denied';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink • ${titleText}</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #090d16;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #090d16;
+      padding: 40px 12px;
+    }
+    .main-card {
+      max-width: 600px;
+      margin: 0 auto;
+      background-color: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .header-banner {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+      padding: 32px 32px 28px 32px;
+      border-bottom: 1px solid #312e81;
+    }
+    .logo-container {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-icon {
+      width: 42px;
+      height: 42px;
+      background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+      border-radius: 12px;
+      display: inline-block;
+      text-align: center;
+      line-height: 42px;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 20px;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+    }
+    .brand-title {
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .brand-subtitle {
+      color: #818cf8;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-top: 2px;
+    }
+    .body-content { padding: 32px; }
+    .status-badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: ${badgeColor};
+      background-color: ${badgeBg};
+      border: 1px solid ${badgeBorder};
+      margin-bottom: 16px;
+    }
+    .greeting {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-top: 0;
+      margin-bottom: 14px;
+    }
+    .paragraph {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #94a3b8;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+    .info-card {
+      background-color: #090d16;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 20px;
+      margin: 20px 0;
+    }
+    .info-row {
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .info-label {
+      font-weight: 700;
+      color: #818cf8;
+      display: inline-block;
+      min-width: 130px;
+    }
+    .notice-box {
+      background-color: ${isApproved ? 'rgba(16, 185, 129, 0.08)' : 'rgba(244, 63, 94, 0.08)'};
+      border-left: 4px solid ${badgeColor};
+      border-radius: 8px;
+      padding: 16px;
+      margin: 20px 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: ${isApproved ? '#6ee7b7' : '#fda4af'};
+    }
+    .cta-container {
+      text-align: center;
+      margin: 32px 0 20px 0;
+    }
+    .btn-primary {
+      display: inline-block;
+      background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+      color: #ffffff !important;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 14px 32px;
+      border-radius: 12px;
+      letter-spacing: 0.3px;
+      box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4);
+    }
+    .footer {
+      background-color: #090d16;
+      padding: 24px 32px;
+      border-top: 1px solid #1e293b;
+      text-align: center;
+    }
+    .footer-text {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.5;
+      margin: 0 0 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <div class="header-banner">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td>
+                    <div class="logo-container">
+                      <div class="logo-icon">HL</div>
+                      <div>
+                        <h1 class="brand-title">HireLink</h1>
+                        <div class="brand-subtitle">Appeal & Security Directorate</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td align="right" valign="top">
+                    <span class="status-badge">${isApproved ? 'APPROVED' : 'DENIED'}</span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <div class="body-content">
+              <h3 class="greeting">Dear ${recipientName},</h3>
+              <p class="paragraph">
+                This is an official notice regarding the appeal claim submitted for your application to <strong>${jobTitle}</strong> at <strong>${companyName}</strong>.
+              </p>
+
+              <div class="info-card">
+                <div class="info-row"><span class="info-label">Position:</span> <strong>${jobTitle}</strong></div>
+                <div class="info-row"><span class="info-label">Organization:</span> <strong>${companyName}</strong></div>
+                <div class="info-row"><span class="info-label">Appeal Status:</span> <strong style="color: ${badgeColor};">${isApproved ? 'Approved & Authorized' : 'Denied / Disallowed'}</strong></div>
+                <div class="info-row"><span class="info-label">Reviewing Body:</span> <span>${reviewerRole}</span></div>
+                ${adminNotes ? `<div class="info-row"><span class="info-label">Official Notes:</span> <span style="font-style: italic;">${adminNotes}</span></div>` : ''}
+              </div>
+
+              ${isApproved ? `
+                <div class="notice-box">
+                  <strong>✓ Test Access Unlocked:</strong> Your security flag has been cleared and you are authorized to take/retake your examination. 
+                  <br><br>
+                  <em>⚠️ Important Rule:</em> This authorization is valid for this attempt. If you trigger security flags again during testing, this approval will automatically expire and a new appeal review will be mandatory.
+                </div>
+
+                <div class="cta-container">
+                  <a href="${actionUrl}" class="btn-primary" target="_blank">
+                    Log In to Take Your Assessment Now
+                  </a>
+                </div>
+              ` : `
+                <div class="notice-box">
+                  <strong>⛔ Appeal Denied:</strong> After reviewing the telemetry logs, evidentiary snapshots, and submitted statement, the review committee has affirmed the security flag. Test access remains restricted for this vacancy.
+                </div>
+
+                <div class="cta-container">
+                  <a href="${actionUrl}" class="btn-primary" target="_blank">
+                    View Application Status
+                  </a>
+                </div>
+              `}
+
+              <p class="paragraph" style="font-size: 12px; color: #64748b; margin-top: 24px;">
+                If you have questions regarding this decision, please reach out through the in-app message terminal in your candidate dashboard.
+              </p>
+            </div>
+
+            <div class="footer">
+              <p class="footer-text">
+                <strong style="color: #f8fafc;">HireLink Examination & Proctoring Security System</strong><br>
+                Official notification dispatched to ${recipientEmail} via ndangira.rw
+              </p>
+              <p class="footer-text" style="font-size: 10px; color: #64748b; margin: 0;">
+                © ${new Date().getFullYear()} HireLink. All rights reserved.
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+export interface CoordinatorDirectorEmailParams {
+  recipientEmail: string;
+  recipientName?: string;
+  subject: string;
+  message: string;
+  senderRole?: string;
+  senderName?: string;
+  institutionName?: string;
+  actionUrl?: string;
+}
+
+/**
+ * Generates an official, corporate HTML email template for Coordinator-to-Director communication.
+ */
 export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirectorEmailParams): string {
   const {
     recipientEmail,

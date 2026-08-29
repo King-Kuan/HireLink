@@ -70,7 +70,15 @@
         "idVerified": { "type": "boolean" },
         "idVerifiedBy": { "type": "string" },
         "idVerifiedAt": { "type": "string", "format": "date-time" },
-        "appliedAt": { "type": "string", "format": "date-time" }
+        "appliedAt": { "type": "string", "format": "date-time" },
+        "isFlagged": { "type": "boolean" },
+        "flagReason": { "type": "string" },
+        "flaggedAt": { "type": "string", "format": "date-time" },
+        "flaggedBy": { "type": "string" },
+        "flagApprovalStatus": { "type": "string", "enum": ["pending_appeal", "appeal_submitted", "approved", "denied"] },
+        "appealApproved": { "type": "boolean" },
+        "lastApprovedAt": { "type": "string", "format": "date-time" },
+        "lastApprovedBy": { "type": "string" }
       },
       "required": ["candidateId", "candidateName", "candidateEmail", "stage", "appliedAt"]
     },
@@ -193,17 +201,28 @@
     },
     "Appeal": {
       "title": "Candidate Appeal",
-      "description": "An appeal against a failed exam or psychometric test.",
+      "description": "An appeal against a failed exam, psychometric test, or proctoring security flag.",
       "type": "object",
       "properties": {
         "applicationId": { "type": "string" },
         "candidateId": { "type": "string" },
+        "candidateName": { "type": "string" },
+        "candidateEmail": { "type": "string" },
+        "jobId": { "type": "string" },
+        "jobTitle": { "type": "string" },
+        "companyId": { "type": "string" },
         "relatedTestType": { "type": "string" },
+        "claimCategory": { "type": "string" },
+        "claimReason": { "type": "string" },
+        "evidenceUrl": { "type": "string" },
+        "incidentDate": { "type": "string", "format": "date-time" },
         "submittedAt": { "type": "string", "format": "date-time" },
         "appealDeadline": { "type": "string", "format": "date-time" },
-        "status": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "closed"] },
         "reason": { "type": "string" },
-        "adminNotes": { "type": "string" }
+        "adminNotes": { "type": "string" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "resolvedBy": { "type": "string" }
       }
     },
     "UserAuth": {

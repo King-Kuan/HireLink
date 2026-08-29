@@ -219,6 +219,21 @@ export interface Application {
   educations?: EducationBackground[];
   banned?: boolean;
   banReason?: string;
+  isFlagged?: boolean;
+  flagReason?: string;
+  flaggedAt?: string;
+  flaggedBy?: string;
+  flagStatus?: 'flagged' | 'cleared';
+  flagApprovalStatus?: 'pending_appeal' | 'appeal_submitted' | 'approved' | 'denied';
+  appealApproved?: boolean;
+  appealSubmitted?: boolean;
+  appealId?: string;
+  appealStatus?: 'pending' | 'approved' | 'rejected' | 'closed';
+  appealSubmittedAt?: string;
+  lastApprovedAt?: string;
+  lastApprovedBy?: string;
+  isStopped?: boolean;
+  stoppedReason?: string | null;
 }
 
 export interface ExamQuestion {
@@ -411,6 +426,7 @@ export interface Appeal {
   jobId?: string;
   jobTitle?: string;
   companyId?: string;
+  companyName?: string;
   relatedTestType: 'screening' | 'psychometric' | 'exam';
   claimCategory?: string;
   claimReason?: string;
@@ -421,6 +437,8 @@ export interface Appeal {
   status: 'pending' | 'approved' | 'rejected' | 'closed';
   reason: string;
   adminNotes?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
 }
 
 export interface UpgradeRequest {

@@ -17,7 +17,7 @@ import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
 import InAppNotificationsBanner from './InAppNotificationsBanner';
-import { sendCandidateStatusEmail, sendSystemNotificationEmail } from '../utils/statusNotificationService';
+import { sendCandidateStatusEmail, sendSystemNotificationEmail, sendAppealDecisionEmailNotification } from '../utils/statusNotificationService';
 import { 
   Users, 
   UserPlus, 
@@ -249,44 +249,123 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   // Director Appeal Decision Handler
   const handleDirectorAppealDecision = async (appeal: Appeal, accept: boolean) => {
     try {
+      const decisionStatus = accept ? 'approved' : 'rejected';
+      const adminNoteText = `Decision processed by Director (${loggedInUser?.email || loggedInUser?.name || 'Institutional Director'}) on ${new Date().toLocaleString()}`;
+
       await updateDoc(doc(db, 'appeals', appeal.id), {
-        status: accept ? 'approved' : 'rejected',
-        adminNotes: `Decision processed by Director (${loggedInUser?.email || 'Director'}) on ${new Date().toLocaleDateString()}`
+        status: decisionStatus,
+        adminNotes: adminNoteText,
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: loggedInUser?.email || loggedInUser?.name || 'Director'
       });
 
-      if (accept) {
-        // Find candidate application and restore to 'exam' stage
-        const jobsSnap = await getDocs(collection(db, 'companies', companyId, 'jobs'));
-        for (const jDoc of jobsSnap.docs) {
-          const appsCol = collection(db, 'companies', companyId, 'jobs', jDoc.id, 'applications');
-          const matchedApp = await getDocs(query(appsCol, where('candidateId', '==', appeal.candidateId)));
-          if (!matchedApp.empty) {
-            const appDoc = matchedApp.docs[0];
-            const appData = appDoc.data() as Application;
-            
-            const restoredStage = appeal.relatedTestType === 'psychometric' ? 'psychometric' : 'exam';
-            await updateDoc(doc(db, 'companies', companyId, 'jobs', jDoc.id, 'applications', appDoc.id), {
-              stage: restoredStage,
-              isStopped: false,
-              stoppedReason: null,
-              examScore: null,
-              examPassed: null,
-              appealStatus: 'approved',
-              stageHistory: [
-                ...(appData.stageHistory || []),
-                {
-                  stage: restoredStage,
-                  timestamp: new Date().toISOString(),
-                  note: `Director Appeal Approval: Claim deemed legitimate. Authorized candidate for re-examination.`
-                }
-              ]
-            });
-            break;
+      // Find candidate application across jobs in this company or top level
+      let matchedAppDocId: string | null = null;
+      let matchedJobId: string | null = null;
+      let targetAppData: Application | null = null;
+
+      const jobsSnap = await getDocs(collection(db, 'companies', companyId, 'jobs'));
+      for (const jDoc of jobsSnap.docs) {
+        const appsCol = collection(db, 'companies', companyId, 'jobs', jDoc.id, 'applications');
+        const matchedApp = await getDocs(query(appsCol, where('candidateId', '==', appeal.candidateId)));
+        if (!matchedApp.empty) {
+          matchedAppDocId = matchedApp.docs[0].id;
+          matchedJobId = jDoc.id;
+          targetAppData = matchedApp.docs[0].data() as Application;
+          break;
+        }
+      }
+
+      if (matchedAppDocId && matchedJobId && targetAppData) {
+        if (accept) {
+          const restoredStage = (appeal.relatedTestType === 'psychometric' || targetAppData.stage === 'psychometric' || !targetAppData.examScore) 
+            ? 'psychometric' 
+            : 'exam';
+
+          const updatedAppData: Partial<Application> = {
+            stage: restoredStage,
+            isStopped: false,
+            stoppedReason: undefined,
+            isFlagged: false,
+            flagReason: undefined,
+            flagStatus: 'cleared',
+            flagApprovalStatus: 'approved',
+            appealApproved: true,
+            appealStatus: 'approved',
+            examScore: undefined,
+            examPassed: undefined,
+            stageHistory: [
+              ...(targetAppData.stageHistory || []),
+              {
+                stage: restoredStage,
+                timestamp: new Date().toISOString(),
+                note: `Director Appeal Approval: Claim approved by Institutional Director. Security flag cleared and re-examination authorized.`
+              }
+            ]
+          };
+
+          const cleanUpdated = JSON.parse(JSON.stringify(updatedAppData));
+          await setDoc(doc(db, 'companies', companyId, 'jobs', matchedJobId, 'applications', matchedAppDocId), cleanUpdated, { merge: true });
+          
+          try {
+            await setDoc(doc(db, 'applications', matchedAppDocId), cleanUpdated, { merge: true });
+          } catch (topErr) {
+            console.warn("Top-level applications doc sync:", topErr);
+          }
+        } else {
+          // Appeal Denied / Rejected
+          const updatedAppData: Partial<Application> = {
+            stage: 'rejected',
+            isStopped: true,
+            isFlagged: true,
+            flagStatus: 'flagged',
+            flagApprovalStatus: 'denied',
+            appealApproved: false,
+            appealStatus: 'rejected',
+            stageHistory: [
+              ...(targetAppData.stageHistory || []),
+              {
+                stage: 'rejected',
+                timestamp: new Date().toISOString(),
+                note: `Director Appeal Review: Claim denied by Institutional Director. Flag affirmed and test access remains locked.`
+              }
+            ]
+          };
+
+          const cleanUpdated = JSON.parse(JSON.stringify(updatedAppData));
+          await setDoc(doc(db, 'companies', companyId, 'jobs', matchedJobId, 'applications', matchedAppDocId), cleanUpdated, { merge: true });
+          
+          try {
+            await setDoc(doc(db, 'applications', matchedAppDocId), cleanUpdated, { merge: true });
+          } catch (topErr) {
+            console.warn("Top-level applications doc sync:", topErr);
           }
         }
       }
+
+      // Automated Email Notification to the Candidate
+      const candidateEmail = appeal.candidateEmail || targetAppData?.candidateEmail;
+      const candidateName = appeal.candidateName || targetAppData?.candidateName || 'Candidate';
+      const jobTitle = appeal.jobTitle || targetAppData?.jobTitle || 'Position Assessment';
+      const compName = appeal.companyName || company?.name || 'HireLink Partner';
+
+      if (candidateEmail && candidateEmail.includes('@')) {
+        sendAppealDecisionEmailNotification({
+          recipientEmail: candidateEmail,
+          recipientName: candidateName,
+          jobTitle: jobTitle,
+          companyName: compName,
+          decision: accept ? 'approved' : 'denied',
+          reason: appeal.reason || appeal.claimReason || '',
+          adminNotes: adminNoteText,
+          reviewerRole: 'Institutional Executive Directorate'
+        }).catch(emailErr => console.warn("Background appeal decision email dispatch error:", emailErr));
+      }
+
+      alert(`✓ Appeal claim ${accept ? 'APPROVED' : 'DENIED'}. Application status updated and official decision email dispatched to candidate (${candidateEmail || 'N/A'}).`);
     } catch (e) {
       console.error("Error processing appeal decision:", e);
+      alert("Failed to record appeal decision: " + (e as Error).message);
     }
   };
 

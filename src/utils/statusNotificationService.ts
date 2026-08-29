@@ -126,6 +126,72 @@ export async function sendSystemNotificationEmail(params: SendSystemEmailParams)
   }
 }
 
+export interface SendAppealDecisionEmailParams {
+  recipientEmail: string;
+  recipientName: string;
+  jobTitle: string;
+  companyName: string;
+  decision: 'approved' | 'denied' | 'rejected';
+  reason?: string;
+  adminNotes?: string;
+  actionUrl?: string;
+  reviewerRole?: string;
+}
+
+/**
+ * Triggers an automated email notification to applicants when their appeal / flag approval status is decided (Approved or Denied).
+ */
+export async function sendAppealDecisionEmailNotification(params: SendAppealDecisionEmailParams): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  if (!params.recipientEmail || !params.recipientEmail.includes('@')) {
+    console.warn("Invalid recipient email provided for appeal decision email:", params.recipientEmail);
+    return { success: false, message: "Invalid email address." };
+  }
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
+
+  try {
+    const response = await fetch('/api/send-appeal-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        recipientEmail: params.recipientEmail.trim().toLowerCase(),
+        recipientName: params.recipientName || 'Candidate',
+        jobTitle: params.jobTitle || 'Position Assessment',
+        companyName: params.companyName || 'HireLink Partner',
+        decision: params.decision,
+        reason: params.reason || '',
+        adminNotes: params.adminNotes || '',
+        actionUrl: params.actionUrl || origin,
+        reviewerRole: params.reviewerRole || 'Directorate & Security Board'
+      })
+    });
+
+    const responseText = await response.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      console.warn("Non-JSON response from /api/send-appeal-email:", responseText);
+    }
+
+    if (response.ok && data.success) {
+      console.log(`✓ Appeal decision email (${params.decision}) sent to ${params.recipientEmail}`);
+      return { success: true, message: data.message || 'Appeal decision email sent.' };
+    } else {
+      console.warn(`⚠️ Could not send appeal decision email: ${data.error || 'Server error'}`);
+      return { success: false, message: data.error || 'Email dispatch failed' };
+    }
+  } catch (err: any) {
+    console.warn("Network error calling /api/send-appeal-email:", err?.message || err);
+    return { success: false, message: 'Network error during appeal email dispatch' };
+  }
+}
+
 export interface SendCoordinatorEmailParams {
   recipientEmail: string;
   recipientName?: string;

@@ -7,7 +7,8 @@ import {
   generatePasswordResetEmailHtml, 
   generateCandidateStatusEmailHtml, 
   generateSystemNotificationEmailHtml,
-  generateCoordinatorDirectorEmailHtml
+  generateCoordinatorDirectorEmailHtml,
+  generateAppealDecisionEmailHtml
 } from './src/utils/emailTemplate.js';
 
 const app = express();
@@ -422,6 +423,102 @@ app.post('/api/send-coordinator-email', async (req, res) => {
     });
   }
 });
+
+// API Route: Send Appeal Decision Email (Approved / Denied)
+app.post('/api/send-appeal-email', async (req, res) => {
+  try {
+    const { recipientEmail, recipientName, jobTitle, companyName, decision, reason, adminNotes, actionUrl, reviewerRole } = req.body;
+
+    if (!recipientEmail || !decision) {
+      return res.status(400).json({
+        error: 'Missing required parameters: recipientEmail or decision'
+      });
+    }
+
+    const emailHtml = generateAppealDecisionEmailHtml({
+      recipientEmail,
+      recipientName: recipientName || 'Candidate',
+      jobTitle: jobTitle || 'Position Assessment',
+      companyName: companyName || 'HireLink Partner',
+      decision,
+      reason: reason || '',
+      adminNotes: adminNotes || '',
+      actionUrl: actionUrl || 'https://ndangira.rw',
+      reviewerRole: reviewerRole || 'Directorate & Security Board'
+    });
+
+    const resend = getResendClient();
+
+    if (!resend) {
+      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
+      return res.json({
+        success: true,
+        simulated: true,
+        message: `Appeal decision notification (${decision}) recorded for ${recipientEmail}. (Resend API Key not set)`
+      });
+    }
+
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Appeals Directorate <appeals@ndangira.rw>';
+    const isApproved = decision === 'approved';
+    const emailSubject = `HireLink • Appeal Request ${isApproved ? 'Approved - Test Unlocked' : 'Denied'}`;
+    const textContent = `Dear ${recipientName || 'Candidate'},\n\nYour appeal claim for "${jobTitle || 'Position'}" at ${companyName || 'HireLink Partner'} has been ${decision.toUpperCase()}.\n\nReviewer: ${reviewerRole || 'Directorate'}\nNotes: ${adminNotes || reason || 'Reviewed by committee'}\n\n${isApproved ? 'Your security flag has been cleared and you may now log in to take your assessment.' : 'Your security flag has been affirmed and test access remains restricted.'}\n\nPlease sign in to your HireLink dashboard at ${actionUrl || 'https://ndangira.rw'}.\n\nHireLink Appeals & Security Directorate`;
+
+    let response: any;
+    try {
+      response = await resend.emails.send({
+        from: fromEmail,
+        to: [recipientEmail],
+        replyTo: 'support@ndangira.rw',
+        subject: emailSubject,
+        html: emailHtml,
+        text: textContent
+      });
+
+      if (response.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+        console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", response.error.message);
+        response = await resend.emails.send({
+          from: 'HireLink Appeals <onboarding@resend.dev>',
+          to: [recipientEmail],
+          replyTo: 'support@ndangira.rw',
+          subject: emailSubject,
+          html: emailHtml,
+          text: textContent
+        });
+      }
+    } catch (sdkErr: any) {
+      console.warn("⚠️ Resend SDK exception sending appeal decision email:", sdkErr?.message || sdkErr);
+      return res.json({
+        success: true,
+        simulated: true,
+        message: `Appeal decision notification (${decision}) recorded for ${recipientEmail}.`
+      });
+    }
+
+    if (response && response.error) {
+      console.warn("⚠️ Resend API notice sending appeal email:", response.error.message);
+      return res.json({
+        success: true,
+        simulated: true,
+        message: `Appeal decision notification (${decision}) logged to registry.`
+      });
+    }
+
+    console.log(`✓ Appeal decision email (${decision}) dispatched via Resend to ${recipientEmail}:`, response?.data);
+
+    return res.json({
+      success: true,
+      message: `Appeal decision email (${decision}) sent to ${recipientEmail}.`
+    });
+  } catch (error: any) {
+    console.error("Error handling appeal email request:", error);
+    return res.json({
+      success: true,
+      simulated: true,
+      message: `Appeal decision email request logged for ${req.body.recipientEmail || 'candidate'}.`
+    });
+  }
+});
+
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
