@@ -6,6 +6,8 @@
  * without network dependencies, CORS hurdles, or iframe download restrictions.
  */
 
+import masterLogoImg from '../assets/images/hirelink_master_logo_1787744666635.jpg';
+
 export interface LogoAssetSpec {
   id: string;
   name: string;
@@ -525,6 +527,19 @@ export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
 ];
 
 /**
+ * Loads the authentic Master Logo image into an HTMLImageElement safely
+ */
+export function loadMasterImage(): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = (err) => reject(new Error('Failed to load Master Logo image: ' + String(err)));
+    img.src = masterLogoImg;
+  });
+}
+
+/**
  * Loads an SVG string into a temporary HTMLImageElement safely via Blob ObjectURL
  */
 export function loadSvgImage(svgString: string): Promise<HTMLImageElement> {
@@ -545,6 +560,37 @@ export function loadSvgImage(svgString: string): Promise<HTMLImageElement> {
 
     img.src = url;
   });
+}
+
+/**
+ * Paints the Master Logo image onto an off-screen HTML5 Canvas scaled to exact target dimensions
+ */
+export async function rasterizeMasterToCanvas(
+  targetWidth: number,
+  targetHeight: number,
+  backgroundColor?: string
+): Promise<HTMLCanvasElement> {
+  const img = await loadMasterImage();
+  const canvas = document.createElement('canvas');
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Failed to create 2D canvas context');
+  }
+
+  // Smooth rasterization filtering
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  if (backgroundColor) {
+    ctx.fillStyle = backgroundColor;
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+  }
+
+  ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+  return canvas;
 }
 
 /**
@@ -580,6 +626,17 @@ export async function rasterizeSvgToCanvas(
 }
 
 /**
+ * Extracts a high-quality PNG Data URL from Master Logo image
+ */
+export async function rasterizeMasterToPngDataUrl(
+  width: number,
+  height: number
+): Promise<string> {
+  const canvas = await rasterizeMasterToCanvas(width, height);
+  return canvas.toDataURL('image/png');
+}
+
+/**
  * Extracts a high-quality PNG Data URL from SVG
  */
 export async function rasterizeSvgToPngDataUrl(
@@ -592,7 +649,35 @@ export async function rasterizeSvgToPngDataUrl(
 }
 
 /**
- * Extracts a high-quality Blob for any format (PNG, JPEG, WebP)
+ * Extracts a high-quality Blob for any format (PNG, JPEG, WebP) using the authentic Master Logo
+ */
+export async function rasterizeMasterToBlob(
+  width: number,
+  height: number,
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' = 'image/png',
+  quality = 0.95,
+  backgroundColor?: string
+): Promise<Blob> {
+  const bg = mimeType === 'image/jpeg' ? (backgroundColor || '#FFFFFF') : backgroundColor;
+  const canvas = await rasterizeMasterToCanvas(width, height, bg);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error(`Failed to convert canvas to ${mimeType} blob`));
+        }
+      },
+      mimeType,
+      quality
+    );
+  });
+}
+
+/**
+ * Extracts a high-quality Blob for any format (PNG, JPEG, WebP) from SVG
  */
 export async function rasterizeSvgToBlob(
   svgString: string,
@@ -621,22 +706,20 @@ export async function rasterizeSvgToBlob(
 }
 
 /**
- * Client-Side Binary Multi-Resolution Windows ICO Generator
+ * Client-Side Binary Multi-Resolution Windows ICO Generator using authentic Master Logo
  * Packs 16x16, 32x32, 48x48 PNG frames into a standardized Windows ICONDIR resource Blob
  */
-export async function generateIcoBlobFromSvg(svgString: string): Promise<Blob> {
+export async function generateIcoBlobFromMaster(): Promise<Blob> {
   const sizes = [16, 32, 48, 64];
   const pngBuffers: { size: number; bytes: Uint8Array }[] = [];
 
   for (const s of sizes) {
-    const blob = await rasterizeSvgToBlob(svgString, s, s, 'image/png');
+    const blob = await rasterizeMasterToBlob(s, s, 'image/png');
     const arrayBuffer = await blob.arrayBuffer();
     pngBuffers.push({ size: s, bytes: new Uint8Array(arrayBuffer) });
   }
 
   // Calculate ICO Header & Directory Size
-  // ICONDIR = 6 bytes (idReserved: 2, idType: 2, idCount: 2)
-  // ICONDIRENTRY = 16 bytes each
   const count = pngBuffers.length;
   const headerSize = 6 + count * 16;
   let totalSize = headerSize;
@@ -675,6 +758,10 @@ export async function generateIcoBlobFromSvg(svgString: string): Promise<Blob> {
   return new Blob([icoBuffer], { type: 'image/x-icon' });
 }
 
+export async function generateIcoBlobFromSvg(svgString: string): Promise<Blob> {
+  return generateIcoBlobFromMaster();
+}
+
 /**
  * Triggers a programmatic client-side download with zero network dependency
  */
@@ -708,42 +795,62 @@ export function triggerClientDownload(blobOrUrl: Blob | string, filename: string
  * Master exporter controller for any format in BRAND_ASSET_SPECS
  */
 export async function exportBrandAsset(spec: LogoAssetSpec): Promise<void> {
-  const svgSource = spec.id === 'og-banner-1200x630'
-    ? MASTER_OG_BANNER_SVG
-    : spec.isLockup 
-      ? MASTER_HORIZONTAL_LOCKUP_SVG 
-      : spec.transparent 
-        ? MASTER_TRANSPARENT_SVG 
-        : MASTER_HIRELINK_SVG;
+  // First attempt to fetch the pre-built pristine static asset file
+  const staticPath = spec.filename.startsWith('favicon.') || spec.filename.startsWith('logo.') || spec.filename.startsWith('og-image.')
+    ? `/${spec.filename}`
+    : `/Logos/${spec.filename}`;
+
+  try {
+    const response = await fetch(staticPath, { method: 'HEAD' });
+    if (response.ok) {
+      triggerClientDownload(staticPath, spec.filename);
+      return;
+    }
+  } catch {
+    // Fall back to live client-side canvas generation
+  }
+
+  if (spec.format === 'SVG') {
+    const svgSource = spec.id === 'og-banner-1200x630'
+      ? MASTER_OG_BANNER_SVG
+      : spec.isLockup 
+        ? MASTER_HORIZONTAL_LOCKUP_SVG 
+        : spec.transparent 
+          ? MASTER_TRANSPARENT_SVG 
+          : MASTER_HIRELINK_SVG;
+    const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
+    triggerClientDownload(blob, spec.filename);
+    return;
+  }
+
+  if (spec.format === 'ICO') {
+    const icoBlob = await generateIcoBlobFromMaster();
+    triggerClientDownload(icoBlob, spec.filename);
+    return;
+  }
+
+  if (spec.id === 'og-banner-1200x630' || spec.id === 'og-banner-jpg') {
+    // Generate OG banner from SVG/Canvas or static path
+    triggerClientDownload('/Logos/HireLink-OG-Banner-1200x630.png', spec.filename);
+    return;
+  }
 
   switch (spec.format) {
-    case 'SVG': {
-      const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
-      triggerClientDownload(blob, spec.filename);
-      break;
-    }
-
-    case 'ICO': {
-      const icoBlob = await generateIcoBlobFromSvg(svgSource);
-      triggerClientDownload(icoBlob, spec.filename);
-      break;
-    }
-
     case 'JPEG': {
-      const jpegBlob = await rasterizeSvgToBlob(svgSource, spec.width, spec.height, 'image/jpeg', 0.95, '#FFFFFF');
+      const jpegBlob = await rasterizeMasterToBlob(spec.width, spec.height, 'image/jpeg', 0.95, '#FFFFFF');
       triggerClientDownload(jpegBlob, spec.filename);
       break;
     }
 
     case 'WebP': {
-      const webpBlob = await rasterizeSvgToBlob(svgSource, spec.width, spec.height, 'image/webp', 0.95);
+      const webpBlob = await rasterizeMasterToBlob(spec.width, spec.height, 'image/webp', 0.95);
       triggerClientDownload(webpBlob, spec.filename);
       break;
     }
 
     case 'PNG':
     default: {
-      const pngBlob = await rasterizeSvgToBlob(svgSource, spec.width, spec.height, 'image/png');
+      const pngBlob = await rasterizeMasterToBlob(spec.width, spec.height, 'image/png');
       triggerClientDownload(pngBlob, spec.filename);
       break;
     }
@@ -754,36 +861,30 @@ export async function exportBrandAsset(spec: LogoAssetSpec): Promise<void> {
  * Generates an instant high-resolution Data URL preview for the live inspector
  */
 export async function getLiveAssetPreviewDataUrl(spec: LogoAssetSpec): Promise<string> {
-  const svgSource = spec.id === 'og-banner-1200x630'
-    ? MASTER_OG_BANNER_SVG
-    : spec.isLockup 
-      ? MASTER_HORIZONTAL_LOCKUP_SVG 
-      : spec.transparent 
-        ? MASTER_TRANSPARENT_SVG 
-        : MASTER_HIRELINK_SVG;
-
   if (spec.format === 'SVG') {
+    const svgSource = spec.id === 'og-banner-1200x630'
+      ? MASTER_OG_BANNER_SVG
+      : spec.isLockup 
+        ? MASTER_HORIZONTAL_LOCKUP_SVG 
+        : spec.transparent 
+          ? MASTER_TRANSPARENT_SVG 
+          : MASTER_HIRELINK_SVG;
     const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
     return URL.createObjectURL(blob);
   }
 
-  // Generate a responsive preview canvas (capped at 1024 for fluid memory)
-  const previewDim = Math.min(Math.max(spec.width, 300), 1024);
-  const ratio = spec.height / spec.width;
-  const targetH = Math.round(previewDim * ratio);
+  if (spec.id.includes('og-banner')) {
+    return '/Logos/HireLink-OG-Banner-1200x630.png';
+  }
 
-  return rasterizeSvgToPngDataUrl(svgSource, previewDim, targetH);
+  return masterLogoImg;
 }
 
 // In-Memory Raster Cache to eliminate re-computation and provide instant synchronous fallback
 const RASTER_DATA_URL_CACHE = new Map<string, string>();
 
 /**
- * Universal SVG-to-Raster helper function adhering to strict HTML5 Canvas rendering pipeline:
- * Wraps raw SVG source in a standardized Blob with type: 'image/svg+xml;charset=utf-8',
- * instantiates a temporary HTMLImageElement via object URL,
- * paints onto an off-screen HTML5 Canvas scaled to exact target dimensions,
- * and extracts the real raster data using canvas.toDataURL('image/png') or canvas.toDataURL('image/jpeg').
+ * Universal SVG-to-Raster helper function adhering to strict HTML5 Canvas rendering pipeline
  */
 export async function getRasterizedDataUrl(
   type: 'og-banner' | 'logo' | 'transparent' | 'lockup',
@@ -791,25 +892,25 @@ export async function getRasterizedDataUrl(
   height?: number,
   mimeType: 'image/png' | 'image/jpeg' = 'image/png'
 ): Promise<string> {
-  const defaultDims: Record<string, { w: number; h: number; svg: string; bg?: string }> = {
-    'og-banner': { w: 1200, h: 630, svg: MASTER_OG_BANNER_SVG, bg: '#090D16' },
-    'logo': { w: 1024, h: 1024, svg: MASTER_HIRELINK_SVG, bg: '#FFFFFF' },
-    'transparent': { w: 1024, h: 1024, svg: MASTER_TRANSPARENT_SVG },
-    'lockup': { w: 1200, h: 360, svg: MASTER_HORIZONTAL_LOCKUP_SVG }
-  };
+  if (type === 'og-banner') {
+    return '/Logos/HireLink-OG-Banner-1200x630.png';
+  }
 
-  const config = defaultDims[type] || defaultDims['logo'];
-  const targetW = width || config.w;
-  const targetH = height || config.h;
+  const targetW = width || 1024;
+  const targetH = height || 1024;
   const cacheKey = `${type}_${targetW}x${targetH}_${mimeType}`;
 
   if (RASTER_DATA_URL_CACHE.has(cacheKey)) {
     return RASTER_DATA_URL_CACHE.get(cacheKey)!;
   }
 
-  const canvas = await rasterizeSvgToCanvas(config.svg, targetW, targetH, config.bg);
-  const dataUrl = canvas.toDataURL(mimeType, 0.95);
-  RASTER_DATA_URL_CACHE.set(cacheKey, dataUrl);
-  return dataUrl;
+  try {
+    const canvas = await rasterizeMasterToCanvas(targetW, targetH, mimeType === 'image/jpeg' ? '#FFFFFF' : undefined);
+    const dataUrl = canvas.toDataURL(mimeType, 0.95);
+    RASTER_DATA_URL_CACHE.set(cacheKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return masterLogoImg;
+  }
 }
 
