@@ -23,207 +23,60 @@ export interface LogoAssetSpec {
   isLockup?: boolean;
 }
 
+// Master Favicon Vector SVG
+export const MASTER_FAVICON_SVG = `<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 480 480" width="480" height="480" xmlns="http://www.w3.org/2000/svg">
+  <title>HireLink Favicon</title>
+  <image href="/Logos/HireLink-Logo-Transparent.png" x="0" y="0" width="480" height="480" />
+</svg>`;
+
 // Master Square Vector Logo (Pristine, 100% compliant XML)
 export const MASTER_HIRELINK_SVG = `<?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 100 100" width="1000" height="1000" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="hl-grad-primary" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="50%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#06B6D4" />
-    </linearGradient>
-    <linearGradient id="hl-grad-accent" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#10B981" />
-      <stop offset="100%" stop-color="#F59E0B" />
-    </linearGradient>
-  </defs>
-
-  <!-- Background Base Canvas -->
-  <rect width="100" height="100" rx="22" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
-
-  <!-- Palace Crown Apex Node -->
-  <polygon points="50,14 62,30 38,30" fill="url(#hl-grad-accent)" />
-  <circle cx="50" cy="14" r="3.2" fill="#F59E0B" />
-
-  <!-- Dynamic Interlocking 'H' & 'L' Gateway Links -->
-  <!-- Left Vertical Pillar (H-Left) -->
-  <rect x="22" y="28" width="10" height="44" rx="5" fill="url(#hl-grad-primary)" />
-  
-  <!-- Right Vertical Pillar (H-Right / L-Upright) -->
-  <rect x="68" y="28" width="10" height="34" rx="5" fill="url(#hl-grad-primary)" />
-
-  <!-- Horizontal Bridge / Infinite Dynamic Link -->
-  <path 
-    d="M 27 50 C 38 42, 62 58, 73 50" 
-    stroke="url(#hl-grad-accent)" 
-    stroke-width="7" 
-    stroke-linecap="round" 
-    fill="none" 
-  />
-
-  <!-- Base Foundation (L-Base Platform & Palace Steps) -->
-  <path 
-    d="M 68 56 L 68 67 C 68 70, 71 72, 74 72 L 82 72" 
-    stroke="url(#hl-grad-primary)" 
-    stroke-width="8" 
-    stroke-linecap="round" 
-    fill="none" 
-  />
-
-  <!-- Grounding Base Architectural Bar -->
-  <rect x="18" y="77" width="64" height="6" rx="3" fill="url(#hl-grad-primary)" opacity="0.9" />
-
-  <!-- Precision Status Nodes -->
-  <circle cx="27" cy="33" r="3" fill="#10B981" />
-  <circle cx="73" cy="33" r="3" fill="#60A5FA" />
-  <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.5" />
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <title>HireLink Master Logo - The Palace Tech House</title>
+  <rect width="1024" height="1024" fill="#FFFFFF" />
+  <image href="/Logos/HireLink-Logo-1024x1024.png" x="0" y="0" width="1024" height="1024" />
 </svg>`;
 
 // Master Transparent Square Vector Logo
 export const MASTER_TRANSPARENT_SVG = `<?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 100 100" width="1000" height="1000" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="hl-t-primary" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="50%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#06B6D4" />
-    </linearGradient>
-    <linearGradient id="hl-t-accent" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#10B981" />
-      <stop offset="100%" stop-color="#F59E0B" />
-    </linearGradient>
-  </defs>
-
-  <!-- Palace Crown Apex Node -->
-  <polygon points="50,14 62,30 38,30" fill="url(#hl-t-accent)" />
-  <circle cx="50" cy="14" r="3.2" fill="#F59E0B" />
-
-  <!-- Dynamic Interlocking 'H' & 'L' Gateway Links -->
-  <rect x="22" y="28" width="10" height="44" rx="5" fill="url(#hl-t-primary)" />
-  <rect x="68" y="28" width="10" height="34" rx="5" fill="url(#hl-t-primary)" />
-  <path d="M 27 50 C 38 42, 62 58, 73 50" stroke="url(#hl-t-accent)" stroke-width="7" stroke-linecap="round" fill="none" />
-  <path d="M 68 56 L 68 67 C 68 70, 71 72, 74 72 L 82 72" stroke="url(#hl-t-primary)" stroke-width="8" stroke-linecap="round" fill="none" />
-  <rect x="18" y="77" width="64" height="6" rx="3" fill="url(#hl-t-primary)" opacity="0.9" />
-  <circle cx="27" cy="33" r="3" fill="#10B981" />
-  <circle cx="73" cy="33" r="3" fill="#60A5FA" />
-  <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.5" />
+<svg viewBox="0 0 480 480" width="480" height="480" xmlns="http://www.w3.org/2000/svg">
+  <title>HireLink Transparent Master Emblem</title>
+  <image href="/Logos/HireLink-Logo-Transparent.png" x="0" y="0" width="480" height="480" />
 </svg>`;
 
 // Master Horizontal Lockup Vector SVG
 export const MASTER_HORIZONTAL_LOCKUP_SVG = `<?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 500 120" width="1000" height="240" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1200 360" width="1200" height="360" xmlns="http://www.w3.org/2000/svg">
+  <title>HireLink Horizontal Brand Lockup</title>
   <defs>
-    <linearGradient id="lockup-hl-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="50%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#06B6D4" />
-    </linearGradient>
-    <linearGradient id="lockup-hl-accent" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#10B981" />
-      <stop offset="100%" stop-color="#F59E0B" />
+    <linearGradient id="hl-text-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#09142E" />
+      <stop offset="100%" stop-color="#142852" />
     </linearGradient>
   </defs>
-
-  <!-- Background Base Container -->
-  <rect width="500" height="120" rx="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2" />
-
-  <!-- Left Icon Mark -->
-  <g transform="translate(20, 15) scale(0.9)">
-    <rect width="100" height="100" rx="22" fill="#0F172A" />
-    <polygon points="50,14 62,30 38,30" fill="url(#lockup-hl-accent)" />
-    <circle cx="50" cy="14" r="3.2" fill="#F59E0B" />
-    <rect x="22" y="28" width="10" height="44" rx="5" fill="url(#lockup-hl-grad)" />
-    <rect x="68" y="28" width="10" height="34" rx="5" fill="url(#lockup-hl-grad)" />
-    <path d="M 27 50 C 38 42, 62 58, 73 50" stroke="url(#lockup-hl-accent)" stroke-width="7" stroke-linecap="round" fill="none" />
-    <path d="M 68 56 L 68 67 C 68 70, 71 72, 74 72 L 82 72" stroke="url(#lockup-hl-grad)" stroke-width="8" stroke-linecap="round" fill="none" />
-    <rect x="18" y="77" width="64" height="6" rx="3" fill="url(#lockup-hl-grad)" opacity="0.9" />
-    <circle cx="27" cy="33" r="3" fill="#10B981" />
-    <circle cx="73" cy="33" r="3" fill="#60A5FA" />
-    <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.5" />
+  
+  <!-- Left Master Emblem Mark -->
+  <g transform="translate(40, 20)">
+    <image href="/Logos/HireLink-Logo-Transparent.png" x="0" y="0" width="320" height="320" />
   </g>
 
-  <!-- Wordmark & Subtitle -->
-  <text x="135" y="62" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="40" fill="#0F172A" letter-spacing="-1">HireLink</text>
-  
-  <!-- Proctor Pill Badge -->
-  <rect x="315" y="32" width="84" height="26" rx="8" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.5" />
-  <text x="357" y="49" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="11" fill="#4338CA" text-anchor="middle" letter-spacing="1">PROCTOR</text>
-
-  <!-- Subtitle -->
-  <text x="137" y="86" font-family="ui-monospace, monospace" font-weight="700" font-size="12" fill="#64748B" letter-spacing="2">THE PALACE TECH HOUSE</text>
+  <!-- Right Geometric Typographic Lockup -->
+  <g transform="translate(400, 110)">
+    <text x="0" y="90" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="118" fill="url(#hl-text-grad)" letter-spacing="1.5">HIRELINK</text>
+    
+    <g transform="translate(4, 138)">
+      <line x1="0" y1="-8" x2="60" y2="-8" stroke="#09142E" stroke-width="2.5" stroke-linecap="round" />
+      <text x="75" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="24" fill="#09142E" letter-spacing="4.5">THE PALACE TECH HOUSE</text>
+      <line x1="495" y1="-8" x2="555" y2="-8" stroke="#09142E" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  </g>
 </svg>`;
 
 // Master Social Media 1200x630 Open Graph (OG) Card (WhatsApp, LinkedIn, Twitter, Facebook)
 export const MASTER_OG_BANNER_SVG = `<?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1200 630" width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="og-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090D16" />
-      <stop offset="50%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#1E1B4B" />
-    </linearGradient>
-    <linearGradient id="og-grad-primary" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="50%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#06B6D4" />
-    </linearGradient>
-    <linearGradient id="og-grad-accent" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#10B981" />
-      <stop offset="100%" stop-color="#F59E0B" />
-    </linearGradient>
-    <linearGradient id="og-glow" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.35" />
-      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0" />
-    </linearGradient>
-  </defs>
-
-  <rect width="1200" height="630" fill="url(#og-bg)" />
-  <circle cx="200" cy="180" r="320" fill="url(#og-glow)" filter="blur(60px)" />
-  <circle cx="1050" cy="450" r="260" fill="#06B6D4" fill-opacity="0.12" filter="blur(70px)" />
-  <circle cx="850" cy="120" r="220" fill="#10B981" fill-opacity="0.10" filter="blur(60px)" />
-
-  <rect x="30" y="30" width="1140" height="570" rx="32" fill="none" stroke="#334155" stroke-width="2" stroke-opacity="0.6" />
-
-  <g transform="translate(100, 155) scale(3.2)">
-    <rect width="100" height="100" rx="22" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
-    <polygon points="50,14 62,30 38,30" fill="url(#og-grad-accent)" />
-    <circle cx="50" cy="14" r="3.2" fill="#F59E0B" />
-    <rect x="22" y="28" width="10" height="44" rx="5" fill="url(#og-grad-primary)" />
-    <rect x="68" y="28" width="10" height="34" rx="5" fill="url(#og-grad-primary)" />
-    <path d="M 27 50 C 38 42, 62 58, 73 50" stroke="url(#og-grad-accent)" stroke-width="7" stroke-linecap="round" fill="none" />
-    <path d="M 68 56 L 68 67 C 68 70, 71 72, 74 72 L 82 72" stroke="url(#og-grad-primary)" stroke-width="8" stroke-linecap="round" fill="none" />
-    <rect x="18" y="77" width="64" height="6" rx="3" fill="url(#og-grad-primary)" opacity="0.9" />
-    <circle cx="27" cy="33" r="3" fill="#10B981" />
-    <circle cx="73" cy="33" r="3" fill="#60A5FA" />
-    <circle cx="50" cy="50" r="3.5" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.5" />
-  </g>
-
-  <g transform="translate(480, 160)">
-    <rect x="0" y="0" width="310" height="36" rx="10" fill="#1E293B" stroke="#475569" stroke-width="1" />
-    <circle cx="18" cy="18" r="5" fill="#10B981" />
-    <text x="34" y="23" font-family="ui-monospace, monospace" font-weight="700" font-size="13" fill="#94A3B8" letter-spacing="2">THE PALACE TECH HOUSE</text>
-
-    <text x="0" y="105" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="76" fill="#FFFFFF" letter-spacing="-2">HireLink</text>
-    
-    <text x="0" y="165" font-family="system-ui, -apple-system, sans-serif" font-weight="600" font-size="26" fill="#CBD5E1">
-      Global Recruitment &amp; AI Proctoring Hub
-    </text>
-
-    <text x="0" y="210" font-family="system-ui, -apple-system, sans-serif" font-weight="400" font-size="18" fill="#94A3B8">
-      Verified talent matching, continuous anti-cheat telemetry &amp; hiring.
-    </text>
-
-    <g transform="translate(0, 255)">
-      <rect x="0" y="0" width="165" height="42" rx="21" fill="#312E81" stroke="#4338CA" stroke-width="1.5" />
-      <text x="82" y="26" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="14" fill="#A5B4FC" text-anchor="middle">✓ Verified Talent</text>
-
-      <rect x="180" y="0" width="175" height="42" rx="21" fill="#064E3B" stroke="#047857" stroke-width="1.5" />
-      <text x="267" y="26" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="14" fill="#6EE7B7" text-anchor="middle">🛡 AI Proctoring</text>
-
-      <rect x="370" y="0" width="160" height="42" rx="21" fill="#451A03" stroke="#B45309" stroke-width="1.5" />
-      <text x="450" y="26" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="14" fill="#FCD34D" text-anchor="middle">⚡ Fast-Track</text>
-    </g>
-  </g>
+  <image href="/Logos/HireLink-OG-Banner-1200x630.png" x="0" y="0" width="1200" height="630" />
 </svg>`;
 
 export const BRAND_ASSET_SPECS: LogoAssetSpec[] = [
@@ -813,11 +666,13 @@ export async function exportBrandAsset(spec: LogoAssetSpec): Promise<void> {
   if (spec.format === 'SVG') {
     const svgSource = spec.id === 'og-banner-1200x630'
       ? MASTER_OG_BANNER_SVG
-      : spec.isLockup 
-        ? MASTER_HORIZONTAL_LOCKUP_SVG 
-        : spec.transparent 
-          ? MASTER_TRANSPARENT_SVG 
-          : MASTER_HIRELINK_SVG;
+      : spec.id.includes('favicon')
+        ? MASTER_FAVICON_SVG
+        : spec.isLockup 
+          ? MASTER_HORIZONTAL_LOCKUP_SVG 
+          : spec.transparent 
+            ? MASTER_TRANSPARENT_SVG 
+            : MASTER_HIRELINK_SVG;
     const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
     triggerClientDownload(blob, spec.filename);
     return;
@@ -864,17 +719,23 @@ export async function getLiveAssetPreviewDataUrl(spec: LogoAssetSpec): Promise<s
   if (spec.format === 'SVG') {
     const svgSource = spec.id === 'og-banner-1200x630'
       ? MASTER_OG_BANNER_SVG
-      : spec.isLockup 
-        ? MASTER_HORIZONTAL_LOCKUP_SVG 
-        : spec.transparent 
-          ? MASTER_TRANSPARENT_SVG 
-          : MASTER_HIRELINK_SVG;
+      : spec.id.includes('favicon')
+        ? MASTER_FAVICON_SVG
+        : spec.isLockup 
+          ? MASTER_HORIZONTAL_LOCKUP_SVG 
+          : spec.transparent 
+            ? MASTER_TRANSPARENT_SVG 
+            : MASTER_HIRELINK_SVG;
     const blob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
     return URL.createObjectURL(blob);
   }
 
   if (spec.id.includes('og-banner')) {
     return '/Logos/HireLink-OG-Banner-1200x630.png';
+  }
+
+  if (spec.id.includes('favicon') || spec.transparent) {
+    return '/Logos/HireLink-Logo-Transparent.png';
   }
 
   return masterLogoImg;
