@@ -14,6 +14,13 @@ interface FaceTrackerOverlayProps {
     statusMessage: string;
     isMultiFace: boolean;
   }) => void;
+  prohibitedObjects?: Array<{
+    type: string;
+    label: string;
+    box: { x: number; y: number; w: number; h: number };
+    confidence: number;
+    description: string;
+  }>;
   showHUD?: boolean;
   className?: string;
 }
@@ -23,6 +30,7 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
   isExamActive = false,
   onViolation,
   onVisionUpdate,
+  prohibitedObjects = [],
   showHUD = true,
   className = '',
 }) => {
@@ -232,6 +240,29 @@ export const FaceTrackerOverlay: React.FC<FaceTrackerOverlayProps> = ({
             ctx.fillStyle = '#ffffff';
             ctx.font = 'bold 10px sans-serif';
             ctx.fillText(`UNAUTHORIZED #${i + 1}`, fx + 6, Math.max(12, fy - 7));
+          }
+        }
+
+        // Draw prohibited electronic objects (smartphones, 2nd computers, tablets)
+        if (prohibitedObjects && prohibitedObjects.length > 0) {
+          for (const obj of prohibitedObjects) {
+            const ox = (obj.box.x / 320) * displayW;
+            const oy = (obj.box.y / 240) * displayH;
+            const ow = Math.max(40, (obj.box.w / 320) * displayW);
+            const oh = Math.max(40, (obj.box.h / 240) * displayH);
+
+            ctx.strokeStyle = '#e11d48';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(ox, oy, ow, oh);
+            ctx.setLineDash([]);
+
+            const labelWidth = Math.max(160, ow);
+            ctx.fillStyle = '#e11d48';
+            ctx.fillRect(ox, Math.max(0, oy - 22), labelWidth, 22);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.fillText(`🚨 PROHIBITED: ${obj.label.toUpperCase()}`, ox + 5, Math.max(14, oy - 7));
           }
         }
       }

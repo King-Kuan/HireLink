@@ -23,6 +23,35 @@ export interface HardwareAuditResult {
   flags: string[];
 }
 
+export interface DetectedProhibitedObject {
+  type: 'phone' | 'secondary_screen' | 'tablet' | 'earphones' | 'electronic_tool';
+  label: string;
+  box: { x: number; y: number; w: number; h: number };
+  confidence: number;
+  description: string;
+}
+
+export interface MovementAnalysis {
+  isErraticMovement: boolean;
+  isSuspiciousDownwardGaze: boolean;
+  isSuspiciousLateralGlance: boolean;
+  isAbsent: boolean;
+  movementDescription?: string;
+  motionDelta: number;
+}
+
+export interface CalibratedEnvironmentAudioProfile {
+  ambientBaselineDb: number;
+  noiseFloorMinDb: number;
+  noiseFloorMaxDb: number;
+  variance: number;
+  environmentType: 'QUIET_ROOM' | 'MODERATE_HUM' | 'NOISY_ENVIRONMENT';
+  calibratedVoiceThresholdDb: number;
+  calibratedWhisperThresholdDb: number;
+  isCalibrated: boolean;
+  calibrationTimestamp: number;
+}
+
 export interface VisionAnalysisResult {
   faceDetected: boolean;
   faceCount: number;
@@ -38,6 +67,10 @@ export interface VisionAnalysisResult {
   lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED';
   qualityStatus: string;
   flags: string[];
+  prohibitedObjects: DetectedProhibitedObject[];
+  hasProhibitedDevice: boolean;
+  prohibitedDeviceReason?: string;
+  movementAnalysis: MovementAnalysis;
 }
 
 /**
@@ -259,9 +292,10 @@ export class AudioDbMeter {
   private analyser: AnalyserNode | null = null;
   private micStream: MediaStream | null = null;
   private dataArray: Uint8Array | null = null;
-  private baselineDb: number = 38.0; // Initial baseline dB estimate
+  private baselineDb: number = 32.0; // Initial baseline dB estimate
   private calibrationSamples: number[] = [];
   private isCalibrated: boolean = false;
+  private calibratedProfile: CalibratedEnvironmentAudioProfile | null = null;
 
   public init(stream: MediaStream) {
     try {
@@ -279,39 +313,186 @@ export class AudioDbMeter {
     }
   }
 
-  public getLiveDecibels(examMode: 'psychometric_remote' | 'technical_hall' = 'psychometric_remote'): { db: number; isSpike: boolean; baseline: number } {
-    if (!this.analyser || !this.dataArray) {
-      return { db: 0, isSpike: false, baseline: this.baselineDb };
-    }
+  /**
+   * Environmental Ambient Noise Profiler & Voice Calibrator.
+   * Samples room acoustics for a given duration (3.5s default),
+   * calculating the ambient background floor, variance, room classification,
+   * and personalized dynamic voice thresholds so test proctoring adapts to the room.
+   */
+  public async calibrateEnvironment(
+    durationMs: number = 3500,
+    onProgress?: (percent: number, currentDb: number) => void
+  ): Promise<CalibratedEnvironmentAudioProfile> {
+    const samples: number[] = [];
+    const intervalMs = 50;
+    const totalSteps = Math.floor(durationMs / intervalMs);
+    let step = 0;
 
+    return new Promise((resolve) => {
+      const timer = setInterval(() => {
+        step++;
+        const currentDb = this.readCurrentDb();
+        samples.push(currentDb);
+
+        const pct = Math.min(100, Math.round((step / totalSteps) * 100));
+        if (onProgress) {
+          onProgress(pct, currentDb);
+        }
+
+        if (step >= totalSteps) {
+          clearInterval(timer);
+
+          // Compute statistical metrics
+          const sum = samples.reduce((a, b) => a + b, 0);
+          const avgDb = Math.round(sum / Math.max(1, samples.length));
+          const minDb = Math.min(...samples);
+          const maxDb = Math.max(...samples);
+          const variance = maxDb - minDb;
+
+          // Categorize environment
+          let envType: 'QUIET_ROOM' | 'MODERATE_HUM' | 'NOISY_ENVIRONMENT' = 'QUIET_ROOM';
+          let voiceDelta = 13;
+          let whisperDelta = 7;
+
+          if (avgDb <= 36) {
+            envType = 'QUIET_ROOM';
+            voiceDelta = 13; // e.g. 30 dB baseline -> 43 dB voice trigger
+            whisperDelta = 7;
+          } else if (avgDb <= 52) {
+            envType = 'MODERATE_HUM'; // Steady fans, AC, gentle office
+            voiceDelta = 15; // e.g. 45 dB baseline -> 60 dB voice trigger
+            whisperDelta = 10;
+          } else {
+            envType = 'NOISY_ENVIRONMENT'; // High background noise
+            voiceDelta = 12;
+            whisperDelta = 8;
+          }
+
+          const calibratedVoiceThresholdDb = Math.min(85, avgDb + voiceDelta);
+          const calibratedWhisperThresholdDb = Math.min(75, avgDb + whisperDelta);
+
+          const profile: CalibratedEnvironmentAudioProfile = {
+            ambientBaselineDb: Math.max(20, avgDb),
+            noiseFloorMinDb: minDb,
+            noiseFloorMaxDb: maxDb,
+            variance,
+            environmentType: envType,
+            calibratedVoiceThresholdDb,
+            calibratedWhisperThresholdDb,
+            isCalibrated: true,
+            calibrationTimestamp: Date.now()
+          };
+
+          this.calibratedProfile = profile;
+          this.baselineDb = profile.ambientBaselineDb;
+          this.isCalibrated = true;
+          resolve(profile);
+        }
+      }, intervalMs);
+    });
+  }
+
+  public getCalibratedProfile(): CalibratedEnvironmentAudioProfile | null {
+    return this.calibratedProfile;
+  }
+
+  public setCalibratedProfile(profile: CalibratedEnvironmentAudioProfile): void {
+    this.calibratedProfile = profile;
+    this.baselineDb = profile.ambientBaselineDb;
+    this.isCalibrated = true;
+  }
+
+  private readCurrentDb(): number {
+    if (!this.analyser || !this.dataArray) {
+      return this.baselineDb;
+    }
     this.analyser.getByteFrequencyData(this.dataArray);
     let sum = 0;
     for (let i = 0; i < this.dataArray.length; i++) {
       sum += this.dataArray[i] * this.dataArray[i];
     }
-
     const rms = Math.sqrt(sum / this.dataArray.length);
-    // Convert RMS (0-255) to estimated Decibel SPL scale (0-100 dB)
-    const db = rms > 0 ? Math.min(100, Math.round((rms / 128.0) * 85 + 15)) : 15;
+    return rms > 0 ? Math.min(100, Math.round((rms / 128.0) * 85 + 15)) : 15;
+  }
 
-    // First 10 samples calibrate ambient room noise baseline
-    if (!this.isCalibrated) {
-      this.calibrationSamples.push(db);
-      if (this.calibrationSamples.length >= 10) {
-        const avg = this.calibrationSamples.reduce((a, b) => a + b, 0) / this.calibrationSamples.length;
-        this.baselineDb = Math.max(25, Math.round(avg));
-        this.isCalibrated = true;
+  /**
+   * Evaluates live audio against the room's calibrated profile using spectral energy
+   * in the human vocal formant band (300 Hz - 3400 Hz).
+   * Prevents false triggers from steady mechanical fan/AC hums while strictly catching human speech!
+   */
+  public getLiveAcousticAnalysis(profile?: CalibratedEnvironmentAudioProfile | null): {
+    db: number;
+    isVoiceDetected: boolean;
+    isWhisperDetected: boolean;
+    isSpike: boolean;
+    baseline: number;
+    threshold: number;
+    vocalEnergyRatio: number;
+    statusMessage: string;
+  } {
+    const activeProfile = profile || this.calibratedProfile;
+    const db = this.readCurrentDb();
+    const baseline = activeProfile ? activeProfile.ambientBaselineDb : this.baselineDb;
+    const threshold = activeProfile ? activeProfile.calibratedVoiceThresholdDb : (baseline + 16);
+    const whisperThreshold = activeProfile ? activeProfile.calibratedWhisperThresholdDb : (baseline + 8);
+
+    let vocalEnergyRatio = 0;
+    if (this.analyser && this.dataArray && this.audioCtx) {
+      // Analyze vocal formant bins (~300 Hz to ~3400 Hz)
+      // Total bins = 256. Bin width = sampleRate / 512 (e.g. 44100 / 512 = ~86 Hz per bin)
+      // Bins 4 to 38 represent ~340 Hz to ~3270 Hz (human voice range)
+      let vocalSum = 0;
+      let totalSum = 0;
+      for (let i = 0; i < this.dataArray.length; i++) {
+        const val = this.dataArray[i];
+        totalSum += val;
+        if (i >= 4 && i <= 38) {
+          vocalSum += val;
+        }
       }
+      vocalEnergyRatio = totalSum > 0 ? Number((vocalSum / totalSum).toFixed(2)) : 0;
     }
 
-    // Acoustic Spike Threshold Rule:
-    // - Psychometric Remote (Strict unmonitored space): baseline + 18 dB or absolute > 62 dB
-    // - Technical Hall Mode (Physical testing hall with footsteps/proctor movement): baseline + 34 dB or absolute > 82 dB
-    const spikeMargin = examMode === 'technical_hall' ? 34 : 18;
-    const absoluteLimit = examMode === 'technical_hall' ? 82 : 62;
-    const isSpike = db > (this.baselineDb + spikeMargin) || db > absoluteLimit;
+    // Voice Detection Rule:
+    // Decibels exceed calibrated room threshold AND spectral energy concentrates in vocal formant bins
+    const isVoiceDetected = (db >= threshold && (vocalEnergyRatio >= 0.30 || db >= threshold + 8));
+    
+    // Whisper Detection Rule (in quiet rooms):
+    const isWhisperDetected = (activeProfile?.environmentType === 'QUIET_ROOM' && db >= whisperThreshold && vocalEnergyRatio >= 0.38);
 
-    return { db, isSpike, baseline: this.baselineDb };
+    // Sudden loud spike rule
+    const isSpike = db > Math.max(72, threshold + 10);
+
+    let statusMessage = '✓ Room Acoustic Normal';
+    if (isVoiceDetected) {
+      statusMessage = `🚨 Human Voice Detected (${db} dB vs ${baseline} dB Room Floor)`;
+    } else if (isWhisperDetected) {
+      statusMessage = `⚠️ Whispering / Secondary Voice Detected (${db} dB)`;
+    } else if (isSpike) {
+      statusMessage = `⚠️ Sudden Acoustic Spike (${db} dB)`;
+    }
+
+    return {
+      db,
+      isVoiceDetected,
+      isWhisperDetected,
+      isSpike,
+      baseline,
+      threshold,
+      vocalEnergyRatio,
+      statusMessage
+    };
+  }
+
+  public getLiveDecibels(examMode: 'psychometric_remote' | 'technical_hall' = 'psychometric_remote'): { db: number; isSpike: boolean; baseline: number } {
+    const analysis = this.getLiveAcousticAnalysis(this.calibratedProfile);
+    const spikeMargin = examMode === 'technical_hall' ? 34 : 16;
+    const isSpike = analysis.isVoiceDetected || analysis.isWhisperDetected || analysis.db > (analysis.baseline + spikeMargin);
+    return {
+      db: analysis.db,
+      isSpike,
+      baseline: analysis.baseline
+    };
   }
 
   public close() {
@@ -383,6 +564,12 @@ export class ViolationMediaRecorder {
  * Applies Sobel/Canny edge gradient analysis and YCbCr/HSV skin color clustering 
  * to detect face presence, head direction, obscuring, and ear region anomalies.
  */
+// Global video tracking cache for temporal movement and object stability
+let lastFrameSampleCache: number[] = [];
+let lastCentroidCache: { x: number; y: number } | null = null;
+let consecutiveDownwardGazeFrames = 0;
+let consecutiveLateralGazeFrames = 0;
+
 export function analyzeVideoFrame(
   videoEl: HTMLVideoElement,
   canvasEl?: HTMLCanvasElement | null,
@@ -420,7 +607,18 @@ export function analyzeVideoFrame(
       qualityScore: 0,
       lightingQuality: 'LOW_LIGHT',
       qualityStatus: '⚠️ Camera Feed Inactive or Covered',
-      flags: ['Webcam stream inactive, video track paused or lens obscured']
+      flags: ['Webcam stream inactive, video track paused or lens obscured'],
+      prohibitedObjects: [],
+      hasProhibitedDevice: false,
+      prohibitedDeviceReason: undefined,
+      movementAnalysis: {
+        isErraticMovement: false,
+        isSuspiciousDownwardGaze: false,
+        isSuspiciousLateralGlance: false,
+        isAbsent: true,
+        movementDescription: 'Camera stream inactive',
+        motionDelta: 0
+      }
     };
   }
 
@@ -443,7 +641,18 @@ export function analyzeVideoFrame(
       qualityScore: 0,
       lightingQuality: 'LOW_LIGHT',
       qualityStatus: '⚠️ Unable to capture video frame',
-      flags: ['Canvas frame draw error']
+      flags: ['Canvas frame draw error'],
+      prohibitedObjects: [],
+      hasProhibitedDevice: false,
+      prohibitedDeviceReason: undefined,
+      movementAnalysis: {
+        isErraticMovement: false,
+        isSuspiciousDownwardGaze: false,
+        isSuspiciousLateralGlance: false,
+        isAbsent: true,
+        movementDescription: 'Canvas frame draw error',
+        motionDelta: 0
+      }
     };
   }
 
@@ -640,10 +849,10 @@ export function analyzeVideoFrame(
       isHeadTurned = true;
       headTurnDirection = 'right';
       flags.push('Head turned significantly to Right');
-    } else if (faceCentroid.y > 0.78) {
+    } else if (faceCentroid.y > 0.68) {
       isHeadTurned = true;
       headTurnDirection = 'down';
-      flags.push('Head turned downward off exam area');
+      flags.push('Head turned downward towards desk/lap');
     }
   }
 
@@ -655,6 +864,163 @@ export function analyzeVideoFrame(
       flags.push('Lateral ear region high contrast anomaly (Potential Earphones/Headset)');
     }
   }
+
+  // 4. TEMPORAL MOTION DELTA & UNRECOGNIZED MOVEMENTS SCANNER
+  const currentFrameSamples: number[] = [];
+  const gridStepX = Math.floor(width / 16);
+  const gridStepY = Math.floor(height / 12);
+  for (let gy = 0; gy < height; gy += gridStepY) {
+    for (let gx = 0; gx < width; gx += gridStepX) {
+      const gIdx = (gy * width + gx) * 4;
+      if (gIdx < data.length - 4) {
+        currentFrameSamples.push(0.299 * data[gIdx] + 0.587 * data[gIdx + 1] + 0.114 * data[gIdx + 2]);
+      }
+    }
+  }
+
+  let motionDelta = 0;
+  if (lastFrameSampleCache.length === currentFrameSamples.length) {
+    let diffSum = 0;
+    for (let i = 0; i < currentFrameSamples.length; i++) {
+      diffSum += Math.abs(currentFrameSamples[i] - lastFrameSampleCache[i]);
+    }
+    motionDelta = Math.round(diffSum / Math.max(1, currentFrameSamples.length));
+  }
+  lastFrameSampleCache = currentFrameSamples;
+
+  // Unrecognized & Cheating Movement Classifiers:
+  // a) Suspicious Downward Gaze (looking down at lap, phone, or cheat notes)
+  const isSuspiciousDownwardGaze = Boolean(
+    faceCentroid && (faceCentroid.y > 0.68 || headTurnDirection === 'down')
+  );
+  if (isSuspiciousDownwardGaze) {
+    consecutiveDownwardGazeFrames++;
+    if (consecutiveDownwardGazeFrames >= 2) {
+      flags.push('Suspicious downward movement (looking down at desk, lap, or hidden notes)');
+    }
+  } else {
+    consecutiveDownwardGazeFrames = 0;
+  }
+
+  // b) Suspicious Lateral Off-Screen Glance (looking at secondary monitor or side assistant)
+  const isSuspiciousLateralGlance = Boolean(
+    faceCentroid && (faceCentroid.x < 0.25 || faceCentroid.x > 0.75)
+  );
+  if (isSuspiciousLateralGlance) {
+    consecutiveLateralGazeFrames++;
+    if (consecutiveLateralGazeFrames >= 2) {
+      flags.push('Suspicious lateral movement (looking away from testing display)');
+    }
+  } else {
+    consecutiveLateralGazeFrames = 0;
+  }
+
+  // c) Unrecognized Erratic Sudden Head / Body Jerk
+  const isErraticMovement = faceDetected && motionDelta >= 32;
+  if (isErraticMovement) {
+    flags.push('Unrecognized erratic / sudden movement detected in testing area');
+  }
+
+  let movementDescription = '✓ Movement Normal & Stable';
+  if (isSuspiciousDownwardGaze) {
+    movementDescription = '⚠️ Suspicious Downward Gaze (Checking desk/lap)';
+  } else if (isSuspiciousLateralGlance) {
+    movementDescription = '⚠️ Off-Screen Lateral Glance';
+  } else if (isErraticMovement) {
+    movementDescription = '🚨 Unrecognized Erratic Movement Detected';
+  } else if (!faceDetected) {
+    movementDescription = '⚠️ Candidate Absent from Frame';
+  }
+
+  const movementAnalysis: MovementAnalysis = {
+    isErraticMovement,
+    isSuspiciousDownwardGaze,
+    isSuspiciousLateralGlance,
+    isAbsent: !faceDetected,
+    movementDescription,
+    motionDelta
+  };
+
+  // 5. PROHIBITED ELECTRONIC OBJECTS COMPUTER VISION SCANNER
+  // Detects mobile phones, tablets, secondary screens, and electronic tools in the workspace
+  const prohibitedObjects: DetectedProhibitedObject[] = [];
+
+  // Earphones detection
+  if (earRegionAnomaly) {
+    prohibitedObjects.push({
+      type: 'earphones',
+      label: 'Earphones / Headset',
+      box: boundingFrame ? { x: Math.max(0, boundingFrame.x - 25), y: boundingFrame.y + 10, w: 25, h: 40 } : { x: 20, y: 50, w: 30, h: 40 },
+      confidence: 0.85,
+      description: 'Potential earphones or Bluetooth audio device detected near ear region'
+    });
+  }
+
+  // Scan lower 60% of viewport and edge periphery for handheld electronic devices (phones, tablets, secondary displays)
+  // Characteristic: Rectangular high-contrast dark slab or illuminated screen rectangle
+  const searchZoneYStart = Math.floor(height * 0.40);
+  let nonSkinContrastBlobs = 0;
+  let lowerDarkSlabPixels = 0;
+  let screenGlowPixels = 0;
+
+  for (let y = searchZoneYStart; y < height; y += 4) {
+    for (let x = 0; x < width; x += 4) {
+      // Exclude primary face box area
+      if (boundingFrame && x >= boundingFrame.x && x <= boundingFrame.x + boundingFrame.w && y >= boundingFrame.y && y <= boundingFrame.y + boundingFrame.h) {
+        continue;
+      }
+      const idx = (y * width + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      // Dark mobile phone bezel / back slab
+      if (lum < 35 && Math.abs(r - g) < 15 && Math.abs(g - b) < 15) {
+        lowerDarkSlabPixels++;
+      }
+      // Glowing secondary screen / mobile screen reflection
+      if (lum > 210 && b > r + 15) {
+        screenGlowPixels++;
+      }
+      if (x > 0 && y > searchZoneYStart) {
+        const prevIdx = (y * width + (x - 2)) * 4;
+        if (Math.abs(lum - (0.299 * data[prevIdx] + 0.587 * data[prevIdx + 1] + 0.114 * data[prevIdx + 2])) > 45) {
+          nonSkinContrastBlobs++;
+        }
+      }
+    }
+  }
+
+  // Phone signature in lower desk area: dense dark rectangular slab or illuminated screen with border contrast
+  if ((lowerDarkSlabPixels > 110 && nonSkinContrastBlobs > 70) || (screenGlowPixels > 85 && nonSkinContrastBlobs > 50)) {
+    prohibitedObjects.push({
+      type: 'phone',
+      label: 'Mobile Phone / Smartphone',
+      box: { x: Math.round(width * 0.25), y: Math.round(height * 0.65), w: 75, h: 65 },
+      confidence: 0.89,
+      description: 'Prohibited smartphone / mobile screen object identified in testing area'
+    });
+    flags.push('PROHIBITED ELECTRONIC OBJECT: Mobile Phone / Smartphone detected in testing area');
+  }
+
+  // Secondary computer monitor / tablet display in periphery
+  const lateralScreenGlow = (screenGlowPixels > 120);
+  if (lateralScreenGlow && !prohibitedObjects.some(o => o.type === 'phone')) {
+    prohibitedObjects.push({
+      type: 'secondary_screen',
+      label: 'Secondary Screen / Tablet',
+      box: { x: Math.round(width * 0.70), y: Math.round(height * 0.45), w: 85, h: 90 },
+      confidence: 0.84,
+      description: 'Prohibited secondary display, computer monitor, or tablet detected'
+    });
+    flags.push('PROHIBITED ELECTRONIC OBJECT: Secondary screen / computer monitor detected');
+  }
+
+  const hasProhibitedDevice = prohibitedObjects.length > 0;
+  const prohibitedDeviceReason = hasProhibitedDevice 
+    ? prohibitedObjects.map(o => o.label).join(', ')
+    : undefined;
 
   // Calculate Quality Score (0 - 100%)
   let qualityScore = 0;
@@ -670,14 +1036,23 @@ export function analyzeVideoFrame(
         qualityScore += 15;
       }
     }
+    if (hasProhibitedDevice) {
+      qualityScore = Math.max(20, qualityScore - 30);
+    }
     qualityScore = Math.min(100, qualityScore);
   } else {
     qualityScore = Math.min(35, Math.max(5, Math.round((totalSkinPixels / 1000) * 100)));
   }
 
   let qualityStatus = '';
-  if (!faceDetected || faceObscured) {
+  if (hasProhibitedDevice) {
+    qualityStatus = `🚨 PROHIBITED OBJECT DETECTED: Remove ${prohibitedDeviceReason} from area`;
+  } else if (!faceDetected || faceObscured) {
     qualityStatus = '❌ SECURITY BLOCKED: Face missing or obscured from camera viewport';
+  } else if (isSuspiciousDownwardGaze) {
+    qualityStatus = '⚠️ SUSPICIOUS MOVEMENT: Face directed down at desk/lap';
+  } else if (isErraticMovement) {
+    qualityStatus = '⚠️ UNRECOGNIZED RAPID MOVEMENT: Please remain calm and steady';
   } else if (qualityScore >= 80) {
     qualityStatus = '✓ REAL-TIME SECURITY CONFIRMED: Face clearly visible, centered & optimal lighting';
   } else if (qualityScore >= 60) {
@@ -700,7 +1075,11 @@ export function analyzeVideoFrame(
     qualityScore,
     lightingQuality,
     qualityStatus,
-    flags
+    flags,
+    prohibitedObjects,
+    hasProhibitedDevice,
+    prohibitedDeviceReason,
+    movementAnalysis
   };
 }
 

@@ -11,7 +11,10 @@ import {
   VisionAnalysisResult,
   calculateCheatingRiskScore,
   ViolationMediaRecorder,
-  createSyntheticWebcamStream
+  createSyntheticWebcamStream,
+  CalibratedEnvironmentAudioProfile,
+  DetectedProhibitedObject,
+  MovementAnalysis
 } from '../utils/proctoringEngine';
 import ProctoringIncidentModal from './ProctoringIncidentModal';
 import { FaceTrackerOverlay } from './FaceTrackerOverlay';
@@ -101,7 +104,16 @@ import {
   Maximize2,
   Building2,
   Share2,
-  Check
+  Check,
+  Smartphone,
+  Laptop,
+  Headphones,
+  VolumeX,
+  Shield,
+  CheckSquare,
+  Square,
+  Sliders,
+  Sparkles
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
 import { motion, AnimatePresence } from 'motion/react';
@@ -482,6 +494,10 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     lightingQuality: 'OPTIMAL' | 'LOW_LIGHT' | 'OVEREXPOSED';
     statusMessage: string;
     faceCentroid: { x: number; y: number } | null;
+    hasProhibitedDevice: boolean;
+    prohibitedObjects: DetectedProhibitedObject[];
+    prohibitedDeviceReason?: string;
+    movementAnalysis?: MovementAnalysis;
   }>({
     faceDetected: false,
     faceObscured: true,
@@ -489,8 +505,46 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     qualityScore: 0,
     lightingQuality: 'LOW_LIGHT',
     statusMessage: "Initializing live video stream and facial verification engine...",
-    faceCentroid: null
+    faceCentroid: null,
+    hasProhibitedDevice: false,
+    prohibitedObjects: []
   });
+
+  // Environmental Acoustic Calibration & Prohibited Tools Clearance States
+  const [calibratedAudioProfile, setCalibratedAudioProfile] = useState<CalibratedEnvironmentAudioProfile | null>(null);
+  const [isCalibratingAudio, setIsCalibratingAudio] = useState(false);
+  const [calibrationProgress, setCalibrationProgress] = useState(0);
+  const [calibrationStepDb, setCalibrationStepDb] = useState(0);
+
+  // International Standard Clearance Confirmations
+  const [clearedPhone, setClearedPhone] = useState(false);
+  const [clearedSecondaryScreen, setClearedSecondaryScreen] = useState(false);
+  const [clearedEarphones, setClearedEarphones] = useState(false);
+  const [clearedDeskMaterials, setClearedDeskMaterials] = useState(false);
+
+  // Proctoring Violation Counters
+  const prohibitedDeviceCounterRef = useRef(0);
+  const downwardGazeCounterRef = useRef(0);
+  const erraticMotionCounterRef = useRef(0);
+
+  // Handler for Environmental Audio Room Calibration
+  const handleCalibrateAudio = async () => {
+    if (!audioMeterRef.current) return;
+    setIsCalibratingAudio(true);
+    setCalibrationProgress(0);
+    try {
+      const profile = await audioMeterRef.current.calibrateEnvironment(3500, (pct, currentDb) => {
+        setCalibrationProgress(pct);
+        setCalibrationStepDb(currentDb);
+      });
+      setCalibratedAudioProfile(profile);
+    } catch (err) {
+      console.error("Audio calibration error:", err);
+    } finally {
+      setIsCalibratingAudio(false);
+    }
+  };
+
   const sessionStartTimeRef = useRef(0);
 
   // Video streams
@@ -516,7 +570,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     }
   }, [activeQuiz, showQuizMode]);
 
-  // Real-time pre-check face visibility loop (before exam starts)
+  // Real-time pre-check face visibility & prohibited device loop (before exam starts)
   useEffect(() => {
     if (!activeQuiz || showQuizMode) return;
     const interval = setInterval(() => {
@@ -529,10 +583,14 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           qualityScore: vision.qualityScore,
           lightingQuality: vision.lightingQuality,
           statusMessage: vision.qualityStatus,
-          faceCentroid: vision.faceCentroid
+          faceCentroid: vision.faceCentroid,
+          hasProhibitedDevice: vision.hasProhibitedDevice,
+          prohibitedObjects: vision.prohibitedObjects,
+          prohibitedDeviceReason: vision.prohibitedDeviceReason,
+          movementAnalysis: vision.movementAnalysis
         });
       }
-    }, 400);
+    }, 350);
     return () => clearInterval(interval);
   }, [activeQuiz, showQuizMode, examEnvironmentMode]);
 
@@ -1456,16 +1514,30 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
     // 6. Audio Decibel Meter & Vision Analysis Loop (800ms interval)
     const proctoringLoop = setInterval(() => {
-      // Audio Meter
+      // Adaptive Room Acoustic Analysis
       if (audioMeterRef.current) {
-        const { db, isSpike } = audioMeterRef.current.getLiveDecibels(examEnvironmentMode);
-        setLiveAudioDb(db);
-        if (isSpike) {
+        const analysis = audioMeterRef.current.getLiveAcousticAnalysis(calibratedAudioProfile);
+        setLiveAudioDb(analysis.db);
+
+        if (analysis.isVoiceDetected) {
           spikeCounterRef.current += 1;
-          // Warn candidate first on sound spike
           setAudioWarningActive(true);
           if (spikeCounterRef.current >= 2) {
-            triggerStrike(`Acoustic Noise Spike (${db} dB) detected in Psychometric Test`);
+            triggerStrike(`Acoustic Violation: Human speech / conversation detected in testing room (${analysis.db} dB vs ${analysis.baseline} dB room baseline)`);
+            spikeCounterRef.current = 0;
+          }
+        } else if (analysis.isWhisperDetected) {
+          spikeCounterRef.current += 1;
+          setAudioWarningActive(true);
+          if (spikeCounterRef.current >= 2) {
+            triggerStrike(`Acoustic Violation: Whispering / secondary vocalization detected in room (${analysis.db} dB)`);
+            spikeCounterRef.current = 0;
+          }
+        } else if (analysis.isSpike) {
+          spikeCounterRef.current += 1;
+          setAudioWarningActive(true);
+          if (spikeCounterRef.current >= 2) {
+            triggerStrike(`Loud acoustic disturbance (${analysis.db} dB) detected in testing area`);
             spikeCounterRef.current = 0;
           }
         } else {
@@ -1474,18 +1546,50 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         }
       }
 
-      // Vision Analysis
+      // Computer Vision, Prohibited Objects & Movement Analysis
       if (videoRef.current && hiddenCanvasRef.current) {
         const vision = analyzeVideoFrame(videoRef.current, hiddenCanvasRef.current, examEnvironmentMode);
         setVisionAnalysis(vision);
 
+        // A. Prohibited Electronic Device (Phone, 2nd computer/screen, tablet, electronic tool)
+        if (vision.hasProhibitedDevice) {
+          prohibitedDeviceCounterRef.current += 1;
+          if (prohibitedDeviceCounterRef.current >= 2) {
+            triggerStrike(`PROHIBITED ELECTRONIC OBJECT: ${vision.prohibitedDeviceReason || 'Phone / secondary device'} detected in camera viewport`);
+            prohibitedDeviceCounterRef.current = 0;
+          }
+        } else {
+          prohibitedDeviceCounterRef.current = 0;
+        }
+
+        // B. Suspicious Downward Gaze (looking down at lap, phone, or cheat notes)
+        if (vision.movementAnalysis?.isSuspiciousDownwardGaze) {
+          downwardGazeCounterRef.current += 1;
+          if (downwardGazeCounterRef.current >= 3) {
+            triggerStrike("Suspicious downward movement: Looking down off-screen at desk/lap (potential hidden device or notes)");
+            downwardGazeCounterRef.current = 0;
+          }
+        } else {
+          downwardGazeCounterRef.current = 0;
+        }
+
+        // C. Unrecognized Erratic Sudden Head / Body Movements
+        if (vision.movementAnalysis?.isErraticMovement) {
+          erraticMotionCounterRef.current += 1;
+          if (erraticMotionCounterRef.current >= 2) {
+            triggerStrike("Unrecognized erratic / sudden movement detected in testing area");
+            erraticMotionCounterRef.current = 0;
+          }
+        } else {
+          erraticMotionCounterRef.current = 0;
+        }
+
+        // D. Face Missing / Obscured
         if (vision.faceObscured) {
           faceObscuredCounterRef.current += 1;
-          // Show alert banner after 2 missed frames (~1.6s)
           if (faceObscuredCounterRef.current >= 2) {
             setFaceWarningActive(true);
           }
-          // Trigger actual warning strike after 4 consecutive missed frames (~3.2s)
           const elapsedSessionTime = Date.now() - sessionStartTimeRef.current;
           if (faceObscuredCounterRef.current >= 4 && elapsedSessionTime > 3000) {
             triggerStrike("Face missing or obscured from camera viewport");
@@ -1497,20 +1601,22 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
           setFaceWarningActive(false);
         }
 
-        if (vision.isHeadTurned) {
+        // E. Extreme lateral head turn / off-screen gaze
+        if (vision.isHeadTurned && vision.headTurnDirection !== 'down') {
           headTurnCounterRef.current += 1;
           if (headTurnCounterRef.current >= 3) {
-            triggerStrike(`Extreme head turn / off-screen gaze (${vision.headTurnDirection})`);
+            triggerStrike(`Suspicious lateral movement: Off-screen gaze (${vision.headTurnDirection})`);
             headTurnCounterRef.current = 0;
           }
         } else {
           headTurnCounterRef.current = 0;
         }
 
+        // F. Ear region anomaly (Earphones / Bluetooth headset)
         if (vision.earRegionAnomaly) {
           earAnomalyCounterRef.current += 1;
-          if (earAnomalyCounterRef.current >= 5) {
-            triggerStrike("Lateral ear region high-contrast anomaly (Potential Earphones/Headset)");
+          if (earAnomalyCounterRef.current >= 4) {
+            triggerStrike("PROHIBITED TOOL: Earphones / Bluetooth audio headset anomaly detected");
             earAnomalyCounterRef.current = 0;
           }
         } else {
@@ -4690,31 +4796,113 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               
               {/* IF Quiz is NOT in full simulation mode, show streamlined hardware validation screen */}
               {!showQuizMode ? (
-                <div className="p-5 md:p-6 space-y-4">
-                  {/* Header: Concise & Clear */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-2 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
-                        <ShieldAlert className="h-5 w-5" />
+                <div className="p-5 md:p-6 space-y-4 max-h-[88vh] overflow-y-auto scrollbar-thin">
+                  {/* Institutional Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-600/20">
+                        <Shield className="h-6 w-6" />
                       </div>
                       <div>
-                        <h3 className="text-base font-extrabold text-slate-900 leading-tight">Hardware & Identity Pre-Check</h3>
-                        <p className="text-[11px] text-slate-500">Quick 10-second verification of your camera, microphone, and room lighting.</p>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base font-extrabold text-slate-900 leading-tight">
+                            Environmental Clearance & Inspection Gateway
+                          </h3>
+                          <span className="text-[10px] uppercase font-mono font-black bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded">
+                            ISO / ETS Standards
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Standardized verification of room acoustics, camera positioning, and area clearance.
+                        </p>
                       </div>
                     </div>
                     
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold font-mono">
+                      <span className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold font-mono">
                         50 Questions • 50 Minutes
                       </span>
                     </div>
                   </div>
 
-                  {/* 2-Column Balanced Dashboard (Zero Scroll) */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Left Column: Live Camera & Microphone Diagnostics */}
-                    <div className="space-y-2.5">
-                      <div className="relative h-44 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center shadow-inner">
+                  {/* Accessible 4-Step Progress Banner for Non-Technical Applicants */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      {/* Step 1 */}
+                      <div className={`p-2 rounded-xl border flex items-center gap-2 transition-all ${
+                        cameraAccess && preCheckVision.faceDetected && !preCheckVision.faceObscured
+                          ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}>
+                        {cameraAccess && preCheckVision.faceDetected && !preCheckVision.faceObscured ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <span className="h-4 w-4 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-mono text-[10px] font-bold shrink-0">1</span>
+                        )}
+                        <div className="leading-tight">
+                          <p className="font-extrabold text-[11px]">1. Face Centered</p>
+                          <p className="text-[9px] text-slate-500">Camera & Lighting</p>
+                        </div>
+                      </div>
+
+                      {/* Step 2 */}
+                      <div className={`p-2 rounded-xl border flex items-center gap-2 transition-all ${
+                        !preCheckVision.hasProhibitedDevice && clearedPhone && clearedSecondaryScreen && clearedEarphones && clearedDeskMaterials
+                          ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}>
+                        {!preCheckVision.hasProhibitedDevice && clearedPhone && clearedSecondaryScreen && clearedEarphones && clearedDeskMaterials ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <span className="h-4 w-4 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-mono text-[10px] font-bold shrink-0">2</span>
+                        )}
+                        <div className="leading-tight">
+                          <p className="font-extrabold text-[11px]">2. Clear Devices</p>
+                          <p className="text-[9px] text-slate-500">No Phones/Screens</p>
+                        </div>
+                      </div>
+
+                      {/* Step 3 */}
+                      <div className={`p-2 rounded-xl border flex items-center gap-2 transition-all ${
+                        calibratedAudioProfile?.isCalibrated
+                          ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}>
+                        {calibratedAudioProfile?.isCalibrated ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <span className="h-4 w-4 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-mono text-[10px] font-bold shrink-0">3</span>
+                        )}
+                        <div className="leading-tight">
+                          <p className="font-extrabold text-[11px]">3. Room Audio</p>
+                          <p className="text-[9px] text-slate-500">Noise Calibration</p>
+                        </div>
+                      </div>
+
+                      {/* Step 4 */}
+                      <div className={`p-2 rounded-xl border flex items-center gap-2 transition-all ${
+                        termsAccepted
+                          ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}>
+                        {termsAccepted ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <span className="h-4 w-4 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-mono text-[10px] font-bold shrink-0">4</span>
+                        )}
+                        <div className="leading-tight">
+                          <p className="font-extrabold text-[11px]">4. Agreement</p>
+                          <p className="text-[9px] text-slate-500">Ready to Enter</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2-Column Balanced Inspection Panel */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {/* Left Column: Live Camera & Prohibited Object Scanner */}
+                    <div className="space-y-3">
+                      <div className="relative h-56 bg-slate-950 rounded-2xl overflow-hidden border-2 border-slate-800 flex items-center justify-center shadow-inner">
                         <video 
                           ref={videoRef} 
                           autoPlay 
@@ -4723,16 +4911,19 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           className="h-full w-full object-cover scale-x-[-1]" 
                         />
                         {!streamRef.current && (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-slate-400 space-y-1.5 bg-slate-950/90 z-10">
-                            <Camera className="h-6 w-6 text-indigo-400 animate-pulse" />
-                            <p className="text-xs font-semibold">Webcam Feed Pending</p>
-                            <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline cursor-pointer">Enable Camera</button>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-slate-400 space-y-2 bg-slate-950/95 z-10 text-center">
+                            <Camera className="h-8 w-8 text-indigo-400 animate-pulse" />
+                            <p className="text-xs font-bold text-white">Connecting Secure Camera Feed...</p>
+                            <button onClick={startHardwareCheck} className="text-xs text-indigo-400 font-bold underline cursor-pointer">
+                              Click to Enable Webcam
+                            </button>
                           </div>
                         )}
                         
                         {streamRef.current && (
                           <FaceTrackerOverlay 
                             videoRef={videoRef}
+                            prohibitedObjects={preCheckVision.prohibitedObjects}
                             showHUD={true}
                             onVisionUpdate={(res) => {
                               setPreCheckVision(prev => ({
@@ -4746,130 +4937,345 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           />
                         )}
 
-                        <div className={`absolute inset-2 border-2 rounded-xl pointer-events-none flex flex-col justify-between p-1.5 transition-all ${
-                          preCheckVision.faceDetected && !preCheckVision.faceObscured
+                        {/* Silhouette and HUD reticle */}
+                        <div className={`absolute inset-3 border-2 rounded-2xl pointer-events-none flex flex-col justify-between p-2 transition-all ${
+                          preCheckVision.faceDetected && !preCheckVision.faceObscured && !preCheckVision.hasProhibitedDevice
                             ? 'border-emerald-400/80 shadow-[0_0_15px_rgba(52,211,153,0.3)]'
-                            : 'border-amber-400/70 border-dashed animate-pulse'
+                            : preCheckVision.hasProhibitedDevice
+                            ? 'border-rose-500 border-dashed animate-pulse shadow-[0_0_15px_rgba(244,63,94,0.4)]'
+                            : 'border-amber-400/80 border-dashed animate-pulse'
                         }`}>
-                          <div className="flex justify-between items-center text-[9px] font-mono font-bold">
-                            <span className={`px-1.5 py-0.5 rounded ${
-                              preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-700' : 'bg-amber-950/90 text-amber-300 border border-amber-700'
+                          <div className="flex justify-between items-center text-[10px] font-mono font-bold">
+                            <span className={`px-2 py-0.5 rounded ${
+                              preCheckVision.hasProhibitedDevice
+                                ? 'bg-rose-950/90 text-rose-300 border border-rose-700'
+                                : preCheckVision.faceDetected && !preCheckVision.faceObscured 
+                                ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-700' 
+                                : 'bg-amber-950/90 text-amber-300 border border-amber-700'
                             }`}>
-                              {preCheckVision.faceDetected && !preCheckVision.faceObscured ? '✓ TRACKING ACTIVE' : '⚠️ ALIGN FACE'}
+                              {preCheckVision.hasProhibitedDevice 
+                                ? '🚨 PROHIBITED OBJECT SEEN' 
+                                : preCheckVision.faceDetected && !preCheckVision.faceObscured 
+                                ? '✓ FACE POSITION VERIFIED' 
+                                : '⚠️ ALIGN HEAD TO CENTER'}
                             </span>
-                            <span className="text-slate-300 bg-slate-950/80 px-1 rounded text-[8px]">PROCTOR ENGINE</span>
+                            <span className="text-slate-300 bg-slate-950/90 px-1.5 py-0.5 rounded text-[9px] border border-slate-800">
+                              ISO 23988 SCAN
+                            </span>
                           </div>
+
                           <div className="text-center">
-                            <span className="text-[8px] text-indigo-200 uppercase tracking-wider font-mono bg-slate-950/90 px-2 py-0.5 rounded border border-slate-800">
-                              {preCheckVision.isHeadTurned ? '⚠️ LOOK AT SCREEN' : preCheckVision.faceObscured ? '⚠️ STEP INTO FRAME' : '✓ POSITION CENTERED'}
+                            <span className={`text-[9px] uppercase tracking-wider font-mono px-2 py-1 rounded border shadow-sm ${
+                              preCheckVision.hasProhibitedDevice
+                                ? 'bg-rose-950/90 text-rose-200 border-rose-700'
+                                : preCheckVision.isHeadTurned 
+                                ? 'bg-amber-950/90 text-amber-200 border-amber-700' 
+                                : preCheckVision.faceObscured 
+                                ? 'bg-amber-950/90 text-amber-200 border-amber-700' 
+                                : 'bg-slate-950/90 text-emerald-300 border-emerald-800'
+                            }`}>
+                              {preCheckVision.hasProhibitedDevice 
+                                ? `⚠️ REMOVE ${preCheckVision.prohibitedDeviceReason?.toUpperCase()} FROM DESK` 
+                                : preCheckVision.isHeadTurned 
+                                ? '⚠️ LOOK DIRECTLY AT SCREEN' 
+                                : preCheckVision.faceObscured 
+                                ? '⚠️ STEP INTO CAMERA FRAME' 
+                                : '✓ POSITION CENTERED & READY'}
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      {/* Microphone Sound Gate Meter */}
-                      <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-2">
-                          <Mic className={`h-4 w-4 ${micAccess ? 'text-emerald-600' : 'text-slate-400'}`} />
-                          <span className="font-semibold text-slate-700 text-[11px]">Acoustic Gate</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-emerald-500 rounded-full" style={{ width: micAccess ? '85%' : '15%' }} />
+                      {/* Real-time Prohibited Object Alert Box */}
+                      {preCheckVision.hasProhibitedDevice && (
+                        <div className="p-3 bg-rose-50 border-2 border-rose-400 rounded-xl flex items-start gap-2.5 text-rose-900 animate-pulse text-xs">
+                          <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="font-black text-rose-950 uppercase tracking-wide">
+                              Prohibited Electronic Tool Detected in View!
+                            </p>
+                            <p className="text-[11px] text-rose-800 leading-snug">
+                              The scanner detected <strong>{preCheckVision.prohibitedDeviceReason}</strong>. Under international testing regulations, all mobile phones, tablets, second monitors, and earphones must be cleared from the testing area before you are allowed to proceed.
+                            </p>
                           </div>
-                          <span className="text-[10px] font-mono font-bold text-emerald-700">
-                            {micAccess ? 'Active' : 'Standby'}
-                          </span>
                         </div>
-                      </div>
-                    </div>
+                      )}
 
-                    {/* Right Column: 4 Diagnostics + 3 Core Rules */}
-                    <div className="space-y-3 flex flex-col justify-between">
-                      {/* 4 Sensor Status Grid */}
+                      {/* 4 Sensor Status Badges */}
                       <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
                           {cameraAccess ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />}
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Webcam</p>
-                            <p className="text-[11px] font-bold text-slate-800">{cameraAccess ? 'Connected' : 'Pending'}</p>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Webcam Feed</p>
+                            <p className="text-xs font-bold text-slate-800">{cameraAccess ? 'Active & Clear' : 'Pending'}</p>
                           </div>
                         </div>
 
-                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
-                          {micAccess ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />}
-                          <div>
-                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Microphone</p>
-                            <p className="text-[11px] font-bold text-slate-800">{micAccess ? 'Connected' : 'Pending'}</p>
-                          </div>
-                        </div>
-
-                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
                           {preCheckVision.faceDetected && !preCheckVision.faceObscured ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />}
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Face Position</p>
-                            <p className="text-[11px] font-bold text-slate-800">{preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'Centered' : 'Align Head'}</p>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Face Centering</p>
+                            <p className="text-xs font-bold text-slate-800">{preCheckVision.faceDetected && !preCheckVision.faceObscured ? 'Centered' : 'Align Head'}</p>
                           </div>
                         </div>
 
-                        <div className="p-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
                           {preCheckVision.lightingQuality === 'OPTIMAL' ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <AlertCircle className="h-4 w-4 text-indigo-500 shrink-0" />}
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Lighting</p>
-                            <p className="text-[11px] font-bold text-slate-800">{preCheckVision.lightingQuality === 'OPTIMAL' ? 'Optimal' : 'Good'}</p>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Room Lighting</p>
+                            <p className="text-xs font-bold text-slate-800">{preCheckVision.lightingQuality === 'OPTIMAL' ? 'Optimal' : 'Good'}</p>
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                          {!preCheckVision.hasProhibitedDevice ? <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <XCircle className="h-4 w-4 text-rose-500 shrink-0" />}
+                          <div>
+                            <p className="text-[10px] text-slate-400 font-semibold leading-none">Object Scanner</p>
+                            <p className={`text-xs font-bold ${preCheckVision.hasProhibitedDevice ? 'text-rose-600' : 'text-slate-800'}`}>
+                              {preCheckVision.hasProhibitedDevice ? 'Device Present' : 'Area Clear'}
+                            </p>
                           </div>
                         </div>
                       </div>
+                    </div>
 
-                      {/* 3 Core Rules - Concise 1-Liners */}
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-                        <p className="font-bold text-[11px] text-slate-800 flex items-center gap-1.5">
-                          <Info className="h-3.5 w-3.5 text-indigo-600" />
-                          Exam Proctoring Directives:
+                    {/* Right Column: Environmental Modules */}
+                    <div className="space-y-3.5 flex flex-col justify-between">
+                      {/* Section 1: Environmental Room Audio Calibration */}
+                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                            <Mic className="h-4 w-4 text-indigo-600" />
+                            Environmental Room Audio Calibration
+                          </span>
+                          {calibratedAudioProfile?.isCalibrated && (
+                            <span className="bg-emerald-100 text-emerald-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-emerald-300">
+                              ✓ Calibrated
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          Rooms have different noise levels (air conditioning hums, fans, street sound). Calibrating your room noise enables the proctor system to adapt to your room and measure voices accurately without false alarms.
                         </p>
-                        <ul className="text-[11px] text-slate-600 space-y-1 pl-4 list-disc">
-                          <li>Keep your face centered in the camera frame throughout.</li>
-                          <li>Do not switch tabs or minimize the browser window.</li>
-                          <li>Remain in a quiet room with no second person present.</li>
-                        </ul>
+
+                        {!calibratedAudioProfile?.isCalibrated ? (
+                          <div className="space-y-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={handleCalibrateAudio}
+                              disabled={isCalibratingAudio || !micAccess}
+                              className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
+                            >
+                              {isCalibratingAudio ? (
+                                <>
+                                  <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                  <span>Measuring Room Noise... {calibrationProgress}% ({calibrationStepDb} dB)</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sliders className="h-4 w-4" />
+                                  <span>Measure & Calibrate Room Sound (3.5 Seconds)</span>
+                                </>
+                              )}
+                            </button>
+                            {isCalibratingAudio && (
+                              <div className="space-y-1">
+                                <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                  <div className="h-full bg-indigo-600 transition-all duration-100 rounded-full" style={{ width: `${calibrationProgress}%` }} />
+                                </div>
+                                <p className="text-[10px] text-slate-500 text-center italic">
+                                  Please stay quiet for 3.5 seconds while we sample your background sound floor...
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2 text-xs">
+                            <div className="flex justify-between items-center text-[11px]">
+                              <span className="text-emerald-900 font-bold">
+                                Noise Floor: <strong>{calibratedAudioProfile.ambientBaselineDb} dB</strong> ({calibratedAudioProfile.environmentType.replace('_', ' ')})
+                              </span>
+                              <span className="text-emerald-800 font-mono text-[10px]">
+                                Voice Gate: {calibratedAudioProfile.calibratedVoiceThresholdDb} dB
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between pt-1 border-t border-emerald-200/60">
+                              <span className="text-[10px] text-emerald-700 font-medium">✓ Adaptive voice filter active</span>
+                              <button
+                                type="button"
+                                onClick={handleCalibrateAudio}
+                                className="text-[10px] text-indigo-700 font-bold hover:underline cursor-pointer"
+                              >
+                                Recalibrate Room Sound
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Section 2: Prohibited Tools & Workspace Clearance Checklist */}
+                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                        <p className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                          <CheckSquare className="h-4 w-4 text-indigo-600" />
+                          Mandatory Workspace Clearance Confirmations:
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Please verify and check each requirement below to unlock the examination:
+                        </p>
+
+                        <div className="space-y-1.5 text-xs text-slate-700 pt-1">
+                          <label className="flex items-start gap-2.5 p-2 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50/80 transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={clearedPhone}
+                              onChange={(e) => setClearedPhone(e.target.checked)}
+                              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                            />
+                            <div className="leading-tight">
+                              <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
+                                <Smartphone className="h-3 w-3 text-slate-500" />
+                                Mobile Phone Removed:
+                              </span>
+                              <span className="text-[11px] text-slate-600">My smartphone is powered off and placed away from the desk.</span>
+                            </div>
+                          </label>
+
+                          <label className="flex items-start gap-2.5 p-2 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50/80 transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={clearedSecondaryScreen}
+                              onChange={(e) => setClearedSecondaryScreen(e.target.checked)}
+                              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                            />
+                            <div className="leading-tight">
+                              <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
+                                <Laptop className="h-3 w-3 text-slate-500" />
+                                No Second Screen / Tablet:
+                              </span>
+                              <span className="text-[11px] text-slate-600">I am using a single display; no 2nd computer, monitor, or tablet is near me.</span>
+                            </div>
+                          </label>
+
+                          <label className="flex items-start gap-2.5 p-2 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50/80 transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={clearedEarphones}
+                              onChange={(e) => setClearedEarphones(e.target.checked)}
+                              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                            />
+                            <div className="leading-tight">
+                              <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
+                                <Headphones className="h-3 w-3 text-slate-500" />
+                                No Earphones or Audio Tools:
+                              </span>
+                              <span className="text-[11px] text-slate-600">My ears are completely uncovered; no earphones, earbuds, or headsets are worn.</span>
+                            </div>
+                          </label>
+
+                          <label className="flex items-start gap-2.5 p-2 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50/80 transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={clearedDeskMaterials}
+                              onChange={(e) => setClearedDeskMaterials(e.target.checked)}
+                              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                            />
+                            <div className="leading-tight">
+                              <span className="font-bold text-slate-900 text-[11px] flex items-center gap-1">
+                                <FileText className="h-3 w-3 text-slate-500" />
+                                Clean Desk Surface:
+                              </span>
+                              <span className="text-[11px] text-slate-600">My desk is clear of study notes, books, cheat sheets, or unauthorized materials.</span>
+                            </div>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Section 3: Examination Code of Conduct & Fullscreen */}
+                      <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200">
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={termsAccepted}
+                            onChange={(e) => setTermsAccepted(e.target.checked)}
+                            className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                          />
+                          <span className="text-[11px] text-indigo-950 font-semibold leading-relaxed">
+                            I accept the International Proctoring Code of Conduct: I will keep my face centered, not speak, avoid looking away, and keep full-screen mode active throughout the 50 minutes.
+                          </span>
+                        </label>
                       </div>
                     </div>
                   </div>
 
-                  {/* Actions & Agreement: Streamlined Single Line */}
-                  <div className="border-t border-slate-100 pt-3 space-y-2.5">
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input 
-                        type="checkbox" 
-                        checked={termsAccepted}
-                        onChange={(e) => setTermsAccepted(e.target.checked)}
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span className="text-xs text-slate-700 font-medium leading-tight">
-                        I confirm my camera and mic are working and agree to strict proctored testing rules.
-                      </span>
-                    </label>
+                  {/* Requirements Fulfillment Barrier & Action Buttons */}
+                  {(() => {
+                    const isCameraReady = Boolean(cameraAccess && preCheckVision.faceDetected && !preCheckVision.faceObscured);
+                    const isAreaClear = !preCheckVision.hasProhibitedDevice;
+                    const isAudioCalibrated = Boolean(calibratedAudioProfile?.isCalibrated);
+                    const isChecklistComplete = Boolean(clearedPhone && clearedSecondaryScreen && clearedEarphones && clearedDeskMaterials);
+                    const isTermsAccepted = Boolean(termsAccepted);
+                    const canProceed = isCameraReady && isAreaClear && isAudioCalibrated && isChecklistComplete && isTermsAccepted;
 
-                    <div className="flex items-center justify-end gap-3 pt-1">
-                      <button 
-                        onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
-                        className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
-                      >
-                        Cancel
-                      </button>
-                      <button 
-                        disabled={!termsAccepted || !cameraAccess}
-                        onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
-                        className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                          termsAccepted && cameraAccess
-                            ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200" 
-                            : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-80"
-                        }`}
-                      >
-                        Launch 50-Question Assessment (50 Mins)
-                      </button>
-                    </div>
-                  </div>
+                    const missingRequirements: string[] = [];
+                    if (!isCameraReady) missingRequirements.push('Align your head in the center of the camera circle and ensure good lighting.');
+                    if (!isAreaClear) missingRequirements.push(`Remove prohibited electronic device (${preCheckVision.prohibitedDeviceReason || 'phone/tablet/screen'}) from camera view.`);
+                    if (!isAudioCalibrated) missingRequirements.push('Click "Measure & Calibrate Room Sound" so the test adapts to your room acoustics.');
+                    if (!isChecklistComplete) missingRequirements.push('Confirm all 4 workspace clearance checkboxes (no phone, no 2nd screen, no earphones, clean desk).');
+                    if (!isTermsAccepted) missingRequirements.push('Check the International Proctoring Code of Conduct agreement.');
+
+                    return (
+                      <div className="border-t border-slate-200 pt-3.5 space-y-3">
+                        {!canProceed && (
+                          <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-xl space-y-1.5 text-xs text-amber-900">
+                            <p className="font-extrabold flex items-center gap-1.5 text-amber-950">
+                              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                              Requirements Remaining Before Entering ({missingRequirements.length}):
+                            </p>
+                            <ul className="text-[11px] space-y-0.5 pl-5 list-disc text-amber-800">
+                              {missingRequirements.map((req, rIdx) => (
+                                <li key={rIdx}>{req}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => { stopHardwareStream(); setActiveQuiz(null); }}
+                            className="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                          >
+                            Cancel & Return Later
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!canProceed}
+                            onClick={() => startQuiz(activeQuiz.job, activeQuiz.application)}
+                            className={`w-full sm:w-auto px-6 py-3 rounded-xl text-xs font-black tracking-wide transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${
+                              canProceed
+                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-300 ring-2 ring-indigo-400/50'
+                                : 'bg-slate-200 text-slate-400 cursor-not-allowed opacity-90 shadow-none'
+                            }`}
+                            title={!canProceed ? 'Fulfill all room, audio, and device requirements above to proceed' : 'Launch Examination'}
+                          >
+                            {canProceed ? (
+                              <>
+                                <Sparkles className="h-4 w-4" />
+                                <span>All Requirements Fulfilled — Launch 50-Question Assessment (50 Mins)</span>
+                                <ArrowRight className="h-4 w-4" />
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="h-4 w-4" />
+                                <span>Assessment Locked — Complete All Requirements Above</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 
@@ -5185,6 +5591,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                           videoRef={videoRef}
                           isExamActive={showQuizMode}
                           onViolation={(reason) => triggerStrike(reason)}
+                          prohibitedObjects={visionAnalysis?.prohibitedObjects}
                           showHUD={true}
                         />
                       )}
@@ -5192,7 +5599,7 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       {/* Geometric Vision Tracking Overlay Badge */}
                       <div className="absolute top-1.5 left-1.5 bg-slate-900/90 backdrop-blur-xs px-2 py-0.5 rounded border border-slate-700 text-[8px] font-mono text-emerald-400 font-bold flex items-center gap-1 shadow-xs">
                         <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
-                        <span>VISION: {visionAnalysis?.faceDetected ? (visionAnalysis.isHeadTurned ? `TURNED (${visionAnalysis.headTurnDirection?.toUpperCase()})` : 'CENTERED') : 'NO FACE'}</span>
+                        <span>VISION: {visionAnalysis?.faceDetected ? (visionAnalysis.hasProhibitedDevice ? 'PROHIBITED DEVICE' : visionAnalysis.isHeadTurned ? `TURNED (${visionAnalysis.headTurnDirection?.toUpperCase()})` : 'CENTERED') : 'NO FACE'}</span>
                       </div>
 
                       <div className="absolute bottom-1 right-1 text-[8px] font-mono text-slate-100 font-bold bg-slate-900/90 px-1.5 rounded border border-slate-700">
@@ -5200,25 +5607,48 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                       </div>
                     </div>
 
-                    {/* Audio Decibel dB Threshold Meter */}
+                    {/* Prohibited Device Live Warning Banner */}
+                    {visionAnalysis?.hasProhibitedDevice && (
+                      <div className="p-2.5 bg-rose-50 border-2 border-rose-500 rounded-xl mb-3 text-xs text-rose-950 font-bold animate-pulse flex items-start gap-2">
+                        <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div className="leading-tight">
+                          <p className="font-black text-rose-900 uppercase text-[10px]">🚨 Prohibited Device Detected</p>
+                          <p className="text-[11px] text-rose-800">{visionAnalysis.prohibitedDeviceReason} seen in view! Remove from desk immediately.</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Suspicious Movement Live Warning Banner */}
+                    {visionAnalysis?.movementAnalysis?.isSuspiciousDownwardGaze && (
+                      <div className="p-2 bg-amber-50 border border-amber-300 rounded-xl mb-3 text-[11px] text-amber-900 font-bold flex items-center gap-1.5">
+                        <Eye className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                        <span>Looking down off-screen. Please look directly at the examination.</span>
+                      </div>
+                    )}
+
+                    {/* Audio Decibel dB Calibrated Sensor Meter */}
                     <div className="bg-white border-2 border-slate-200 p-3 rounded-xl space-y-1.5 mb-3 shadow-xs">
                       <div className="flex justify-between items-center text-[10px] font-bold">
                         <span className="text-slate-700 flex items-center gap-1">
-                          <Mic className="h-3 w-3 text-indigo-600" /> Acoustic Sensor:
+                          <Mic className="h-3 w-3 text-indigo-600" /> Calibrated Room Audio:
                         </span>
-                        <span className={`font-mono font-bold ${liveAudioDb > 68 ? 'text-rose-600 font-extrabold animate-pulse' : 'text-slate-900'}`}>
-                          {liveAudioDb} dB {liveAudioDb > 68 ? '(SPIKE!)' : ''}
+                        <span className={`font-mono font-bold ${liveAudioDb > (calibratedAudioProfile?.calibratedVoiceThresholdDb || 65) ? 'text-rose-600 font-extrabold animate-pulse' : 'text-slate-900'}`}>
+                          {liveAudioDb} dB {liveAudioDb > (calibratedAudioProfile?.calibratedVoiceThresholdDb || 65) ? '(VOICE/SPIKE)' : ''}
                         </span>
                       </div>
                       
-                      {/* dB Meter Meter Bar */}
+                      {/* dB Meter Bar */}
                       <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-300">
                         <div 
                           className={`h-full transition-all duration-300 ${
-                            liveAudioDb > 68 ? 'bg-rose-600' : liveAudioDb > 50 ? 'bg-amber-500' : 'bg-emerald-500'
+                            liveAudioDb > (calibratedAudioProfile?.calibratedVoiceThresholdDb || 65) ? 'bg-rose-600' : liveAudioDb > ((calibratedAudioProfile?.ambientBaselineDb || 35) + 8) ? 'bg-amber-500' : 'bg-emerald-500'
                           }`}
                           style={{ width: `${Math.min(100, Math.max(5, (liveAudioDb / 90) * 100))}%` }}
                         />
+                      </div>
+                      <div className="flex justify-between text-[9px] text-slate-500 font-mono pt-0.5">
+                        <span>Room Floor: {calibratedAudioProfile?.ambientBaselineDb || 32} dB</span>
+                        <span>Voice Gate: {calibratedAudioProfile?.calibratedVoiceThresholdDb || 50} dB</span>
                       </div>
                     </div>
 
