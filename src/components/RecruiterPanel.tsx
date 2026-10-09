@@ -21,6 +21,7 @@ import SearchableCertificateMultiSelect from './SearchableCertificateMultiSelect
 import AppealIncidentInspector from './AppealIncidentInspector';
 import { PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { buildVacancyShareUrl } from '../utils/shareUtils';
+import { isApplicationEligibleForRecruiterAndDirector } from '../utils/candidateProfileValidation';
 import { 
   Job, 
   Application, 
@@ -87,10 +88,17 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
   const [isBulkZipping, setIsBulkZipping] = useState(false);
   const [bulkZipProgress, setBulkZipProgress] = useState('');
 
+  // Filter applications so that:
+  // 1. Applications submitted before completing profile are NEVER received by recruiter
+  // 2. Applications where psychometric test has not been completed are NEVER received by recruiter
+  const validReceivedApplications = React.useMemo(() => {
+    return applications.filter(app => isApplicationEligibleForRecruiterAndDirector(app, candidates[app.candidateId]));
+  }, [applications, candidates]);
+
   const handleBulkZipDownloadForRecruiter = async (targetJobId?: string) => {
     const targetApps = targetJobId && targetJobId !== 'ALL'
-      ? applications.filter(a => a.jobId === targetJobId)
-      : applications;
+      ? validReceivedApplications.filter(a => a.jobId === targetJobId)
+      : validReceivedApplications;
 
     if (targetApps.length === 0) {
       alert("No candidate applications available for export.");
@@ -1059,7 +1067,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
         <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs text-slate-400 font-medium">All Applicants</p>
-            <p className="text-xl font-bold text-slate-800">{applications.length}</p>
+            <p className="text-xl font-bold text-slate-800">{validReceivedApplications.length}</p>
           </div>
           <Users className="h-8 w-8 text-indigo-500 bg-indigo-50 p-1.5 rounded-lg" />
         </div>
@@ -1909,7 +1917,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => handleBulkZipDownloadForRecruiter(selectedVacancyFilter)}
-                  disabled={isBulkZipping || applications.length === 0}
+                  disabled={isBulkZipping || validReceivedApplications.length === 0}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   title="Download candidate dossiers in a sealed .ZIP archive"
                 >
@@ -1951,7 +1959,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     selectedVacancyFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
                   }`}>
-                    {applications.length} Total
+                    {validReceivedApplications.length} Total
                   </span>
                 </div>
                 <p className={`text-[11px] mt-2 ${selectedVacancyFilter === 'ALL' ? 'text-slate-300' : 'text-slate-500'}`}>
@@ -1961,7 +1969,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
 
               {/* Individual Job Vacancy Cards */}
               {jobs.map(job => {
-                const jobApps = applications.filter(a => a.jobId === job.id);
+                const jobApps = validReceivedApplications.filter(a => a.jobId === job.id);
                 const isSelected = selectedVacancyFilter === job.id;
                 const passedCount = jobApps.filter(a => a.psychometricPassed).length;
 
@@ -2013,7 +2021,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
               </div>
             </div>
 
-            {applications.filter(a => selectedVacancyFilter === 'ALL' || a.jobId === selectedVacancyFilter).length === 0 ? (
+            {validReceivedApplications.filter(a => selectedVacancyFilter === 'ALL' || a.jobId === selectedVacancyFilter).length === 0 ? (
               <div className="text-center py-12">
                 <Users className="h-10 w-10 text-slate-300 mx-auto mb-2" />
                 <p className="text-sm text-slate-600">No applications registered for this selected vacancy listing.</p>
@@ -2033,7 +2041,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {applications
+                    {validReceivedApplications
                       .filter(a => selectedVacancyFilter === 'ALL' || a.jobId === selectedVacancyFilter)
                       .map((app) => {
                         const job = jobs.find(j => j.id === app.jobId);
@@ -2189,11 +2197,11 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
               <p className="text-xs text-slate-400 mt-1">Review all candidates who successfully passed the Psychometric Test along with their uploaded documents.</p>
             </div>
             <div className="bg-indigo-50 border border-indigo-100 text-indigo-700 px-3 py-1.5 rounded-xl text-xs font-bold">
-              Total Passed: {applications.filter(app => app.psychometricPassed).length}
+              Total Passed: {validReceivedApplications.filter(app => app.psychometricPassed).length}
             </div>
           </div>
 
-          {applications.filter(app => app.psychometricPassed).length === 0 ? (
+          {validReceivedApplications.filter(app => app.psychometricPassed).length === 0 ? (
             <div className="p-12 text-center text-slate-400 space-y-2">
               <Award className="h-12 w-12 mx-auto text-slate-300" />
               <p className="font-bold text-sm">No applicants have passed the Psychometric test yet.</p>
@@ -2215,7 +2223,7 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {applications.filter(app => app.psychometricPassed).map(app => {
+                  {validReceivedApplications.filter(app => app.psychometricPassed).map(app => {
                     const job = jobs.find(j => j.id === app.jobId);
                     return (
                       <tr key={app.id} className="hover:bg-slate-50/50 transition-colors">
@@ -2607,10 +2615,10 @@ export default function RecruiterPanel({ companyId = "comp_kigali_tech" }: { com
             {/* Left Column: List shortlisted & exam stage candidates waiting for codes */}
             <div className="space-y-4">
               <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2">Ready to generate codes (Shortlisted Candidates)</h4>
-              {applications.filter(app => app.stage === 'shortlisted' || app.stage === 'exam').length === 0 ? (
+              {validReceivedApplications.filter(app => app.stage === 'shortlisted' || app.stage === 'exam').length === 0 ? (
                 <p className="text-xs text-slate-500 italic">No candidates currently assigned as "Shortlisted" or in "Exam" stage.</p>
               ) : (
-                applications.filter(app => app.stage === 'shortlisted' || app.stage === 'exam').map(app => {
+                validReceivedApplications.filter(app => app.stage === 'shortlisted' || app.stage === 'exam').map(app => {
                   const job = jobs.find(j => j.id === app.jobId);
                   const code = attendingCodes.find(c => c.applicationId === app.id);
                   const exam = exams[app.jobId];

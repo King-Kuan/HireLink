@@ -15,6 +15,7 @@ import { Job, Application, Candidate } from '../types';
 import SearchableCertificateSelect from './SearchableCertificateSelect';
 import ShareModal from './ShareModal';
 import { buildVacancyShareUrl, parseVacancyDeepLink } from '../utils/shareUtils';
+import { validateCandidateProfile } from '../utils/candidateProfileValidation';
 import { 
   Briefcase, 
   Search, 
@@ -284,6 +285,14 @@ export default function HomePanel({
       setErrorMessage('The application deadline has passed for this vacancy. Applications are closed.');
       return;
     }
+
+    // Strict Institutional Verification: Profile MUST be 100% complete before applying!
+    const profileValidation = validateCandidateProfile(candidateProfile);
+    if (!profileValidation.isComplete) {
+      setErrorMessage(`Application Blocked: Your profile is incomplete (${profileValidation.missingCount} mandatory items missing). Complete your profile first.`);
+      return;
+    }
+
     setApplying(true);
     setErrorMessage('');
 
@@ -302,34 +311,48 @@ export default function HomePanel({
       const newApp: Application = {
         id: docId,
         jobId: selectedJob.id,
+        jobTitle: selectedJob.title,
         companyId: selectedJob.companyId,
         candidateId: currentUser.uid,
-        candidateName: currentUser.name,
-        candidateEmail: currentUser.email,
-        stage: hasMatch ? (selectedJob.psychometricRequired ? 'psychometric' : 'exam') : 'applied',
+        candidateName: currentUser.name || candidateProfile?.name || '',
+        candidateEmail: currentUser.email || candidateProfile?.email || '',
+        candidatePhone: candidateProfile?.phone || '',
+        candidateIdCardNumber: candidateProfile?.idCardNumber || '',
+        idCardNumber: candidateProfile?.idCardNumber || '',
+        stage: 'psychometric', // Mandatory: No application is submitted to recruiters before completing psychometric test!
         stageHistory: [
           {
             stage: 'applied',
             timestamp: new Date().toISOString(),
-            note: "Applied via HireLink public directory listings."
+            note: "Application initiated via HireLink public directory. Candidate must complete mandatory psychometric test."
+          },
+          {
+            stage: 'psychometric',
+            timestamp: new Date().toISOString(),
+            note: "Placed in psychometric assessment stage. Application will only be delivered to recruiter after passing test."
           }
         ],
         certificateMatch: hasMatch,
         cvUrl: candidateProfile?.cvUrl || '',
         idCardUrl: candidateProfile?.idCardUrl || '',
+        passportPhotoUrl: candidateProfile?.passportPhotoUrl || '',
         certificateUrl: candidateProfile?.certificateUrl || '',
+        certificates: candidateProfile?.certificates || [],
+        gender: candidateProfile?.gender,
+        dob: candidateProfile?.dob,
+        age: candidateProfile?.age,
+        maritalStatus: candidateProfile?.maritalStatus,
+        hobbies: candidateProfile?.hobbies,
+        parentsInfo: candidateProfile?.parentsInfo,
+        familyMembers: candidateProfile?.familyMembers || [],
+        references: candidateProfile?.references || [],
+        bio: candidateProfile?.bio,
+        experiences: candidateProfile?.experiences || [],
+        educations: candidateProfile?.educations || [],
         appliedAt: new Date().toISOString()
       };
 
-      if (hasMatch && selectedJob.psychometricRequired) {
-        newApp.stageHistory.push({
-          stage: 'psychometric',
-          timestamp: new Date().toISOString(),
-          note: "Auto-promoted to psychometric evaluation based on matching credentials."
-        });
-      }
-
-      // Save application
+      // Save application in psychometric stage (invisible to recruiter/director until passed)
       await setDoc(doc(db, 'companies', selectedJob.companyId, 'jobs', selectedJob.id, 'applications', docId), newApp);
       setApplicationSuccess(true);
     } catch (err: any) {
@@ -857,54 +880,128 @@ export default function HomePanel({
                   </div>
                 </div>
               ) : applicationSuccess ? (
-                // 4. Submission Success
+                // 4. Submission Success - Inform candidate that psychometric test is required before recruiter receives it
                 <div className="p-5 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-3 text-center">
                   <div className="h-10 w-10 bg-emerald-100 dark:bg-emerald-900/50 rounded-full flex items-center justify-center mx-auto border border-emerald-300">
                     <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400 animate-bounce" />
                   </div>
-                  <div className="space-y-1">
-                    <h3 className="text-base font-black text-slate-900 dark:text-white">Application Received!</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Your application for <span className="font-bold text-slate-850 dark:text-slate-100">{selectedJob.title}</span> has been submitted. Access your candidate dashboard to complete proctored evaluations.
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">Application Initiated — Complete Psychometric Test!</h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Your application for <span className="font-bold text-slate-900 dark:text-white">{selectedJob.title}</span> has been created.
                     </p>
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-xl text-[11px] text-amber-800 dark:text-amber-300 text-left space-y-1">
+                      <p className="font-bold flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                        <span>Mandatory Psychometric Evaluation Requirement:</span>
+                      </p>
+                      <p className="leading-relaxed">
+                        Under HireLink merit regulations, your application is held in the psychometric assessment stage and will <strong>only be delivered to the institution's hiring director and recruiter after you successfully complete your proctored psychometric assessment</strong>.
+                      </p>
+                    </div>
                   </div>
                   <button
                     onClick={() => {
                       setSelectedJob(null);
                       onNavigateToDashboard();
                     }}
-                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all cursor-pointer"
+                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all cursor-pointer shadow-sm flex items-center justify-center gap-2"
                   >
-                    Go to Candidate Dashboard
+                    <span>Proceed to Candidate Dashboard & Take Test</span>
+                    <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
               ) : (
-                // 5. Candidate Apply Form with profile verification
+                // 5. Candidate Apply Form with strict profile verification
                 <div className="space-y-4 border-t border-slate-150 dark:border-slate-850 pt-4">
                   {loadingProfile ? (
                     <div className="py-6 text-center space-y-2">
                       <div className="h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" />
-                      <p className="text-[10px] text-slate-400 font-mono uppercase">Retrieving credential indices...</p>
+                      <p className="text-[10px] text-slate-400 font-mono uppercase">Retrieving credential & profile indices...</p>
                     </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Your Verified Candidate Profile:</p>
-                      <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-150 dark:border-slate-850 space-y-1.5 text-xs">
-                        <p className="font-bold text-slate-800 dark:text-slate-200">{currentUser.name}</p>
-                        <p className="text-slate-500 font-semibold text-[11px]">{currentUser.email}</p>
-                        
-                        {candidateProfile?.certificateName ? (
-                          <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850 flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Degree Verification:</span>
+                  ) : (() => {
+                    const profileValidation = validateCandidateProfile(candidateProfile);
+                    const isProfileComplete = profileValidation.isComplete;
+
+                    return (
+                      <div className="space-y-4">
+                        {/* Profile Completeness Status */}
+                        {!isProfileComplete ? (
+                          <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800/80 rounded-2xl space-y-3">
+                            <div className="flex items-start gap-2.5">
+                              <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                              <div className="space-y-1">
+                                <h4 className="text-xs font-black text-amber-950 dark:text-amber-200 uppercase tracking-wider">
+                                  Profile Incomplete — Application Disabled
+                                </h4>
+                                <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                                  Institutional hiring policy strictly requires all applicants to fully complete their profile before applying or taking psychometric assessments. No application can be sent before completing your profile.
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Missing items checklist */}
+                            <div className="bg-white/80 dark:bg-slate-900/80 p-3 rounded-xl border border-amber-200 dark:border-amber-900/50 space-y-1.5 text-[11px]">
+                              <p className="font-bold text-slate-700 dark:text-slate-300 text-[10px] uppercase tracking-wider">
+                                Missing Required Information ({profileValidation.missingCount} items):
+                              </p>
+                              <ul className="space-y-1 text-rose-600 dark:text-rose-400 font-semibold list-disc list-inside">
+                                {profileValidation.missingFields.slice(0, 5).map((field, fIdx) => (
+                                  <li key={fIdx} className="line-clamp-1">{field}</li>
+                                ))}
+                                {profileValidation.missingFields.length > 5 && (
+                                  <li className="text-slate-500 italic list-none">
+                                    +{profileValidation.missingFields.length - 5} more profile item(s) needed...
+                                  </li>
+                                )}
+                              </ul>
+                            </div>
+
+                            {/* Action to complete profile */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedJob(null);
+                                onNavigateToDashboard();
+                              }}
+                              className="w-full bg-amber-600 hover:bg-amber-700 text-white font-black py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
+                            >
+                              <span>Complete Your Profile Now (Go to Candidate Portal)</span>
+                              <ArrowRight className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="p-3.5 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-800/60 space-y-2 text-xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                                <CheckCircle className="h-4 w-4 text-emerald-600" />
+                                <span>Verified Candidate Profile Complete (100%)</span>
+                              </span>
+                              <span className="text-[10px] bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 font-extrabold px-2 py-0.5 rounded">
+                                Ready for Assessment
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between pt-1 border-t border-emerald-200/50 dark:border-emerald-800/30">
+                              <span>Candidate: <strong>{currentUser.name}</strong></span>
+                              <span className="font-mono text-[10px]">{candidateProfile?.idCardNumber ? `ID: ${candidateProfile.idCardNumber}` : ''}</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Vacancy Qualifications Verification */}
+                        <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-150 dark:border-slate-850 space-y-2 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Degree / Qualification Fit:</span>
                             {(() => {
                               const reqs = selectedJob.requiredCertificates && selectedJob.requiredCertificates.length > 0
                                 ? selectedJob.requiredCertificates
                                 : (selectedJob.requiredCertificate ? selectedJob.requiredCertificate.split(', ') : []);
                               const validReqs = reqs.filter(r => r && r !== "None / No Certificate Required" && r !== "None");
-                              const isMatch = validReqs.length === 0 || validReqs.some(r => r.toLowerCase().trim() === candidateProfile.certificateName.toLowerCase().trim());
+                              const candCert = candidateProfile?.certificateName || '';
+                              const isMatch = validReqs.length === 0 || validReqs.some(r => r.toLowerCase().trim() === candCert.toLowerCase().trim());
                               return isMatch ? (
                                 <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-black px-2 py-0.5 rounded uppercase">
-                                  Verified Match
+                                  {validReqs.length === 0 ? 'No Specific Degree Required' : 'Verified Match'}
                                 </span>
                               ) : (
                                 <span className="text-[10px] bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 font-black px-2 py-0.5 rounded uppercase">
@@ -913,52 +1010,58 @@ export default function HomePanel({
                               );
                             })()}
                           </div>
-                        ) : (
-                          <div className="mt-2 pt-2 border-t border-slate-150 dark:border-slate-850">
-                            <p className="text-[11px] text-slate-400 italic">No verified certificate in profile. You can upload one in the Candidate Panel.</p>
+
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed border-t border-slate-150 dark:border-slate-850 pt-2">
+                            🛡️ <strong>Merit Examination Process:</strong> Submitting will initiate your candidate application in the proctored psychometric assessment stage. The application will not be sent to or received by the hiring director or recruiter until your psychometric test is completed and passed.
+                          </p>
+                        </div>
+
+                        {selectedJob.deadline && new Date() > new Date(selectedJob.deadline) && (
+                          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                            <span>This vacancy's application deadline has been reached. Applications are closed.</span>
                           </div>
                         )}
+
+                        {errorMessage && (
+                          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                            <span>{errorMessage}</span>
+                          </div>
+                        )}
+
+                        <div className="flex gap-2 pt-2">
+                          <button
+                            onClick={handleConfirmApply}
+                            disabled={!isProfileComplete || applying || loadingProfile || (selectedJob.deadline ? new Date() > new Date(selectedJob.deadline) : false)}
+                            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:cursor-not-allowed text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
+                            title={!isProfileComplete ? "Application button disabled: You must complete your profile first." : "Submit application"}
+                          >
+                            {applying ? (
+                              <>
+                                <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                <span>Initiating Application...</span>
+                              </>
+                            ) : !isProfileComplete ? (
+                              <>
+                                <Lock className="h-3.5 w-3.5" />
+                                <span>Apply Button Disabled (Profile Incomplete)</span>
+                              </>
+                            ) : (
+                              <span>Confirm & Proceed to Psychometric Test</span>
+                            )}
+                          </button>
+                          <button
+                            onClick={() => setSelectedJob(null)}
+                            disabled={applying}
+                            className="w-full bg-slate-100 dark:bg-slate-850 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs transition-colors cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
-
-                  {selectedJob.deadline && new Date() > new Date(selectedJob.deadline) && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-                      <span>This vacancy's application deadline has been reached. Applications are closed.</span>
-                    </div>
-                  )}
-
-                  {errorMessage && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-                      <span>{errorMessage}</span>
-                    </div>
-                  )}
-
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      onClick={handleConfirmApply}
-                      disabled={applying || loadingProfile || (selectedJob.deadline ? new Date() > new Date(selectedJob.deadline) : false)}
-                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black py-2.5 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-indigo-900/15"
-                    >
-                      {applying ? (
-                        <>
-                          <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          <span>Submitting Application...</span>
-                        </>
-                      ) : (
-                        <span>Confirm & Submit Application</span>
-                      )}
-                    </button>
-                    <button
-                      onClick={() => setSelectedJob(null)}
-                      disabled={applying}
-                      className="w-full bg-slate-100 dark:bg-slate-850 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                    );
+                  })()}
                 </div>
               )}
             </motion.div>

@@ -7,6 +7,7 @@ import {
 import { db } from '../firebase';
 import { Job, Application, Candidate } from '../types';
 import { generateCandidateDossierPDF, generatePsychometricReportPDF, generateMotivationLetterPDF } from '../utils/pdfGenerator';
+import { isApplicationEligibleForRecruiterAndDirector } from '../utils/candidateProfileValidation';
 import JSZip from 'jszip';
 import { 
   FolderArchive, 
@@ -199,7 +200,10 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     const candIdNum = candidate?.idCardNumber || application?.candidateIdCardNumber || '';
 
     // Find all applications submitted by this candidate
-    const candidateApps = applications.filter(a => 
+    const candidateApps = (userRole === 'director' || userRole === 'recruiter' 
+      ? applications.filter(a => isApplicationEligibleForRecruiterAndDirector(a, candidate))
+      : applications
+    ).filter(a => 
       (candidate?.id && a.candidateId === candidate.id) ||
       (candidate?.email && a.candidateEmail === candidate.email) ||
       (candPhone && a.candidatePhone === candPhone) ||
@@ -395,11 +399,20 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
   const candidateMap = new Map<string, Candidate>();
   candidates.forEach(c => candidateMap.set(c.id, c));
 
+  // Institutional Requirement: For directors and recruiters, applications submitted before completing
+  // the profile or before completing the psychometric assessment must NEVER be received or shown.
+  const visibleApplications = React.useMemo(() => {
+    if (userRole === 'director' || userRole === 'recruiter') {
+      return applications.filter(app => isApplicationEligibleForRecruiterAndDirector(app, candidateMap.get(app.candidateId)));
+    }
+    return applications;
+  }, [applications, candidateMap, userRole]);
+
   // Find applications grouped by Job ID
   const jobApplicationsMap = new Map<string, Application[]>();
   const appliedCandidateIds = new Set<string>();
 
-  applications.forEach(app => {
+  visibleApplications.forEach(app => {
     if (app.candidateId) appliedCandidateIds.add(app.candidateId);
     const existing = jobApplicationsMap.get(app.jobId) || [];
     existing.push(app);
@@ -462,14 +475,14 @@ export default function CandidateDossierManager({ companyIdFilter, userRole }: C
     });
 
   // Calculate total applicant count system-wide
-  const totalApplicantsCount = applications.length;
+  const totalApplicantsCount = visibleApplications.length;
   const totalUnappliedCount = unappliedCandidates.length;
 
   // Build master list of ALL candidate items for global ZIP export
   const allSystemCandidateItems: { candidate: Candidate | any; application?: Application; job?: Job }[] = [];
 
   // Add all applicants
-  applications.forEach(app => {
+  visibleApplications.forEach(app => {
     const cand: Candidate = candidateMap.get(app.candidateId) || ({
       id: app.candidateId,
       name: app.candidateName,

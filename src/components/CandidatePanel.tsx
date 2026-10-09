@@ -38,6 +38,7 @@ import {
 } from '../firebase';
 import { sendCandidateStatusEmail } from '../utils/statusNotificationService';
 import { buildVacancyShareUrl } from '../utils/shareUtils';
+import { validateCandidateProfile, isCandidateProfileComplete } from '../utils/candidateProfileValidation';
 import { 
   Job, 
   Application, 
@@ -82,6 +83,7 @@ import {
   RefreshCw,
   FileCheck,
   ChevronRight,
+  ArrowRight,
   Calendar,
   MapPin,
   GraduationCap,
@@ -1206,30 +1208,38 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     return validReqs.some(req => candidateNames.includes(req.toLowerCase().trim()));
   };
 
+  const getCandidateCurrentState = (): Candidate | null => {
+    if (!profile) return null;
+    const firstCert = candidateCertificates[0];
+    return {
+      ...profile,
+      name: candidateName.trim(),
+      phone: candidatePhone.trim(),
+      idCardNumber: idCardNumber.trim(),
+      idCardApproved: profile.idCardApproved || idCardApproved,
+      gender: gender.trim(),
+      dob: candidateDob,
+      maritalStatus: maritalStatus.trim(),
+      hobbies: hobbies.trim(),
+      parentsInfo: parentsInfo.trim(),
+      bio: candidateBio.trim(),
+      languages: candidateLanguages,
+      familyMembers: familyMembers,
+      references: references,
+      certificates: candidateCertificates,
+      certificateName: firstCert ? firstCert.name : profile.certificateName,
+      certificateUrl: firstCert ? firstCert.url : profile.certificateUrl,
+      cvUrl: profile.cvUrl,
+      idCardUrl: profile.idCardUrl,
+      passportPhotoUrl: profile.passportPhotoUrl,
+      educations: educations,
+      experiences: experiences
+    };
+  };
+
   const isProfileCompleteForApplication = () => {
-    if (!profile) return false;
-    return (
-      !profile.banned &&
-      !!candidateName.trim() &&
-      !!candidatePhone.trim() &&
-      !!idCardNumber.trim() &&
-      !!(profile.idCardApproved || idCardApproved) &&
-      !!gender.trim() &&
-      references.length >= 3 &&
-      candidateCertificates.length > 0 &&
-      candidateCertificates.every(c => !!c.name.trim() && !!c.url) &&
-      !!candidateDob &&
-      !!maritalStatus.trim() &&
-      !!hobbies.trim() &&
-      (familyMembers.length > 0 || !!parentsInfo.trim()) &&
-      !!candidateBio.trim() &&
-      candidateLanguages.length > 0 &&
-      !!profile.cvUrl &&
-      !!profile.idCardUrl &&
-      !!profile.passportPhotoUrl &&
-      educations.length > 0 &&
-      experiences.length > 0
-    );
+    const current = getCandidateCurrentState();
+    return isCandidateProfileComplete(current);
   };
 
   // Candidate applies to a job
@@ -1237,6 +1247,16 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
     if (!profile) return;
     if (profile.banned) {
       alert("⛔ ACCOUNT BANNED: Your account has been automatically banned due to a duplicate National ID Card Number registration. You cannot apply for jobs.");
+      return;
+    }
+
+    // Strict Institutional Verification: Profile MUST be 100% complete before applying!
+    const currentCandidate = getCandidateCurrentState();
+    const profileValidation = validateCandidateProfile(currentCandidate);
+    if (!profileValidation.isComplete) {
+      alert(`⚠️ PROFILE INCOMPLETE: No application can be sent before completing your profile.\n\nMissing ${profileValidation.missingCount} requirement(s):\n- ${profileValidation.missingFields.slice(0, 6).join('\n- ')}\n\nPlease complete and save all required profile sections before applying.`);
+      setActiveCandidateTab('profile');
+      setIsProfileFormExpanded(true);
       return;
     }
 
@@ -1256,62 +1276,6 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       return;
     }
 
-    if (!idCardNumber.trim()) {
-      alert("⚠️ National ID Card Number is required. Please edit your profile and specify your ID Card Number before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (!profile.idCardApproved && !idCardApproved) {
-      alert("⚠️ National ID Confirmation Required: You must confirm & approve that your provided National ID Card Number is true and accurate before applying for jobs. You can approve it in your Profile section at no cost.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (!gender.trim()) {
-      alert("⚠️ Gender selection is required. Please edit your profile and select your Gender before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (references.length < 3) {
-      alert("⚠️ At least 3 character references are required. Please edit your profile and add 3 references before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (candidateCertificates.length === 0) {
-      alert("⚠️ At least one certificate is required. Please upload your academic or professional certificate before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (!candidateDob || !maritalStatus.trim() || !hobbies.trim() || !candidateBio.trim()) {
-      alert("⚠️ Personal information (Date of Birth, Marital Status, Hobbies, Bio) is required. Please complete your profile before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (candidateLanguages.length === 0) {
-      alert("⚠️ Spoken & Written Languages sector is mandatory. Please edit your profile and add at least one language before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (familyMembers.length === 0 && !parentsInfo.trim()) {
-      alert("⚠️ Parent or guardian details are required. Please add a parent or guardian to your profile before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (!profile.cvUrl || !profile.idCardUrl || !profile.passportPhotoUrl) {
-      alert("⚠️ Missing required documents (CV, National ID Scan, or Passport Photo). Please upload all requested documents before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (educations.length === 0) {
-      alert("⚠️ Educational background is required. Please add at least one education record before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-    if (experiences.length === 0) {
-      alert("⚠️ Work experience is required. Please add at least one work experience entry before applying.");
-      setIsProfileFormExpanded(true);
-      return;
-    }
-
     setActionLoading(true);
     try {
       const docId = `app_${Date.now()}`;
@@ -1320,56 +1284,50 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       const newApp: Application = {
         id: docId,
         jobId: job.id,
+        jobTitle: job.title,
         companyId: job.companyId,
         candidateId: profile.id,
-        candidateName: profile.name,
-        candidateEmail: profile.email,
-        stage: hasMatch ? (job.psychometricRequired ? 'psychometric' : 'screening') : 'applied',
+        candidateName: candidateName.trim() || profile.name,
+        candidateEmail: candidateEmail.trim() || profile.email,
+        candidatePhone: candidatePhone.trim() || profile.phone,
+        candidateIdCardNumber: idCardNumber.trim(),
+        idCardNumber: idCardNumber.trim(),
+        stage: 'psychometric', // Mandatory: No application is submitted to recruiters before completing psychometric test!
         stageHistory: [
           {
             stage: 'applied',
             timestamp: new Date().toISOString(),
-            note: "Applied via HireLink job listings."
+            note: "Application initiated via HireLink job listings. Mandatory psychometric evaluation required before submission to recruiter."
+          },
+          {
+            stage: 'psychometric',
+            timestamp: new Date().toISOString(),
+            note: "Placed in psychometric assessment stage. Application will only be submitted to recruiter upon passing the proctored test."
           }
         ],
         certificateMatch: hasMatch,
         cvUrl: profile.cvUrl,
         idCardUrl: profile.idCardUrl,
-        idCardNumber: idCardNumber.trim(),
+        passportPhotoUrl: profile.passportPhotoUrl || '',
         certificateUrl: firstCert ? firstCert.url : (profile.certificateUrl || ''),
         certificates: candidateCertificates,
         appliedAt: new Date().toISOString(),
-        // Capture detailed snapshot
-        gender: profile.gender || gender,
-        dob: profile.dob,
+        gender: gender.trim() || profile.gender,
+        dob: candidateDob || profile.dob,
         age: profile.age,
-        maritalStatus: profile.maritalStatus,
-        hobbies: profile.hobbies,
-        parentsInfo: profile.parentsInfo,
+        maritalStatus: maritalStatus.trim() || profile.maritalStatus,
+        hobbies: hobbies.trim() || profile.hobbies,
+        parentsInfo: parentsInfo.trim() || profile.parentsInfo,
         familyMembers: familyMembers || [],
         references: references || [],
-        passportPhotoUrl: profile.passportPhotoUrl || '',
-        bio: profile.bio,
-        experiences: profile.experiences || [],
-        educations: profile.educations || []
+        bio: candidateBio.trim() || profile.bio,
+        experiences: experiences || [],
+        educations: educations || []
       };
-
-      if (hasMatch && job.psychometricRequired) {
-        newApp.stageHistory.push({
-          stage: 'psychometric',
-          timestamp: new Date().toISOString(),
-          note: "Promoted to psychometric testing stage based on degree verification."
-        });
-      } else if (hasMatch && !job.psychometricRequired) {
-        newApp.stageHistory.push({
-          stage: 'screening',
-          timestamp: new Date().toISOString(),
-          note: "Submitted directly for Recruiter Screening (CV & certificate evaluation)."
-        });
-      }
 
       await setDoc(doc(db, 'companies', job.companyId, 'jobs', job.id, 'applications', docId), newApp);
       setApplications(prev => [...prev, newApp]);
+      alert("✓ Application Registered!\n\nNext Required Step: Proctored Psychometric Assessment.\n\nUnder HireLink regulations, your application is placed in the psychometric assessment stage and will ONLY be received by the recruiter after you complete and pass your proctored psychometric test.");
       setActiveCandidateTab('applications');
     } catch (err) {
       console.error(err);
@@ -1804,6 +1762,16 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
       return;
     }
 
+    // Strict Institutional Verification: Profile MUST be 100% complete before taking psychometric test!
+    const currentCandidate = getCandidateCurrentState();
+    const profileValidation = validateCandidateProfile(currentCandidate);
+    if (!profileValidation.isComplete) {
+      alert(`⚠️ PROFILE INCOMPLETE: No psychometric assessment can be done before completing your profile.\n\nMissing ${profileValidation.missingCount} requirement(s):\n- ${profileValidation.missingFields.slice(0, 6).join('\n- ')}\n\nPlease complete and save all required profile sections first.`);
+      setActiveCandidateTab('profile');
+      setIsProfileFormExpanded(true);
+      return;
+    }
+
     const isAppFlagged = app.isFlagged === true || app.flagStatus === 'flagged' || app.isStopped === true;
     const isApprovalValid = app.flagApprovalStatus === 'approved' && app.appealApproved === true;
 
@@ -1883,6 +1851,16 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
 
   // Start actual proctored test
   const startQuiz = async (job: Job, app: Application) => {
+    // Strict Institutional Verification: Profile MUST be 100% complete before taking psychometric test!
+    const currentCandidate = getCandidateCurrentState();
+    const profileValidation = validateCandidateProfile(currentCandidate);
+    if (!profileValidation.isComplete) {
+      alert(`⚠️ PROFILE INCOMPLETE: No psychometric assessment can be done before completing your profile.\n\nMissing ${profileValidation.missingCount} requirement(s):\n- ${profileValidation.missingFields.slice(0, 6).join('\n- ')}\n\nPlease complete and save all required profile sections first.`);
+      setActiveCandidateTab('profile');
+      setIsProfileFormExpanded(true);
+      return;
+    }
+
     const isAppFlagged = app.isFlagged === true || app.flagStatus === 'flagged' || app.isStopped === true;
     const isApprovalValid = app.flagApprovalStatus === 'approved' && app.appealApproved === true;
 
@@ -4394,12 +4372,23 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
             <div className="space-y-4">
               {jobs.filter(j => j.status === 'published').map((job) => {
                 // Determine eligibility badge
+                const reqs = (job.requiredCertificates && job.requiredCertificates.length > 0)
+                  ? job.requiredCertificates
+                  : (job.requiredCertificate ? job.requiredCertificate.split(', ') : []);
+                const validReqs = reqs.filter(r => r && r !== "None / No Certificate Required" && r !== "None");
+                const hasNoCertReq = validReqs.length === 0;
+
                 let badgeColor = "bg-amber-50 text-amber-800 border-amber-200";
                 let badgeText = "⏳ Upload Certificate";
                 let badgeIcon = <Clock className="h-3.5 w-3.5" />;
                 let isEligible = false;
 
-                if (candidateCertificates.length > 0 || profile?.certificateName) {
+                if (hasNoCertReq) {
+                  badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200";
+                  badgeText = "✅ Open Qualification";
+                  badgeIcon = <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />;
+                  isEligible = true;
+                } else if (candidateCertificates.length > 0 || profile?.certificateName) {
                   const match = isQualified(candidateCertificates, profile?.certificateName || '', job.requiredCertificate, job.requiredCertificates);
                   if (match) {
                     badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200";
@@ -4475,20 +4464,34 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
                         ) : (
                           <div className="flex flex-col items-stretch sm:items-end gap-1">
                             <button
-                              onClick={() => handleApply(job)}
+                              onClick={() => {
+                                if (!isProfileCompleteForApplication()) {
+                                  setActiveCandidateTab('profile');
+                                  setIsProfileFormExpanded(true);
+                                } else {
+                                  handleApply(job);
+                                }
+                              }}
                               disabled={!isEligible || !isProfileCompleteForApplication()}
                               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                                 isEligible && isProfileCompleteForApplication()
                                   ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm" 
                                   : "bg-slate-100 text-slate-400 cursor-not-allowed"
                               }`}
+                              title={!isProfileCompleteForApplication() ? "You must complete your profile before applying" : "Apply to this vacancy"}
                             >
-                              Apply Now
+                              {!isProfileCompleteForApplication() ? "Complete Profile to Apply" : "Apply Now"}
                             </button>
-                            {!isProfileCompleteForApplication() && isEligible && (
-                              <p className="text-[10px] text-amber-600 font-medium text-right max-w-[150px] leading-tight">
+                            {!isProfileCompleteForApplication() && (
+                              <button
+                                onClick={() => {
+                                  setActiveCandidateTab('profile');
+                                  setIsProfileFormExpanded(true);
+                                }}
+                                className="text-[10px] text-amber-600 hover:text-amber-700 font-bold text-right cursor-pointer underline"
+                              >
                                 ⚠️ Complete profile & uploads first
-                              </p>
+                              </button>
                             )}
                           </div>
                         )}
@@ -4536,6 +4539,33 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               </div>
             </div>
 
+            {/* Profile Completion Guidance when incomplete */}
+            {!isProfileCompleteForApplication() && (
+              <div className="p-4 bg-amber-950/40 border border-amber-700/70 rounded-xl space-y-2 text-xs">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-200">Application Locked: Profile Incomplete</p>
+                    <p className="text-amber-300 text-[11px] leading-relaxed">
+                      Institutional policy requires all applicants to complete their profile before applying or taking psychometric assessments. You must complete all required profile details and document uploads first.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedJobForModal(null);
+                    setActiveCandidateTab('profile');
+                    setIsProfileFormExpanded(true);
+                  }}
+                  className="w-full mt-2 py-2.5 px-3 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
+                >
+                  <span>Complete Profile Now to Unlock Applications</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setSelectedJobForModal(null)}
@@ -4546,14 +4576,28 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
               {!applications.some(app => app.jobId === selectedJobForModal.id) && (
                 <button
                   onClick={() => {
+                    if (!isProfileCompleteForApplication()) {
+                      setSelectedJobForModal(null);
+                      setActiveCandidateTab('profile');
+                      setIsProfileFormExpanded(true);
+                      return;
+                    }
                     const j = selectedJobForModal;
                     setSelectedJobForModal(null);
                     handleApply(j);
                   }}
                   disabled={!isProfileCompleteForApplication()}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md disabled:bg-slate-800 disabled:text-slate-500"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-md disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center gap-1.5"
+                  title={!isProfileCompleteForApplication() ? "Complete profile first" : "Apply now"}
                 >
-                  Proceed to Apply Now
+                  {!isProfileCompleteForApplication() ? (
+                    <>
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Apply Button Disabled</span>
+                    </>
+                  ) : (
+                    <span>Proceed to Apply Now</span>
+                  )}
                 </button>
               )}
             </div>

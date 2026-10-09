@@ -13,7 +13,8 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { OrgUser, Job, Company, Exam, Appeal, Application } from '../types';
+import { OrgUser, Job, Company, Exam, Appeal, Application, Candidate } from '../types';
+import { isApplicationEligibleForRecruiterAndDirector } from '../utils/candidateProfileValidation';
 import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import CandidateDossierManager from './CandidateDossierManager';
 import InAppNotificationsBanner from './InAppNotificationsBanner';
@@ -118,8 +119,15 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
   const [upgradeNotes, setUpgradeNotes] = useState('');
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
+  const [candidates, setCandidates] = useState<{ [id: string]: Candidate }>({});
   const [appeals, setAppeals] = useState<Appeal[]>([]);
   const [upgradeSuccessMessage, setUpgradeSuccessMessage] = useState('');
+
+  // Institutional Verification: Applications submitted before profile completion
+  // or before completing psychometrics must NEVER be received by the director
+  const validReceivedApplications = React.useMemo(() => {
+    return applications.filter(app => isApplicationEligibleForRecruiterAndDirector(app, candidates[app.candidateId]));
+  }, [applications, candidates]);
 
   // Exam Vetting & Dual Approval States
   const [exams, setExams] = useState<{ [jobId: string]: Exam }>({});
@@ -140,6 +148,15 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
         }
       });
       setExams(map);
+    });
+
+    // 0b. Listen to candidates profiles for verification
+    const unsubCandidates = onSnapshot(collection(db, 'candidates'), (snapshot) => {
+      const map: { [id: string]: Candidate } = {};
+      snapshot.docs.forEach(docSnap => {
+        map[docSnap.id] = { id: docSnap.id, ...docSnap.data() } as Candidate;
+      });
+      setCandidates(map);
     });
     // 1. Fetch Company details
     const unsubComp = onSnapshot(doc(db, 'companies', companyId), (docSnap) => {
@@ -238,6 +255,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
 
     return () => {
       unsubExams();
+      unsubCandidates();
       unsubComp();
       unsubRecruiters();
       unsubJobs();
@@ -1502,7 +1520,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
               <p className="text-xs text-slate-400 mt-1">Candidates on this list have completed their technical exam and require Director-level assignment to their next pipeline stage.</p>
             </div>
 
-            {applications.filter(app => app.stage === 'waiting_list').length === 0 ? (
+            {validReceivedApplications.filter(app => app.stage === 'waiting_list').length === 0 ? (
               <div className="p-8 text-center text-slate-400 space-y-2">
                 <CheckCircle className="h-10 w-10 mx-auto text-slate-300" />
                 <p className="font-bold text-xs">No candidates currently on the waiting list.</p>
@@ -1510,7 +1528,7 @@ export default function DirectorPanel({ companyId = "comp_kigali_tech" }: { comp
               </div>
             ) : (
               <div className="divide-y divide-slate-100 text-xs">
-                {applications.filter(app => app.stage === 'waiting_list').map((app) => {
+                {validReceivedApplications.filter(app => app.stage === 'waiting_list').map((app) => {
                   const job = jobs.find(j => j.id === app.jobId);
                   return (
                     <div key={app.id} className="p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:bg-slate-50/30 transition-colors">
