@@ -116,3 +116,35 @@ interface CoordinatorCommunicationAuditDoc {
   sentBy: string;
 }
 ```
+
+---
+
+## 6. Channel C: Periodical Marketing & Engagement Automation (GitHub Actions Runner)
+
+### Operational Concept
+To maintain continuous engagement across the HireLink recruitment network without breaching Vercel's serverless timeout or free cron limits, periodical re-engagement emails are triggered via a dedicated **GitHub Actions Runner** (`.github/workflows/periodical-emails.yml`).
+
+### Marketing Email Templates & Content Strategy
+1. **Applicants (Career Digest & Job Alerts)**:
+   - Formatted after **LinkedIn Job Alerts** and **Indeed Digests**.
+   - Curated list of active, accredited vacancies with clean share links.
+   - Profile completion status check (prompts 100% completion of National ID, CV, and credentials).
+   - Direct call-to-action to browse openings and apply.
+
+2. **Recruiters (Talent Acquisition & Vacancy Promotion)**:
+   - Formatted after **LinkedIn Recruiter** and **Workable**.
+   - Highlights the active certified candidate pool (tested via ISO/ETS proctored psychometrics).
+   - Encourages publishing open roles in 2 minutes.
+   - Dedicated direct line to the HireLink Support Team (`support@ndangira.rw`).
+
+3. **Institutional Directors (Executive Briefing)**:
+   - Executive-tier staffing briefing for institutional leadership.
+   - Encourages strategic vacancy publication before academic/administrative deadlines.
+   - Direct advisory channel for custom examination weighting, multi-recruiter permissions, and audit exports.
+
+### Free Tier Safety & Delivery Guardrails
+- **Rate-Limiting Throttle**: Automated 600ms sleep delay between calls to comply with Resend's free tier rate limit of 2 requests/second.
+- **7-Day Cooldown Deduplication**: Checks `marketing_email_logs` to prevent emailing the same user within 7 days unless explicitly overridden (`--force`).
+- **Batch Limit Protection**: Default batch cap of 35 recipients per run prevents exhausting the free tier 100 emails/day budget.
+- **Bypassing Vercel Cron Limits**: Runs completely inside an Ubuntu runner on GitHub Actions with scheduled cron: `0 9 * * 1,4` (Mondays & Thursdays at 09:00 UTC).
+

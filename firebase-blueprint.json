@@ -237,6 +237,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "passwordHash", "role", "createdAt"]
+    },
+    "MarketingEmailLog": {
+      "title": "Marketing Email Log",
+      "description": "Periodical marketing and engagement email dispatch records.",
+      "type": "object",
+      "properties": {
+        "recipientEmail": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "audience": { "type": "string", "enum": ["applicant", "recruiter", "director"] },
+        "subject": { "type": "string" },
+        "status": { "type": "string", "enum": ["sent", "simulated", "failed", "skipped_cooldown"] },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "vacanciesCount": { "type": "number" },
+        "messageId": { "type": "string" },
+        "runner": { "type": "string", "enum": ["github_actions", "manual_dashboard", "api_trigger"] }
+      },
+      "required": ["recipientEmail", "audience", "status", "sentAt"]
     }
   },
   "firestore": {
@@ -291,6 +308,10 @@
     "/appeals/{appealId}": {
       "schema": "Appeal",
       "description": "Job application appeals."
+    },
+    "/marketing_email_logs/{logId}": {
+      "schema": "MarketingEmailLog",
+      "description": "Periodical marketing and engagement email dispatch records."
     }
   }
 }

@@ -146,5 +146,10 @@ service cloud.firestore {
     match /applications/{appId} {
       allow read, write: if true;
     }
+
+    // Periodical marketing email dispatch logs
+    match /marketing_email_logs/{logId} {
+      allow read, write: if true;
+    }
   }
 }

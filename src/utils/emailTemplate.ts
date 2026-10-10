@@ -1506,3 +1506,762 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
 </body>
 </html>`;
 }
+
+// ============================================================================
+// PERIODICAL MARKETING & ENGAGEMENT EMAIL TEMPLATES (WORLD-CLASS STANDARDS)
+// ============================================================================
+
+export interface MarketingVacancySummary {
+  id: string;
+  title: string;
+  companyName: string;
+  requiredCertificate?: string;
+  employmentType?: string;
+  deadline?: string;
+  shareUrl?: string;
+  category?: string;
+}
+
+export interface ApplicantMarketingEmailParams {
+  recipientEmail: string;
+  recipientName: string;
+  vacancies: MarketingVacancySummary[];
+  appUrl: string;
+  profileComplete?: boolean;
+  unsubscribeUrl?: string;
+}
+
+export interface RecruiterMarketingEmailParams {
+  recipientEmail: string;
+  recipientName: string;
+  companyName: string;
+  activeVacanciesCount?: number;
+  totalCandidatePool?: number;
+  appUrl: string;
+  supportEmail?: string;
+  unsubscribeUrl?: string;
+}
+
+export interface DirectorMarketingEmailParams {
+  recipientEmail: string;
+  directorName: string;
+  institutionName: string;
+  activeVacanciesCount?: number;
+  appUrl: string;
+  supportEmail?: string;
+  unsubscribeUrl?: string;
+}
+
+/**
+ * World-Class Periodical Marketing Email for Applicants / Job Seekers
+ * Modeled after Indeed & LinkedIn Job Alerts:
+ * - Highlights recommended/open vacancies
+ * - Prompts to revisit HireLink and keep profile 100% complete
+ * - Encourages sharing vacancies with fellow applicants
+ */
+export function generateApplicantMarketingEmailHtml(params: ApplicantMarketingEmailParams): string {
+  const {
+    recipientEmail,
+    recipientName = 'Candidate',
+    vacancies = [],
+    appUrl = 'https://ndangira.rw',
+    profileComplete = false,
+    unsubscribeUrl = `${appUrl}/?notifications=manage`
+  } = params;
+
+  const currentYear = new Date().getFullYear();
+  const firstName = recipientName.split(' ')[0] || 'there';
+
+  const vacanciesHtml = vacancies.length > 0
+    ? vacancies.slice(0, 4).map(v => {
+        const shareLink = v.shareUrl || `${appUrl}/?id=${encodeURIComponent(v.id)}`;
+        const reqCert = v.requiredCertificate && v.requiredCertificate !== 'None' && v.requiredCertificate !== 'None / No Certificate Required'
+          ? v.requiredCertificate
+          : 'Open Qualification (No Degree Required)';
+
+        return `
+          <!-- Vacancy Card -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 14px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+            <tr>
+              <td style="padding: 18px 20px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td valign="top">
+                      <div style="display: inline-block; padding: 3px 8px; background-color: #eef2ff; color: #4338ca; border-radius: 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+                        ${v.employmentType || 'Contract Position'}
+                      </div>
+                      <h4 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #0f172a; line-height: 1.3;">
+                        <a href="${shareLink}" target="_blank" style="color: #1e293b; text-decoration: none;">
+                          ${v.title}
+                        </a>
+                      </h4>
+                      <p style="margin: 0 0 8px 0; font-size: 13px; color: #64748b; font-weight: 600;">
+                        🏛️ ${v.companyName}
+                      </p>
+                      <div style="font-size: 12px; color: #475569; margin-bottom: 12px;">
+                        <strong style="color: #334155;">Requirement:</strong> ${reqCert}
+                      </div>
+                      ${v.deadline ? `
+                        <div style="font-size: 11px; color: #d97706; font-weight: 700; margin-bottom: 12px;">
+                          ⏳ Deadline: ${new Date(v.deadline).toLocaleDateString()}
+                        </div>
+                      ` : ''}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                        <tr>
+                          <td align="left">
+                            <a href="${shareLink}" target="_blank" style="display: inline-block; padding: 9px 18px; background-color: #2563eb; color: #ffffff; font-size: 12px; font-weight: 800; text-decoration: none; border-radius: 8px; text-align: center; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">
+                              View Vacancy & Apply →
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+      }).join('')
+    : `
+      <div style="padding: 24px; text-align: center; background-color: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; margin-bottom: 16px;">
+        <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #334155;">New vacancies are being prepared by verified institutions.</p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">Sign in to your candidate dashboard to keep your national ID and qualifications up to date.</p>
+      </div>
+    `;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink Career Digest • Recommended Vacancies</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #f1f5f9;
+      padding: 32px 12px;
+    }
+    .main-card {
+      max-width: 580px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <!-- Preheader preview text for email clients -->
+    <div style="display: none; font-size: 1px; color: #f1f5f9; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
+      Discover newly posted vacancies matching your background on HireLink. Complete your profile and apply with proctored psychometric assessments.
+    </div>
+
+    <table role="presentation" width="100%">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <!-- Header Brand Banner -->
+            <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%); padding: 30px 28px 26px 28px; border-bottom: 1px solid #4338ca;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="padding-right: 12px;" valign="middle">
+                          <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%); border-radius: 10px; text-align: center; line-height: 40px; color: #ffffff; font-weight: 900; font-size: 19px; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);">
+                            HL
+                          </div>
+                        </td>
+                        <td valign="middle">
+                          <h1 style="color: #ffffff; font-size: 20px; font-weight: 900; margin: 0; line-height: 1.2; letter-spacing: -0.5px;">
+                            HireLink
+                          </h1>
+                          <div style="color: #a5b4fc; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; margin-top: 2px;">
+                            Career Digest & Job Alerts
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; padding: 4px 10px; background-color: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 20px; color: #ffffff; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;">
+                      Active Opportunities
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Body Area -->
+            <div style="padding: 28px;">
+              
+              <!-- Greeting & Hero Message -->
+              <h2 style="font-size: 20px; font-weight: 900; color: #0f172a; margin: 0 0 8px 0; line-height: 1.3;">
+                Hello ${firstName}, new opportunities are waiting for you!
+              </h2>
+              <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 22px 0;">
+                Accredited institutions and employers across the HireLink network have recently published vacancies. Take a moment to review the latest openings below and apply while positions remain open.
+              </p>
+
+              <!-- Featured Vacancies List Header -->
+              <div style="padding-bottom: 12px; border-bottom: 2px solid #f1f5f9; margin-bottom: 16px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td>
+                      <span style="font-size: 12px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.8px;">
+                        📌 Featured Open Vacancies (${vacancies.length})
+                      </span>
+                    </td>
+                    <td align="right">
+                      <a href="${appUrl}" target="_blank" style="font-size: 12px; font-weight: 700; color: #2563eb; text-decoration: none;">
+                        Browse All →
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- Vacancies Cards Container -->
+              ${vacanciesHtml}
+
+              <!-- Profile Completion / Pro-tip Callout -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top: 18px; margin-bottom: 24px; background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%); border: 1px solid #86efac; border-radius: 12px;">
+                <tr>
+                  <td style="padding: 18px 20px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td valign="top" style="padding-right: 12px; width: 28px;">
+                          <div style="font-size: 20px;">🛡️</div>
+                        </td>
+                        <td valign="top">
+                          <h4 style="margin: 0 0 4px 0; font-size: 13px; font-weight: 800; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">
+                            ${profileComplete ? '✓ Verified Candidate Profile Active' : '⚡ Complete Your Profile (100%) to Unlock Applications'}
+                          </h4>
+                          <p style="margin: 0 0 10px 0; font-size: 12px; color: #15803d; line-height: 1.5;">
+                            ${profileComplete 
+                              ? 'Your candidate profile is complete and ready. When you apply, you will immediately proceed to the proctored psychometric assessment.'
+                              : 'Institutional hiring policy requires your National ID, Passport Photo, and Credentials to be complete before applying. Completed profiles get priority screening.'
+                            }
+                          </p>
+                          <a href="${appUrl}" target="_blank" style="font-size: 12px; font-weight: 800; color: #166534; text-decoration: underline;">
+                            ${profileComplete ? 'Review Your Saved Profile →' : 'Update & Complete Profile Now →'}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Main Primary CTA Button -->
+              <div style="text-align: center; margin: 26px 0 20px 0;">
+                <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff; font-size: 14px; font-weight: 800; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 14px rgba(37,99,235,0.35); text-transform: uppercase; letter-spacing: 0.5px;">
+                  Explore All Open Vacancies on HireLink
+                </a>
+              </div>
+
+              <!-- Share with Colleagues Box -->
+              <div style="padding: 16px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; text-align: center; margin-bottom: 12px;">
+                <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 700; color: #334155;">
+                  🤝 Know colleagues or classmates searching for a job?
+                </p>
+                <p style="margin: 0; font-size: 11px; color: #64748b; line-height: 1.5;">
+                  Feel free to share these vacancies with friends. HireLink offers a 100% merit-based recruitment platform open to all qualified applicants.
+                </p>
+              </div>
+
+            </div>
+
+            <!-- Professional Footer (Like LinkedIn / Indeed) -->
+            <div style="padding: 24px 28px; background-color: #0f172a; border-top: 1px solid #1e293b; text-align: center;">
+              <p style="font-size: 11px; color: #94a3b8; line-height: 1.6; margin: 0 0 10px 0;">
+                <strong style="color: #f8fafc;">HireLink Recruitment & Institutional Network</strong><br>
+                Official career alert dispatched to <span style="color: #cbd5e1;">${recipientEmail}</span><br>
+                 Kigali, Rwanda • Supported by The Palace Tech House
+              </p>
+              <div style="font-size: 10px; color: #64748b; line-height: 1.6; margin: 0 0 8px 0;">
+                Need help or have questions? Contact us at <a href="mailto:support@ndangira.rw" style="color: #818cf8; text-decoration: none;">support@ndangira.rw</a>
+              </div>
+              <p style="font-size: 10px; color: #475569; margin: 0;">
+                © ${currentYear} HireLink Platform. All rights reserved. • 
+                <a href="${unsubscribeUrl}" target="_blank" style="color: #64748b; text-decoration: underline;">Notification Preferences</a>
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * World-Class Periodical Marketing Email for Recruiters / HR Managers
+ * Modeled after LinkedIn Recruiter & Indeed for Employers:
+ * - Highlights pre-screened talent pipeline ready for hire
+ * - Encourages posting more vacancies as needed
+ * - Highlights dedicated support & consultation line
+ */
+export function generateRecruiterMarketingEmailHtml(params: RecruiterMarketingEmailParams): string {
+  const {
+    recipientEmail,
+    recipientName = 'Recruiter',
+    companyName = 'Your Institution',
+    activeVacanciesCount = 0,
+    totalCandidatePool = 500,
+    appUrl = 'https://ndangira.rw',
+    supportEmail = 'support@ndangira.rw',
+    unsubscribeUrl = `${appUrl}/?notifications=manage`
+  } = params;
+
+  const currentYear = new Date().getFullYear();
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink for Employers • Accelerate Your Hiring</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #0b0f19;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #0b0f19;
+      padding: 32px 12px;
+    }
+    .main-card {
+      max-width: 580px;
+      margin: 0 auto;
+      background-color: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.6);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <!-- Preheader text -->
+    <div style="display: none; font-size: 1px; color: #0b0f19; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
+      Accelerate your hiring at ${companyName}. Access pre-vetted candidates with proctored psychometric assessments and dedicated institutional support.
+    </div>
+
+    <table role="presentation" width="100%">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <!-- Header Brand Banner -->
+            <div style="background: linear-gradient(135deg, #111827 0%, #1e1b4b 50%, #312e81 100%); padding: 30px 28px 26px 28px; border-bottom: 1px solid #312e81;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="padding-right: 12px;" valign="middle">
+                          <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%); border-radius: 10px; text-align: center; line-height: 40px; color: #ffffff; font-weight: 900; font-size: 19px; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);">
+                            HL
+                          </div>
+                        </td>
+                        <td valign="middle">
+                          <h1 style="color: #ffffff; font-size: 20px; font-weight: 900; margin: 0; line-height: 1.2; letter-spacing: -0.5px;">
+                            HireLink
+                          </h1>
+                          <div style="color: #38bdf8; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 2px;">
+                            Talent Acquisition & Recruiter Pulse
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; padding: 4px 10px; background-color: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 20px; color: #38bdf8; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;">
+                      Recruiter Partner
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Body Area -->
+            <div style="padding: 28px;">
+              
+              <!-- Greeting & Value Proposition -->
+              <h2 style="font-size: 20px; font-weight: 900; color: #f8fafc; margin: 0 0 8px 0; line-height: 1.3;">
+                Dear ${recipientName} & Hiring Team at ${companyName},
+              </h2>
+              <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin: 0 0 22px 0;">
+                As the hiring season progresses, our certified candidate talent pool continues to expand with qualified professionals ready to contribute to your institution's growth.
+              </p>
+
+              <!-- Stat & Value Proposition Cards (Like LinkedIn Recruiter) -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 22px;">
+                <tr>
+                  <td width="33.3%" style="padding-right: 6px;" valign="top">
+                    <div style="background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 12px; text-align: center;">
+                      <div style="font-size: 22px; font-weight: 900; color: #38bdf8; margin-bottom: 2px;">
+                        ${totalCandidatePool}+
+                      </div>
+                      <div style="font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase;">
+                        Active Talent Pool
+                      </div>
+                    </div>
+                  </td>
+                  <td width="33.3%" style="padding: 0 3px;" valign="top">
+                    <div style="background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 12px; text-align: center;">
+                      <div style="font-size: 22px; font-weight: 900; color: #10b981; margin-bottom: 2px;">
+                        100%
+                      </div>
+                      <div style="font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase;">
+                        Proctored Tested
+                      </div>
+                    </div>
+                  </td>
+                  <td width="33.3%" style="padding-left: 6px;" valign="top">
+                    <div style="background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 12px; text-align: center;">
+                      <div style="font-size: 22px; font-weight: 900; color: #f59e0b; margin-bottom: 2px;">
+                        ${activeVacanciesCount}
+                      </div>
+                      <div style="font-size: 10px; color: #94a3b8; font-weight: 700; text-transform: uppercase;">
+                        Your Live Vacancies
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Main Encouragement Section: Post More Vacancies -->
+              <div style="background-color: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; margin-bottom: 22px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 800; color: #f8fafc;">
+                  🚀 Have New Vacancies to Fill?
+                </h3>
+                <p style="margin: 0 0 14px 0; font-size: 13px; color: #cbd5e1; line-height: 1.6;">
+                  Whether you are seeking permanent staff, contractual specialists, or academic instructors, posting your openings on HireLink allows you to:
+                </p>
+                <ul style="margin: 0 0 16px 0; padding-left: 20px; font-size: 12px; color: #94a3b8; line-height: 1.8;">
+                  <li>Filter out unqualified applicants before they reach your desk</li>
+                  <li>Review standardized psychometric assessment scores and anti-cheat proctoring logs</li>
+                  <li>Generate complete candidate dossiers in one-click ZIP exports</li>
+                  <li>Ensure 100% merit-based transparency for your leadership</li>
+                </ul>
+                <div style="text-align: center;">
+                  <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%); color: #ffffff; font-size: 13px; font-weight: 800; text-decoration: none; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(14,165,233,0.3);">
+                    + Post a New Vacancy (2 Minutes)
+                  </a>
+                </div>
+              </div>
+
+              <!-- Dedicated Support Callout Box -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: linear-gradient(135deg, rgba(49,46,129,0.5) 0%, rgba(30,27,75,0.7) 100%); border: 1px solid #4338ca; border-radius: 14px; margin-bottom: 22px;">
+                <tr>
+                  <td style="padding: 18px 20px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td valign="top" style="padding-right: 14px; width: 32px;">
+                          <div style="font-size: 24px;">🤝</div>
+                        </td>
+                        <td valign="top">
+                          <h4 style="margin: 0 0 6px 0; font-size: 14px; font-weight: 800; color: #a5b4fc;">
+                            Need Any Support or Custom Recruitment Assistance?
+                          </h4>
+                          <p style="margin: 0 0 10px 0; font-size: 12px; color: #c7d2fe; line-height: 1.6;">
+                            Our Dedicated Recruitment Support Team is available to assist you. If you need help with:
+                          </p>
+                          <ul style="margin: 0 0 12px 0; padding-left: 18px; font-size: 11px; color: #c7d2fe; line-height: 1.6;">
+                            <li>Designing custom examination questions or assessment benchmarks</li>
+                            <li>Expediting candidate screening for urgent positions</li>
+                            <li>Assisting with institution profile verification and branding</li>
+                          </ul>
+                          <p style="margin: 0; font-size: 12px; font-weight: 700; color: #e0e7ff;">
+                            Direct Support Line: <a href="mailto:${supportEmail}" style="color: #38bdf8; text-decoration: underline;">${supportEmail}</a>
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Secondary Action Buttons -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center">
+                    <a href="mailto:${supportEmail}?subject=HireLink%20Recruitment%20Support%20Request%20-%20${encodeURIComponent(companyName)}" style="display: inline-block; padding: 10px 20px; background-color: transparent; border: 1px solid #475569; color: #cbd5e1; font-size: 12px; font-weight: 700; text-decoration: none; border-radius: 8px; margin-right: 8px;">
+                      Email Dedicated Support
+                    </a>
+                    <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #1e293b; border: 1px solid #334155; color: #ffffff; font-size: 12px; font-weight: 700; text-decoration: none; border-radius: 8px;">
+                      Open Recruiter Dashboard →
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+            </div>
+
+            <!-- Professional Corporate Footer -->
+            <div style="padding: 24px 28px; background-color: #0b0f19; border-top: 1px solid #1f2937; text-align: center;">
+              <p style="font-size: 11px; color: #64748b; line-height: 1.6; margin: 0 0 10px 0;">
+                <strong style="color: #94a3b8;">HireLink for Employers & Recruitment Teams</strong><br>
+                Official update sent to <span style="color: #cbd5e1;">${recipientEmail}</span> for ${companyName}<br>
+                Kigali, Rwanda • Developed by The Palace, Inc.
+              </p>
+              <div style="font-size: 10px; color: #64748b; margin: 0 0 6px 0;">
+                Direct inquiries: <a href="mailto:${supportEmail}" style="color: #38bdf8; text-decoration: none;">${supportEmail}</a>
+              </div>
+              <p style="font-size: 10px; color: #475569; margin: 0;">
+                © ${currentYear} HireLink. All rights reserved. • 
+                <a href="${unsubscribeUrl}" target="_blank" style="color: #475569; text-decoration: underline;">Employer Preferences</a>
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * World-Class Periodical Marketing Email for Institutional Directors
+ * Executive Leadership Briefing:
+ * - Strategic staffing and talent pipeline oversight
+ * - Encouraging publication of upcoming institutional vacancies
+ * - Direct institutional executive support channel
+ */
+export function generateDirectorMarketingEmailHtml(params: DirectorMarketingEmailParams): string {
+  const {
+    recipientEmail,
+    directorName = 'Director',
+    institutionName = 'Your Institution',
+    activeVacanciesCount = 0,
+    appUrl = 'https://ndangira.rw',
+    supportEmail = 'support@ndangira.rw',
+    unsubscribeUrl = `${appUrl}/?notifications=manage`
+  } = params;
+
+  const currentYear = new Date().getFullYear();
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HireLink Directorate • Executive Briefing</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #080d1a;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+    }
+    table { border-collapse: collapse; }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #080d1a;
+      padding: 32px 12px;
+    }
+    .main-card {
+      max-width: 580px;
+      margin: 0 auto;
+      background-color: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 35px -5px rgba(0, 0, 0, 0.7);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <!-- Preheader text -->
+    <div style="display: none; font-size: 1px; color: #080d1a; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
+      Executive Briefing for Director ${directorName} at ${institutionName}. Institutional hiring pipeline, vacancy publication, and executive support.
+    </div>
+
+    <table role="presentation" width="100%">
+      <tr>
+        <td align="center">
+          <div class="main-card">
+            
+            <!-- Executive Header Banner -->
+            <div style="background: linear-gradient(135deg, #090d16 0%, #1e1b4b 60%, #312e81 100%); padding: 32px 28px 28px 28px; border-bottom: 1px solid #4338ca;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="padding-right: 12px;" valign="middle">
+                          <div style="width: 42px; height: 42px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border-radius: 10px; text-align: center; line-height: 42px; color: #ffffff; font-weight: 900; font-size: 20px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);">
+                            HL
+                          </div>
+                        </td>
+                        <td valign="middle">
+                          <h1 style="color: #ffffff; font-size: 20px; font-weight: 900; margin: 0; line-height: 1.2; letter-spacing: -0.5px;">
+                            HireLink
+                          </h1>
+                          <div style="color: #fbbf24; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 2px;">
+                            Institutional Directorate Briefing
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; padding: 4px 12px; background-color: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 20px; color: #fbbf24; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;">
+                      Executive Tier
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </div>
+
+            <!-- Body Area -->
+            <div style="padding: 28px;">
+              
+              <!-- Salutation -->
+              <h2 style="font-size: 20px; font-weight: 900; color: #f8fafc; margin: 0 0 10px 0; line-height: 1.3;">
+                Dear Director ${directorName},
+              </h2>
+              <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin: 0 0 20px 0;">
+                We hope this briefing finds you well. As you oversee the human capital and staffing strategy at <strong style="color: #f1f5f9;">${institutionName}</strong>, HireLink remains committed to guaranteeing that your hiring processes adhere to the highest international standards of merit, transparency, and security.
+              </p>
+
+              <!-- Strategic Pillars Box -->
+              <div style="background-color: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; margin-bottom: 22px;">
+                <h3 style="margin: 0 0 10px 0; font-size: 15px; font-weight: 800; color: #f8fafc; text-transform: uppercase; letter-spacing: 0.5px;">
+                  🏛️ Strategic Institutional Staffing
+                </h3>
+                <p style="margin: 0 0 14px 0; font-size: 13px; color: #cbd5e1; line-height: 1.6;">
+                  We encourage you and your department leaders to review upcoming workforce needs and post all vacant positions promptly on the HireLink Directorate Portal.
+                </p>
+                <div style="background-color: #0f172a; border-radius: 10px; padding: 14px; margin-bottom: 16px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="font-size: 12px; color: #94a3b8;">
+                        Currently Published Vacancies for ${institutionName}:
+                      </td>
+                      <td align="right" style="font-size: 16px; font-weight: 900; color: #38bdf8;">
+                        ${activeVacanciesCount} Active
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+                <div style="text-align: center;">
+                  <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; font-size: 13px; font-weight: 800; text-decoration: none; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(245,158,11,0.3);">
+                    Open Director Portal & Post Openings
+                  </a>
+                </div>
+              </div>
+
+              <!-- Dedicated Directorate Support & Executive Advisory -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: linear-gradient(135deg, rgba(15,23,42,0.8) 0%, rgba(30,27,75,0.6) 100%); border: 1px solid #4338ca; border-radius: 14px; margin-bottom: 22px;">
+                <tr>
+                  <td style="padding: 20px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td valign="top" style="padding-right: 14px; width: 32px;">
+                          <div style="font-size: 24px;">🎖️</div>
+                        </td>
+                        <td valign="top">
+                          <h4 style="margin: 0 0 6px 0; font-size: 14px; font-weight: 800; color: #a5b4fc;">
+                            Direct Directorate Advisory & Priority Support
+                          </h4>
+                          <p style="margin: 0 0 10px 0; font-size: 12px; color: #cbd5e1; line-height: 1.6;">
+                            As an Institutional Director, you enjoy direct priority access to our Central Coordination & Executive Advisory Office. We are available to support you whenever you require:
+                          </p>
+                          <ul style="margin: 0 0 12px 0; padding-left: 18px; font-size: 11px; color: #cbd5e1; line-height: 1.6;">
+                            <li>Custom psychometric assessment configuration & competency benchmarks</li>
+                            <li>Institutional multi-recruiter account delegation & permissions management</li>
+                            <li>Bulk candidate dossier verification & audit export reports</li>
+                            <li>Expedited candidate review during critical hiring periods</li>
+                          </ul>
+                          <p style="margin: 0; font-size: 12px; font-weight: 700; color: #f8fafc;">
+                            Direct Executive Line: <a href="mailto:${supportEmail}" style="color: #38bdf8; text-decoration: underline;">${supportEmail}</a>
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Directorate Signature -->
+              <div style="padding: 16px; border-top: 1px solid #1e293b; margin-top: 10px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td>
+                      <p style="margin: 0; font-size: 13px; font-weight: 800; color: #f1f5f9;">HireLink Directorate Relations Office</p>
+                      <p style="margin: 2px 0 0 0; font-size: 11px; color: #64748b;">The Palace, Inc. • Kigali, Rwanda</p>
+                    </td>
+                    <td align="right">
+                      <a href="mailto:${supportEmail}?subject=Directorate%20Consultation%20Request%20-%20${encodeURIComponent(institutionName)}" style="display: inline-block; padding: 8px 16px; background-color: #1e293b; border: 1px solid #334155; color: #cbd5e1; font-size: 11px; font-weight: 700; text-decoration: none; border-radius: 8px;">
+                        Request Consultation →
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+            </div>
+
+            <!-- Executive Institutional Footer -->
+            <div style="padding: 24px 28px; background-color: #090d16; border-top: 1px solid #1e293b; text-align: center;">
+              <p style="font-size: 11px; color: #64748b; line-height: 1.6; margin: 0 0 10px 0;">
+                <strong style="color: #94a3b8;">HireLink Institutional Directorate Network</strong><br>
+                Executive communication issued to <span style="color: #cbd5e1;">${recipientEmail}</span> for ${institutionName}<br>
+                Operated under ISO / ETS Standard Testing Frameworks
+              </p>
+              <div style="font-size: 10px; color: #64748b; margin: 0 0 6px 0;">
+                Executive Support Office: <a href="mailto:${supportEmail}" style="color: #818cf8; text-decoration: none;">${supportEmail}</a>
+              </div>
+              <p style="font-size: 10px; color: #475569; margin: 0;">
+                © ${currentYear} HireLink Platform. All rights reserved. • 
+                <a href="${unsubscribeUrl}" target="_blank" style="color: #475569; text-decoration: underline;">Manage Subscriptions</a>
+              </p>
+            </div>
+
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+

@@ -1,0 +1,89 @@
+name: Periodical Marketing & Engagement Emails
+
+on:
+  # Automated Bi-Weekly Schedule: Mondays and Thursdays at 09:00 AM UTC
+  # (Avoids Vercel Serverless Cron boundaries and execution timeout limits)
+  schedule:
+    - cron: '0 9 * * 1,4'
+
+  # Manual On-Demand Trigger with full marketing controls
+  workflow_dispatch:
+    inputs:
+      audience:
+        description: 'Target Audience Group'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - applicants
+          - recruiters
+          - directors
+      batch_limit:
+        description: 'Batch Size Limit (Safety cap for Resend Free Tier daily limits)'
+        required: false
+        default: '35'
+        type: string
+      dry_run:
+        description: 'Dry Run Mode (Preview & validate without sending real emails)'
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: 'Force send (Ignore 7-day cooldown deduplication)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  dispatch-emails:
+    name: Dispatch Periodical Marketing Emails
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Application Dependencies
+        run: npm install --prefer-offline --no-audit
+
+      - name: Execute HireLink Marketing Email Runner
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          APP_URL: ${{ secrets.APP_URL || 'https://ndangira.rw' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          AUDIENCE="${{ github.event.inputs.audience || 'all' }}"
+          LIMIT="${{ github.event.inputs.batch_limit || '35' }}"
+          DRY_RUN="${{ github.event.inputs.dry_run }}"
+          FORCE="${{ github.event.inputs.force }}"
+
+          ARGS="--audience=$AUDIENCE --limit=$LIMIT"
+
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+
+          if [ "$FORCE" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+
+          echo "Running: npm run send:marketing-emails -- $ARGS"
+          npm run send:marketing-emails -- $ARGS
+
+      - name: Optional API Webhook Ping (if Live APP_URL & CRON_SECRET are provided)
+        if: ${{ env.APP_URL != '' && env.CRON_SECRET != '' }}
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          echo "Verifying API endpoint health at $APP_URL/api/health"
+          curl -s -f "$APP_URL/api/health" || echo "Note: Remote app health check ping completed."

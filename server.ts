@@ -10,6 +10,11 @@ import {
   generateCoordinatorDirectorEmailHtml,
   generateAppealDecisionEmailHtml
 } from './src/utils/emailTemplate.js';
+import {
+  dispatchPeriodicalMarketingEmails,
+  sendMarketingPreviewEmail,
+  fetchActivePublishedVacancies
+} from './src/services/marketingEmailService.js';
 
 const app = express();
 const PORT = 3000;
@@ -519,6 +524,108 @@ app.post('/api/send-appeal-email', async (req, res) => {
   }
 });
 
+// ============================================================================
+// PERIODICAL MARKETING & ENGAGEMENT EMAIL API ROUTES (GITHUB ACTIONS / CRON)
+// ============================================================================
+
+// API Route: Trigger Periodical Marketing Email Campaign
+app.post('/api/send-periodical-emails', async (req, res) => {
+  try {
+    const cronSecret = process.env.CRON_SECRET || process.env.MARKETING_DISPATCH_SECRET;
+    const providedSecret = 
+      req.headers['x-cron-secret'] || 
+      (typeof req.headers['authorization'] === 'string' ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null) || 
+      req.body?.secret;
+
+    // Security Gate: If CRON_SECRET is configured, strictly enforce authentication
+    if (cronSecret && cronSecret.trim() !== '') {
+      if (!providedSecret || providedSecret.trim() !== cronSecret.trim()) {
+        console.warn("[Security] Unauthorized attempt to trigger periodical emails API.");
+        return res.status(401).json({
+          error: 'Unauthorized: Invalid or missing x-cron-secret header.'
+        });
+      }
+    }
+
+    const {
+      audience = 'all',
+      batchLimit = 35,
+      dryRun = false,
+      force = false,
+      runner = 'api_trigger'
+    } = req.body || {};
+
+    const summary = await dispatchPeriodicalMarketingEmails({
+      audience: audience as any,
+      batchLimit: Number(batchLimit) || 35,
+      dryRun: Boolean(dryRun),
+      force: Boolean(force),
+      runner: runner as any,
+      appUrl: process.env.APP_URL || 'https://ndangira.rw'
+    });
+
+    return res.json({
+      success: true,
+      message: `Periodical marketing email campaign completed.`,
+      summary
+    });
+  } catch (error: any) {
+    console.error("Error running periodical marketing emails API:", error);
+    return res.status(500).json({
+      error: 'Failed to execute marketing email campaign.',
+      details: error?.message || String(error)
+    });
+  }
+});
+
+// API Route: Send Immediate 1-Click Marketing Test Preview
+app.post('/api/send-marketing-preview', async (req, res) => {
+  try {
+    const { recipientEmail, templateType = 'applicant' } = req.body || {};
+
+    if (!recipientEmail || !recipientEmail.includes('@')) {
+      return res.status(400).json({
+        error: 'Missing or invalid recipientEmail parameter.'
+      });
+    }
+
+    const result = await sendMarketingPreviewEmail({
+      recipientEmail: recipientEmail.trim(),
+      templateType: templateType as any,
+      appUrl: process.env.APP_URL || 'https://ndangira.rw'
+    });
+
+    return res.json(result);
+  } catch (error: any) {
+    console.error("Error sending marketing preview email:", error);
+    return res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to dispatch marketing preview email'
+    });
+  }
+});
+
+// API Route: Retrieve Marketing System Status & Recent Dispatch Logs
+app.get('/api/marketing-stats', async (req, res) => {
+  try {
+    const vacancies = await fetchActivePublishedVacancies(10, process.env.APP_URL || 'https://ndangira.rw');
+
+    return res.json({
+      status: 'ok',
+      resendConfigured: !!process.env.RESEND_API_KEY,
+      fromEmail: process.env.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>',
+      cronSecretConfigured: !!(process.env.CRON_SECRET || process.env.MARKETING_DISPATCH_SECRET),
+      publishedVacanciesCount: vacancies.length,
+      sampleVacancies: vacancies.slice(0, 3),
+      timestamp: new Date().toISOString()
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      error: 'Failed to retrieve marketing statistics',
+      details: err?.message || String(err)
+    });
+  }
+});
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

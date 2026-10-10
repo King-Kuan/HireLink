@@ -14,6 +14,7 @@ import {
 import { db, getSimilarity, calculateSimpleHash, seedQuestions } from '../firebase';
 import { sendSystemNotificationEmail } from '../utils/statusNotificationService';
 import InAppNotificationsBanner from './InAppNotificationsBanner';
+import MarketingEmailCenter from './MarketingEmailCenter';
 import { GlobalQuestion, Company, ProctoringEvent } from '../types';
 import { isCategoryMatch, normalizeCategory, PSYCHOMETRIC_CATEGORIES, PRIMARY_CATEGORY_IDS } from '../utils/categoryUtils';
 import { 
@@ -54,7 +55,7 @@ import SecurityProctoringDashboard from './SecurityProctoringDashboard';
 import InstitutionDirectoryView from './InstitutionDirectoryView';
 
 export default function CoordinatorPanel() {
-  const [activeTab, setActiveTab] = useState<'security' | 'dossiers' | 'dashboard' | 'institutions'>('security');
+  const [activeTab, setActiveTab] = useState<'security' | 'dossiers' | 'dashboard' | 'institutions' | 'marketing'>('security');
   const [questions, setQuestions] = useState<GlobalQuestion[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [directors, setDirectors] = useState<any[]>([]);
@@ -618,6 +619,19 @@ export default function CoordinatorPanel() {
             <span className="hidden sm:inline">Institution Support & Question Pool ({questions.length})</span>
             <span className="sm:hidden">Question Pool ({questions.length})</span>
           </button>
+
+          <button
+            onClick={() => setActiveTab('marketing')}
+            className={`py-2.5 px-3.5 sm:px-5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
+              activeTab === 'marketing' 
+                ? 'bg-blue-600 text-white shadow-md' 
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Mail className="h-4 w-4 text-blue-300 shrink-0" />
+            <span className="hidden sm:inline">Marketing & Periodical Emails</span>
+            <span className="sm:hidden">Marketing</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-850 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
@@ -625,6 +639,11 @@ export default function CoordinatorPanel() {
           <span>Security Engine: OPERATIONAL</span>
         </div>
       </div>
+
+      {/* TAB: MARKETING & PERIODICAL EMAILS AUTOMATION */}
+      {activeTab === 'marketing' && (
+        <MarketingEmailCenter currentUser={{ name: 'Central Coordinator', email: 'coordinator@ndangira.rw' }} userRole="coordinator" theme="light" />
+      )}
 
       {/* TAB 1: SYSTEM SECURITY TELEMETRY & PROCTORING MONITORING */}
       {activeTab === 'security' && (
