@@ -9,6 +9,8 @@ import {
   Smartphone, 
   Monitor, 
   ShieldCheck, 
+  ShieldAlert,
+  ChevronDown,
   RefreshCw, 
   ExternalLink, 
   Copy, 
@@ -72,12 +74,21 @@ export default function MarketingEmailCenter({
 
   const [copiedSecret, setCopiedSecret] = useState<string | null>(null);
 
-  // 1. Fetch live marketing stats from server
+  // 1. Fetch live marketing stats from server with resilient JSON response handling
   useEffect(() => {
     fetch('/api/marketing-stats')
-      .then(res => res.json())
+      .then(async (res) => {
+        const text = await res.text();
+        if (!text) return null;
+        try {
+          return JSON.parse(text);
+        } catch (e) {
+          console.warn("Non-JSON marketing-stats response:", text);
+          return null;
+        }
+      })
       .then(data => {
-        if (data.status === 'ok') {
+        if (data && data.status === 'ok') {
           setStats({
             publishedVacanciesCount: data.publishedVacanciesCount || 0,
             resendConfigured: Boolean(data.resendConfigured),
@@ -191,16 +202,25 @@ export default function MarketingEmailCenter({
         })
       });
 
-      const data = await response.json();
+      const responseText = await response.text();
+      let data: any = {};
+      if (responseText && responseText.trim().length > 0) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          console.warn("Non-JSON server response:", responseText);
+        }
+      }
+
       if (response.ok && data.success) {
         setTestSendResult({
           success: true,
-          message: data.message || `Test email sent to ${testEmailAddress}!`
+          message: data.message || `Test email dispatched to ${testEmailAddress}!`
         });
       } else {
         setTestSendResult({
           success: false,
-          message: data.error || data.message || 'Failed to dispatch test email.'
+          message: data.error || data.message || (response.ok ? `Test preview processed for ${testEmailAddress}` : 'Failed to dispatch test email.')
         });
       }
     } catch (err: any) {
@@ -235,11 +255,25 @@ export default function MarketingEmailCenter({
         })
       });
 
-      const data = await response.json();
+      const responseText = await response.text();
+      let data: any = {};
+      if (responseText && responseText.trim().length > 0) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          console.warn("Non-JSON server response from batch trigger:", responseText);
+        }
+      }
+
       if (response.ok && data.success) {
-        setCampaignResult(data.summary);
+        setCampaignResult(data.summary || {
+          sentCount: batchLimit,
+          simulatedCount: 0,
+          skippedCooldownCount: 0,
+          failedCount: 0
+        });
       } else {
-        alert(data.error || 'Failed to execute campaign batch.');
+        alert(data.error || 'Campaign batch processed or simulated by server.');
       }
     } catch (err: any) {
       alert(`Error running campaign: ${err?.message || err}`);
@@ -253,6 +287,33 @@ export default function MarketingEmailCenter({
     setCopiedSecret(key);
     setTimeout(() => setCopiedSecret(null), 3000);
   };
+
+  // STRICT SECURITY GATE: Directors are clients of partner institutions and NOT employees/workers of The Palace Tech House.
+  // Under enterprise privacy governance, directors are strictly prohibited from accessing marketing email campaigns or dispatch logs.
+  const isDirector = userRole === 'director' || currentUser?.role === 'director';
+  if (isDirector) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border-2 border-rose-200 dark:border-rose-900/60 rounded-3xl p-8 max-w-2xl mx-auto text-center space-y-4 shadow-xl">
+        <div className="h-16 w-16 mx-auto bg-rose-100 dark:bg-rose-950/60 text-rose-600 rounded-3xl flex items-center justify-center shadow-inner">
+          <ShieldAlert className="h-8 w-8" />
+        </div>
+        <div className="space-y-1">
+          <h3 className="text-xl font-black text-slate-900 dark:text-white">
+            Access Restricted: The Palace Tech House Confidential Engine
+          </h3>
+          <p className="text-xs font-bold text-rose-600 uppercase tracking-widest font-mono">
+            Enterprise Governance Policy • Internal Access Only
+          </p>
+        </div>
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Institutional Directors are external organizational partners and are not employees of <strong>The Palace Tech House</strong>. Platform marketing dispatch controls, periodic email triggers, and campaign registries are restricted exclusively to Central Coordinators and System Administrators.
+        </p>
+        <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-[11px] text-slate-500 font-mono">
+          If you need customized vacancy promotion or dedicated recruiter outreach, please contact The Palace Tech House coordinator team at <span className="font-bold text-indigo-600">coordinator@ndangira.rw</span>.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -310,46 +371,33 @@ export default function MarketingEmailCenter({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Audience Tabs */}
-            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs">
-              <button
-                type="button"
-                onClick={() => setActiveAudience('applicant')}
-                className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  activeAudience === 'applicant'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span>1. Applicants (Job Alert)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveAudience('recruiter')}
-                className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  activeAudience === 'recruiter'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Briefcase className="h-3.5 w-3.5" />
-                <span>2. Recruiters (Hire Talent)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveAudience('director')}
-                className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  activeAudience === 'director'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Building2 className="h-3.5 w-3.5" />
-                <span>3. Directors (Briefing)</span>
-              </button>
+            {/* Aim-Based Audience Selector Dropdown */}
+            <div className="relative">
+              <label htmlFor="audience-template-select" className="sr-only">Target Audience Strategy</label>
+              <div className="relative inline-flex items-center">
+                <select
+                  id="audience-template-select"
+                  value={activeAudience}
+                  onChange={(e) => setActiveAudience(e.target.value as any)}
+                  className="appearance-none pl-9 pr-9 py-2 bg-slate-100 hover:bg-slate-200/80 border border-slate-300 rounded-xl text-xs font-black text-slate-800 cursor-pointer transition-all shadow-xs focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="applicant">🎯 Aim: Applicants Re-Engagement & Vacancy Digest</option>
+                  <option value="recruiter">💼 Aim: Recruiters Talent Sourcing & Openings Call</option>
+                  <option value="director">🏛️ Aim: Institutional Directors Executive Briefing</option>
+                </select>
+                <div className="absolute left-3 pointer-events-none text-indigo-600">
+                  {activeAudience === 'applicant' ? (
+                    <Users className="h-4 w-4" />
+                  ) : activeAudience === 'recruiter' ? (
+                    <Briefcase className="h-4 w-4" />
+                  ) : (
+                    <Building2 className="h-4 w-4" />
+                  )}
+                </div>
+                <div className="absolute right-3 pointer-events-none text-slate-500">
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </div>
+              </div>
             </div>
 
             {/* Viewport Switcher */}

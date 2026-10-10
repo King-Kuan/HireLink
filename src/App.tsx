@@ -36,6 +36,7 @@ import {
   Compass,
   Menu,
   X,
+  ChevronDown,
   Share2
 } from 'lucide-react';
 
@@ -49,6 +50,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'auth'>('home');
   const [authInitialIsLogin, setAuthInitialIsLogin] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
   // Share & Legal Modal States
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -356,27 +358,96 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              // If logged in, hide Login/Register and show Dashboard & Logout
-              <div className="flex items-center gap-3">
+              // If logged in, provide an executive aim-based user dropdown menu
+              <div className="relative">
                 <button
-                  onClick={() => setCurrentView('dashboard')}
-                  className={`text-xs font-bold transition-all py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer ${
-                    currentView === 'dashboard'
-                      ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
+                  type="button"
+                  onClick={() => setUserDropdownOpen(prev => !prev)}
+                  className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 py-1.5 px-3 rounded-xl transition-all cursor-pointer shadow-xs"
                 >
-                  <Briefcase className="h-4 w-4" />
-                  <span>Go to Dashboard</span>
+                  <div className="h-6 w-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-[10px] font-black uppercase">
+                    {currentUser.name ? currentUser.name.charAt(0) : 'U'}
+                  </div>
+                  <div className="text-left">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight truncate max-w-[120px]">
+                      {currentUser.name || 'Account'}
+                    </p>
+                    <p className="text-[9px] font-extrabold uppercase text-indigo-600 dark:text-indigo-400">
+                      {currentUser.role}
+                    </p>
+                  </div>
+                  <ChevronDown className={`h-3.5 w-3.5 text-slate-450 transition-transform ${userDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
 
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-rose-600 font-bold transition-colors py-1.5 px-3 rounded-lg cursor-pointer"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>Sign Out</span>
-                </button>
+                {/* Dropdown Menu */}
+                {userDropdownOpen && (
+                  <div 
+                    className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                    onMouseLeave={() => setUserDropdownOpen(false)}
+                  >
+                    <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
+                      <p className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Signed In As</p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{currentUser.email}</p>
+                      <span className="inline-block mt-1 text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        Role: {currentUser.role}
+                      </span>
+                    </div>
+
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('dashboard');
+                          setUserDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-colors cursor-pointer text-xs font-bold ${
+                          currentView === 'dashboard'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Briefcase className="h-4 w-4 text-indigo-500" />
+                        <div>
+                          <p className="leading-tight">🎯 Aim: Workspace Dashboard</p>
+                          <p className="text-[10px] text-slate-400 font-normal">Access your active recruitment workflows</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('home');
+                          setUserDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-colors cursor-pointer text-xs font-bold ${
+                          currentView === 'home'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Compass className="h-4 w-4 text-emerald-500" />
+                        <div>
+                          <p className="leading-tight">🔍 Aim: Browse Public Vacancies</p>
+                          <p className="text-[10px] text-slate-400 font-normal">Explore verified jobs published across Rwanda</p>
+                        </div>
+                      </button>
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-1 mt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserDropdownOpen(false);
+                          handleLogout();
+                        }}
+                        className="w-full text-left px-3.5 py-2 flex items-center gap-2 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        <span>Sign Out of HireLink</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

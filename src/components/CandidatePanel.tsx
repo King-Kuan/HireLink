@@ -113,6 +113,7 @@ import {
   CheckSquare,
   Square,
   Sliders,
+  ChevronDown,
   Sparkles
 } from 'lucide-react';
 import { generateCandidateDossierPDF } from '../utils/pdfGenerator';
@@ -2684,59 +2685,74 @@ export default function CandidatePanel({ candidateId }: CandidatePanelProps) {
         </div>
       </div>
 
-      {/* Candidate Dashboard Responsive Navigation Menu */}
-      <div className="bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 p-1.5 shadow-xs flex items-center gap-1.5">
-        <button
-          onClick={() => setActiveCandidateTab('vacancies')}
-          className={`flex-1 py-2 px-3 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            activeCandidateTab === 'vacancies'
-              ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-bold shadow-xs border border-slate-200/80 dark:border-slate-700'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/50 dark:hover:bg-slate-800/50'
-          }`}
-        >
-          <Briefcase className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">Available Vacancies</span>
-          <span className="sm:hidden">Vacancies</span>
-          <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ml-0.5 ${
-            activeCandidateTab === 'vacancies'
-              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/50'
-              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-          }`}>{jobs.length}</span>
-        </button>
+      {/* Candidate Dashboard Aim-Based Dropdown & Navigation Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 shadow-xs">
+        {/* Aim-Based Dropdown (Mobile + Clean Standard Selector) */}
+        <div className="relative flex-1">
+          <label htmlFor="candidate-tab-select" className="sr-only">Candidate Portal Navigation Aim</label>
+          <div className="relative flex items-center">
+            <select
+              id="candidate-tab-select"
+              value={activeCandidateTab}
+              onChange={(e) => setActiveCandidateTab(e.target.value as any)}
+              className="w-full appearance-none pl-9 pr-9 py-2 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/70 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-black text-slate-800 dark:text-white cursor-pointer transition-all shadow-xs focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+            >
+              <option value="vacancies">🎯 Aim: Explore Verified Vacancies & Apply ({jobs.length})</option>
+              <option value="applications">📂 Aim: Track My Submissions & Pipeline Milestones ({applications.length})</option>
+              <option value="profile">👤 Aim: Complete Candidate Dossier & Academic Verification {isProfileCompleteForApplication() ? '✓ (Complete)' : '⚠️ (Incomplete)'}</option>
+            </select>
+            <div className="absolute left-3 pointer-events-none text-indigo-600 dark:text-indigo-400">
+              {activeCandidateTab === 'vacancies' && <Briefcase className="h-4 w-4" />}
+              {activeCandidateTab === 'applications' && <Clock className="h-4 w-4" />}
+              {activeCandidateTab === 'profile' && <User className="h-4 w-4" />}
+            </div>
+            <div className="absolute right-3 pointer-events-none text-slate-400">
+              <ChevronDown className="h-3.5 w-3.5" />
+            </div>
+          </div>
+        </div>
 
-        <button
-          onClick={() => setActiveCandidateTab('applications')}
-          className={`flex-1 py-2 px-3 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            activeCandidateTab === 'applications'
-              ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold shadow-xs border border-slate-200/80 dark:border-slate-700'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/50 dark:hover:bg-slate-800/50'
-          }`}
-        >
-          <Clock className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">My Applications</span>
-          <span className="sm:hidden">Applications</span>
-          <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ml-0.5 ${
-            activeCandidateTab === 'applications'
-              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/50'
-              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-          }`}>{applications.length}</span>
-        </button>
+        {/* Desktop Quick-Access Buttons */}
+        <div className="hidden md:flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveCandidateTab('vacancies')}
+            className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeCandidateTab === 'vacancies'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Briefcase className="h-3.5 w-3.5" />
+            <span>Vacancies ({jobs.length})</span>
+          </button>
 
-        <button
-          onClick={() => setActiveCandidateTab('profile')}
-          className={`flex-1 py-2 px-3 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            activeCandidateTab === 'profile'
-              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold shadow-xs border border-slate-200/80 dark:border-slate-700'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/50 dark:hover:bg-slate-800/50'
-          }`}
-        >
-          <User className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">My Profile</span>
-          <span className="sm:hidden">Profile</span>
-          {isProfileCompleteForApplication() && (
-            <span className="bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full ml-0.5">✓</span>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveCandidateTab('applications')}
+            className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeCandidateTab === 'applications'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>Applications ({applications.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveCandidateTab('profile')}
+            className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeCandidateTab === 'profile'
+                ? 'bg-slate-900 text-white shadow-xs dark:bg-slate-800'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <User className="h-3.5 w-3.5" />
+            <span>Profile {isProfileCompleteForApplication() ? '✓' : ''}</span>
+          </button>
+        </div>
       </div>
 
       {/* Account Ban Banner if candidate has duplicate ID Card or flag */}
