@@ -107,11 +107,14 @@ jobs:
           npm run send:marketing-emails -- $ARGS
 
       - name: Trigger Live Vercel API Sync (Optional Endpoint Health & Webhook)
-        if: ${{ env.RESOLVED_APP_URL != '' && secrets.CRON_SECRET != '' }}
         env:
           APP_URL: ${{ env.RESOLVED_APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.MARKETING_DISPATCH_SECRET }}
         run: |
-          echo "Pinging Vercel API Health Check at: $APP_URL/api/health"
-          curl -s -f "$APP_URL/api/health" || echo "Note: Health check ping returned non-200 or Vercel route warming up."
-          echo "Vercel periodic email runner cycle verified."
+          if [ -n "$APP_URL" ] && [ -n "$CRON_SECRET" ]; then
+            echo "Pinging Vercel API Health Check at: $APP_URL/api/health"
+            curl -s -f "$APP_URL/api/health" || echo "Note: Health check ping returned non-200 or Vercel route warming up."
+            echo "Vercel periodic email runner cycle verified."
+          else
+            echo "Skipping Vercel sync step (APP_URL or CRON_SECRET not provided)."
+          fi
