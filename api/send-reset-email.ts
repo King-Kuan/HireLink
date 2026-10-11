@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { generatePasswordResetEmailHtml } from '../src/utils/emailTemplate.js';
+import { normalizeActionUrl } from '../src/utils/urlHelper.js';
 
 export default async function handler(req: any, res: any) {
   // CORS Headers
@@ -22,7 +23,7 @@ export default async function handler(req: any, res: any) {
   try {
     // Parse body if stringified
     let body = req.body;
-    if (typeof body === 'string') {
+    if (typeof body === 'string' && body.trim().length > 0) {
       try {
         body = JSON.parse(body);
       } catch (e) {
@@ -38,11 +39,14 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    // Normalize reset link to use authoritative domain set by Vercel
+    const normalizedResetLink = normalizeActionUrl(resetLink, req);
+
     const emailHtml = generatePasswordResetEmailHtml({
       recipientEmail: email,
       recipientName: recipientName || email.split('@')[0],
       resetToken,
-      resetLink,
+      resetLink: normalizedResetLink,
       expiresInMinutes: 60
     });
 
@@ -57,12 +61,28 @@ export default async function handler(req: any, res: any) {
     const resend = new Resend(apiKey.trim());
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink Security <noreply@ndangira.rw>';
 
-    const data = await resend.emails.send({
-      from: fromEmail,
-      to: [email],
-      subject: '🔐 HireLink Security: Reset Your Password',
-      html: emailHtml
-    });
+    let data: any;
+    try {
+      data = await resend.emails.send({
+        from: fromEmail,
+        to: [email],
+        subject: '🔐 HireLink Security: Reset Your Password',
+        html: emailHtml
+      });
+
+      if (data?.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+        console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", data.error.message);
+        data = await resend.emails.send({
+          from: 'HireLink Security <onboarding@resend.dev>',
+          to: [email],
+          subject: '🔐 HireLink Security: Reset Your Password',
+          html: emailHtml
+        });
+      }
+    } catch (sendErr: any) {
+      console.warn("Resend send error:", sendErr);
+      throw sendErr;
+    }
 
     console.log("✓ Password reset email dispatched via Resend to", email, ":", data);
 

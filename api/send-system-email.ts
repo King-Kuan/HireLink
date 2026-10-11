@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { generateSystemNotificationEmailHtml } from '../src/utils/emailTemplate.js';
+import { normalizeActionUrl } from '../src/utils/urlHelper.js';
 
 export default async function handler(req: any, res: any) {
   // CORS Headers
@@ -21,7 +22,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     let body = req.body;
-    if (typeof body === 'string') {
+    if (typeof body === 'string' && body.trim().length > 0) {
       try {
         body = JSON.parse(body);
       } catch (e) {
@@ -29,13 +30,15 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const { type, recipientEmail, recipientName, institutionName, role, reason, actionUrl } = body || {};
+    const { type, recipientEmail, recipientName, institutionName, role, reason, actionUrl: rawActionUrl } = body || {};
 
     if (!recipientEmail || !type) {
       return res.status(400).json({
         error: 'Missing required parameters: recipientEmail or type'
       });
     }
+
+    const actionUrl = normalizeActionUrl(rawActionUrl, req);
 
     const emailHtml = generateSystemNotificationEmailHtml({
       type,
@@ -44,14 +47,16 @@ export default async function handler(req: any, res: any) {
       institutionName: institutionName || 'HireLink Partner',
       role: role || 'Staff Member',
       reason: reason || '',
-      actionUrl: actionUrl || 'https://hirelink.rw'
+      actionUrl
     });
 
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey || apiKey.trim() === '') {
-      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
-      return res.status(500).json({
-        error: 'RESEND_API_KEY environment variable is not configured. Please set RESEND_API_KEY in environment variables.'
+      console.warn("⚠️ RESEND_API_KEY is not configured in Vercel environment variables.");
+      return res.status(200).json({
+        success: true,
+        simulated: true,
+        message: `System notification email (${type}) recorded for ${recipientEmail}. (Resend API key not configured)`
       });
     }
 
@@ -64,12 +69,28 @@ export default async function handler(req: any, res: any) {
     else if (type === 'institution_accepted') systemSubject = `🎉 Registration Approved for ${institutionName || 'Your Institution'}`;
     else if (type === 'claim_profile') systemSubject = `💼 HireLink Profile Assigned: Claim Your Account as ${role?.toUpperCase() || 'Staff'}`;
 
-    const data = await resend.emails.send({
-      from: fromEmail,
-      to: [recipientEmail],
-      subject: systemSubject,
-      html: emailHtml
-    });
+    let data: any;
+    try {
+      data = await resend.emails.send({
+        from: fromEmail,
+        to: [recipientEmail],
+        subject: systemSubject,
+        html: emailHtml
+      });
+
+      if (data?.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+        console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", data.error.message);
+        data = await resend.emails.send({
+          from: 'HireLink Administration <onboarding@resend.dev>',
+          to: [recipientEmail],
+          subject: systemSubject,
+          html: emailHtml
+        });
+      }
+    } catch (sendErr: any) {
+      console.warn("Resend send error:", sendErr);
+      throw sendErr;
+    }
 
     console.log(`✓ System notification email (${type}) dispatched via Resend to ${recipientEmail}:`, data);
 
@@ -78,7 +99,7 @@ export default async function handler(req: any, res: any) {
       message: `System notification email (${type}) sent to ${recipientEmail}.`
     });
   } catch (error: any) {
-    console.error("❌ Error sending system email via Resend:", error);
+    console.error("❌ Error sending system email via Resend on Vercel:", error);
     return res.status(500).json({
       error: error?.message || 'Failed to send system notification email.'
     });

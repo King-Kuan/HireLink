@@ -19,6 +19,7 @@ import {
   RecruiterMarketingEmailParams,
   DirectorMarketingEmailParams
 } from '../utils/emailTemplate';
+import { resolveAppUrl, normalizeActionUrl } from '../utils/urlHelper.js';
 
 export interface DispatchOptions {
   audience: 'all' | 'applicants' | 'recruiters' | 'directors';
@@ -72,8 +73,9 @@ export function getResendClient(): Resend | null {
 /**
  * Fetches recent active published vacancies from non-disabled companies.
  */
-export async function fetchActivePublishedVacancies(maxCount = 6, appUrl = 'https://ndangira.rw'): Promise<MarketingVacancySummary[]> {
+export async function fetchActivePublishedVacancies(maxCount = 6, appUrl?: string): Promise<MarketingVacancySummary[]> {
   try {
+    const targetUrl = appUrl ? normalizeActionUrl(appUrl) : resolveAppUrl();
     const companiesSnap = await getDocs(collection(db, 'companies'));
     const vacancies: MarketingVacancySummary[] = [];
 
@@ -103,7 +105,7 @@ export async function fetchActivePublishedVacancies(maxCount = 6, appUrl = 'http
               requiredCertificate: jData.requiredCertificate || 'Open Qualification',
               employmentType: jData.employmentType || 'Contract Position',
               deadline: jData.deadline || undefined,
-              shareUrl: `${appUrl}/?vacancy=${encodeURIComponent(titleSlug)}&id=${encodeURIComponent(jDoc.id)}`,
+              shareUrl: normalizeActionUrl(`${targetUrl}/?vacancy=${encodeURIComponent(titleSlug)}&id=${encodeURIComponent(jDoc.id)}`),
               category: jData.category || undefined
             });
 
@@ -184,13 +186,14 @@ export async function recordMarketingEmailLog(logItem: {
  * Executes a periodical marketing email dispatch campaign.
  */
 export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions): Promise<DispatchSummary> {
+  const targetAppUrl = options.appUrl ? normalizeActionUrl(options.appUrl) : resolveAppUrl();
   const {
     audience = 'all',
     batchLimit = 35,
     dryRun = false,
     force = false,
     runner = 'manual_dashboard',
-    appUrl = process.env.APP_URL || 'https://ndangira.rw',
+    appUrl = targetAppUrl,
     supportEmail = 'support@ndangira.rw'
   } = options;
 
@@ -553,10 +556,11 @@ export async function sendMarketingPreviewEmail(params: {
   appUrl?: string;
   supportEmail?: string;
 }): Promise<{ success: boolean; simulated: boolean; message: string; messageId?: string }> {
+  const targetAppUrl = params.appUrl ? normalizeActionUrl(params.appUrl) : resolveAppUrl();
   const {
     recipientEmail,
     templateType,
-    appUrl = process.env.APP_URL || 'https://ndangira.rw',
+    appUrl = targetAppUrl,
     supportEmail = 'support@ndangira.rw'
   } = params;
 

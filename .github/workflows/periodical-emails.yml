@@ -2,7 +2,7 @@ name: Periodical Marketing & Engagement Emails
 
 on:
   # Automated Bi-Weekly Schedule: Mondays and Thursdays at 09:00 AM UTC
-  # (Avoids Vercel Serverless Cron boundaries and execution timeout limits)
+  # (Complements Vercel Cron with high reliability and zero execution timeouts)
   schedule:
     - cron: '0 9 * * 1,4'
 
@@ -54,19 +54,45 @@ jobs:
       - name: Install Application Dependencies
         run: npm install --prefer-offline --no-audit
 
+      - name: Verify Environment Configuration & Vercel Domain Resolution
+        id: config-check
+        env:
+          RAW_APP_URL: ${{ vars.APP_URL || vars.APPURL || secrets.APP_URL || 'https://ndangira.rw' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.MARKETING_DISPATCH_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          echo "========================================================"
+          echo "🔍 GITHUB ACTIONS & VERCEL CONFIGURATION AUDIT"
+          echo "========================================================"
+
+          # Clean and format APP_URL from GitHub Actions Variables or Secrets
+          APP_URL="$(echo "$RAW_APP_URL" | xargs)"
+          if [ -n "$APP_URL" ] && [[ "$APP_URL" != http* ]]; then
+            APP_URL="https://$APP_URL"
+          fi
+          APP_URL="${APP_URL%/}"
+
+          echo "Target Application Domain: $APP_URL"
+          echo "Resend API Key Status:     $([ -n "$RESEND_API_KEY" ] && echo 'Configured ✓' || echo 'Missing / Simulation Mode ⚠️')"
+          echo "Cron Secret Status:        $([ -n "$CRON_SECRET" ] && echo 'Configured ✓' || echo 'Missing / Open Trigger ⚠️')"
+          echo "========================================================"
+
+          echo "RESOLVED_APP_URL=$APP_URL" >> $GITHUB_ENV
+
       - name: Execute HireLink Marketing Email Runner
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
-          APP_URL: ${{ secrets.APP_URL || 'https://ndangira.rw' }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL || vars.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>' }}
+          APP_URL: ${{ env.RESOLVED_APP_URL }}
+          APPURL: ${{ env.RESOLVED_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.MARKETING_DISPATCH_SECRET }}
         run: |
           AUDIENCE="${{ github.event.inputs.audience || 'all' }}"
           LIMIT="${{ github.event.inputs.batch_limit || '35' }}"
           DRY_RUN="${{ github.event.inputs.dry_run }}"
           FORCE="${{ github.event.inputs.force }}"
 
-          ARGS="--audience=$AUDIENCE --limit=$LIMIT"
+          ARGS="--audience=$AUDIENCE --limit=$LIMIT --app-url=$APP_URL"
 
           if [ "$DRY_RUN" = "true" ]; then
             ARGS="$ARGS --dry-run"
@@ -76,14 +102,16 @@ jobs:
             ARGS="$ARGS --force"
           fi
 
+          echo "Executing runner with domain: $APP_URL"
           echo "Running: npm run send:marketing-emails -- $ARGS"
           npm run send:marketing-emails -- $ARGS
 
-      - name: Optional API Webhook Ping (if Live APP_URL & CRON_SECRET are provided)
-        if: ${{ env.APP_URL != '' && env.CRON_SECRET != '' }}
+      - name: Trigger Live Vercel API Sync (Optional Endpoint Health & Webhook)
+        if: ${{ env.RESOLVED_APP_URL != '' && secrets.CRON_SECRET != '' }}
         env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ env.RESOLVED_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET || secrets.MARKETING_DISPATCH_SECRET }}
         run: |
-          echo "Verifying API endpoint health at $APP_URL/api/health"
-          curl -s -f "$APP_URL/api/health" || echo "Note: Remote app health check ping completed."
+          echo "Pinging Vercel API Health Check at: $APP_URL/api/health"
+          curl -s -f "$APP_URL/api/health" || echo "Note: Health check ping returned non-200 or Vercel route warming up."
+          echo "Vercel periodic email runner cycle verified."

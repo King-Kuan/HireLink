@@ -119,6 +119,9 @@ export default function MarketingEmailCenter({
     }
   }, []);
 
+  // Detect current client domain (Vercel domain or custom domain)
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://ndangira.rw';
+
   // Sample vacancies for the live email previewer
   const sampleVacancies: MarketingVacancySummary[] = [
     {
@@ -128,7 +131,7 @@ export default function MarketingEmailCenter({
       requiredCertificate: 'Bachelor of Science in Education (A0)',
       employmentType: 'Permanent Position',
       deadline: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
-      shareUrl: 'https://ndangira.rw/?vacancy=senior-instructor&id=demo_1'
+      shareUrl: `${currentOrigin}/?vacancy=senior-instructor&id=demo_1`
     },
     {
       id: 'demo_2',
@@ -137,7 +140,7 @@ export default function MarketingEmailCenter({
       requiredCertificate: 'Bachelor in Accounting / Finance (A0)',
       employmentType: 'Contract Position',
       deadline: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString(),
-      shareUrl: 'https://ndangira.rw/?vacancy=financial-analyst&id=demo_2'
+      shareUrl: `${currentOrigin}/?vacancy=financial-analyst&id=demo_2`
     },
     {
       id: 'demo_3',
@@ -146,7 +149,7 @@ export default function MarketingEmailCenter({
       requiredCertificate: 'Open Qualification (No Degree Required)',
       employmentType: 'Contract Position',
       deadline: new Date(Date.now() + 18 * 24 * 60 * 60 * 1000).toISOString(),
-      shareUrl: 'https://ndangira.rw/?vacancy=logistics-coordinator&id=demo_3'
+      shareUrl: `${currentOrigin}/?vacancy=logistics-coordinator&id=demo_3`
     }
   ];
 
@@ -157,7 +160,7 @@ export default function MarketingEmailCenter({
         recipientEmail: testEmailAddress || 'candidate@example.rw',
         recipientName: currentUser?.name || 'Jane Uwase',
         vacancies: sampleVacancies,
-        appUrl: 'https://ndangira.rw',
+        appUrl: currentOrigin,
         profileComplete: true
       });
     } else if (activeAudience === 'recruiter') {
@@ -167,7 +170,7 @@ export default function MarketingEmailCenter({
         companyName: currentUser?.institutionName || 'Kigali Leadership Academy',
         activeVacanciesCount: 3,
         totalCandidatePool: 780,
-        appUrl: 'https://ndangira.rw',
+        appUrl: currentOrigin,
         supportEmail: 'support@ndangira.rw'
       });
     } else {
@@ -176,11 +179,11 @@ export default function MarketingEmailCenter({
         directorName: currentUser?.name || 'Dr. Emmanuel Mugabo',
         institutionName: currentUser?.institutionName || 'Rwanda Polytechnic Institute',
         activeVacanciesCount: 3,
-        appUrl: 'https://ndangira.rw',
+        appUrl: currentOrigin,
         supportEmail: 'support@ndangira.rw'
       });
     }
-  }, [activeAudience, testEmailAddress, currentUser]);
+  }, [activeAudience, testEmailAddress, currentUser, currentOrigin]);
 
   // Handle Send Immediate Test Email
   const handleSendTestEmail = async () => {
@@ -198,7 +201,8 @@ export default function MarketingEmailCenter({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           recipientEmail: testEmailAddress.trim(),
-          templateType: activeAudience
+          templateType: activeAudience,
+          appUrl: window.location.origin
         })
       });
 
@@ -251,7 +255,8 @@ export default function MarketingEmailCenter({
           batchLimit,
           dryRun: isDryRun,
           force: isForceSend,
-          runner: 'manual_dashboard'
+          runner: 'manual_dashboard',
+          appUrl: window.location.origin
         })
       });
 
@@ -659,7 +664,7 @@ export default function MarketingEmailCenter({
 
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-extrabold text-slate-900">2. Required GitHub Secret</span>
+              <span className="font-extrabold text-slate-900">2. Secrets in GitHub Actions</span>
               <button 
                 onClick={() => copyToClipboard('RESEND_API_KEY', 'sec1')} 
                 className="text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1 cursor-pointer"
@@ -669,23 +674,23 @@ export default function MarketingEmailCenter({
               </button>
             </div>
             <p className="text-[11px] text-slate-600">
-              In your GitHub Repository → Settings → Secrets & Variables → Actions, add secret <strong>RESEND_API_KEY</strong>.
+              In GitHub → Settings → Secrets and variables → Actions → <strong>Secrets</strong>, add <strong>RESEND_API_KEY</strong> and <strong>CRON_SECRET</strong>.
             </p>
           </div>
 
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-extrabold text-slate-900">3. CLI Command</span>
+              <span className="font-extrabold text-slate-900">3. APP URL in GitHub Variables</span>
               <button 
-                onClick={() => copyToClipboard('npm run send:marketing-emails -- --audience=all --limit=35', 'cmd')} 
+                onClick={() => copyToClipboard(typeof window !== 'undefined' ? window.location.origin : 'https://hirelink.rw', 'cmd')} 
                 className="text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1 cursor-pointer"
               >
                 {copiedSecret === 'cmd' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copiedSecret === 'cmd' ? 'Copied' : 'Copy'}</span>
+                <span>{copiedSecret === 'cmd' ? 'Copied' : 'Copy Domain'}</span>
               </button>
             </div>
             <p className="text-[11px] text-slate-600">
-              Can be tested locally or on any server with: <code className="bg-white px-1 py-0.5 rounded border border-slate-300 font-mono">npm run send:marketing-emails</code>
+              In GitHub → Settings → Secrets and variables → Actions → <strong>Variables</strong>, add <strong>APP_URL</strong> set to your Vercel domain (e.g. <code className="bg-white px-1 py-0.5 rounded border border-slate-300 font-mono">{typeof window !== 'undefined' ? window.location.origin : 'https://your-app.vercel.app'}</code>). All email CTA buttons automatically load this Vercel domain!
             </p>
           </div>
         </div>

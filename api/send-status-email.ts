@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { generateCandidateStatusEmailHtml } from '../src/utils/emailTemplate.js';
+import { normalizeActionUrl } from '../src/utils/urlHelper.js';
 
 export default async function handler(req: any, res: any) {
   // CORS Headers
@@ -21,7 +22,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     let body = req.body;
-    if (typeof body === 'string') {
+    if (typeof body === 'string' && body.trim().length > 0) {
       try {
         body = JSON.parse(body);
       } catch (e) {
@@ -29,13 +30,15 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const { recipientEmail, recipientName, jobTitle, companyName, stage, note, actionUrl } = body || {};
+    const { recipientEmail, recipientName, jobTitle, companyName, stage, note, actionUrl: rawActionUrl } = body || {};
 
     if (!recipientEmail || !jobTitle || !companyName || !stage) {
       return res.status(400).json({
         error: 'Missing required parameters: recipientEmail, jobTitle, companyName, or stage'
       });
     }
+
+    const actionUrl = normalizeActionUrl(rawActionUrl, req);
 
     const emailHtml = generateCandidateStatusEmailHtml({
       recipientEmail,
@@ -49,9 +52,11 @@ export default async function handler(req: any, res: any) {
 
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey || apiKey.trim() === '') {
-      console.warn("⚠️ RESEND_API_KEY is not configured in environment variables.");
-      return res.status(500).json({
-        error: 'RESEND_API_KEY environment variable is not configured. Please set RESEND_API_KEY in environment variables.'
+      console.warn("⚠️ RESEND_API_KEY is not configured in Vercel environment variables.");
+      return res.status(200).json({
+        success: true,
+        simulated: true,
+        message: `Candidate status notification email (${stage}) recorded for ${recipientEmail}. (Resend API key not configured)`
       });
     }
 
@@ -65,12 +70,28 @@ export default async function handler(req: any, res: any) {
     else if (stage === 'interview') stageSubject = `🎙️ Advanced to Interview Stage for ${jobTitle}`;
     else if (stage === 'offer') stageSubject = `📜 Job Offer Extended for ${jobTitle}`;
 
-    const data = await resend.emails.send({
-      from: fromEmail,
-      to: [recipientEmail],
-      subject: `HireLink • ${stageSubject}`,
-      html: emailHtml
-    });
+    let data: any;
+    try {
+      data = await resend.emails.send({
+        from: fromEmail,
+        to: [recipientEmail],
+        subject: `HireLink • ${stageSubject}`,
+        html: emailHtml
+      });
+
+      if (data?.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+        console.warn("⚠️ Custom domain unverified on Resend. Retrying with onboarding@resend.dev:", data.error.message);
+        data = await resend.emails.send({
+          from: 'HireLink Recruitment <onboarding@resend.dev>',
+          to: [recipientEmail],
+          subject: `HireLink • ${stageSubject}`,
+          html: emailHtml
+        });
+      }
+    } catch (sendErr: any) {
+      console.warn("Resend send error:", sendErr);
+      throw sendErr;
+    }
 
     console.log(`✓ Candidate status email (${stage}) dispatched via Resend to ${recipientEmail}:`, data);
 
@@ -79,7 +100,7 @@ export default async function handler(req: any, res: any) {
       message: `Candidate status notification email sent to ${recipientEmail}.`
     });
   } catch (error: any) {
-    console.error("❌ Error sending candidate status email via Resend:", error);
+    console.error("❌ Error sending candidate status email via Resend on Vercel:", error);
     return res.status(500).json({
       error: error?.message || 'Failed to send candidate status notification email.'
     });

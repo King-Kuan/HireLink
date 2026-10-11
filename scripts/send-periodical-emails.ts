@@ -14,6 +14,7 @@
  *   --limit=<number>                               (default: 35 for free tier safety)
  *   --dry-run                                      (preview recipients without sending)
  *   --force                                        (override 7-day cooldown deduplication)
+ *   --app-url=<url>                                (override base application domain)
  *   --help                                         (display help instructions)
  */
 
@@ -21,6 +22,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { dispatchPeriodicalMarketingEmails } from '../src/services/marketingEmailService';
+import { resolveAppUrl, normalizeActionUrl } from '../src/utils/urlHelper.js';
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -28,6 +30,7 @@ function parseArgs() {
   let batchLimit = 35;
   let dryRun = false;
   let force = false;
+  let cliAppUrl = '';
 
   for (const arg of args) {
     if (arg === '--help' || arg === '-h') {
@@ -39,11 +42,13 @@ Options:
   --limit=N                                        Max emails to send in batch (default: 35)
   --dry-run                                        Preview run without sending via Resend
   --force                                          Send even if recipient contacted in last 7 days
+  --app-url=URL                                    Explicit base URL domain (overrides APP_URL env)
 
-Environment Variables:
-  RESEND_API_KEY       (Required for live delivery)
+Environment Variables / GitHub Actions Config:
+  RESEND_API_KEY       (Required for live delivery via Resend)
   RESEND_FROM_EMAIL    (Optional sender address, default: HireLink <marketing@ndangira.rw>)
-  APP_URL              (Optional base application URL, default: https://ndangira.rw)
+  APP_URL / APPURL     (Base application domain set by Vercel or GitHub Actions vars)
+  CRON_SECRET          (Secret authentication token)
       `);
       process.exit(0);
     } else if (arg.startsWith('--audience=')) {
@@ -56,6 +61,8 @@ Environment Variables:
       if (!isNaN(num) && num > 0) {
         batchLimit = num;
       }
+    } else if (arg.startsWith('--app-url=')) {
+      cliAppUrl = arg.split('=')[1].trim();
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--force') {
@@ -63,11 +70,16 @@ Environment Variables:
     }
   }
 
-  return { audience, batchLimit, dryRun, force };
+  return { audience, batchLimit, dryRun, force, cliAppUrl };
 }
 
 async function main() {
-  const { audience, batchLimit, dryRun, force } = parseArgs();
+  const { audience, batchLimit, dryRun, force, cliAppUrl } = parseArgs();
+
+  // Authoritative base domain detection (CLI flag -> process.env.APP_URL -> Vercel env -> fallback)
+  const resolvedAppUrl = cliAppUrl 
+    ? normalizeActionUrl(cliAppUrl) 
+    : (process.env.APP_URL || process.env.APPURL ? normalizeActionUrl(process.env.APP_URL || process.env.APPURL) : resolveAppUrl());
 
   console.log(`\n========================================================`);
   console.log(`🚀 HIRELINK PERIODICAL EMAIL RUNNER - GITHUB ACTIONS`);
@@ -77,6 +89,7 @@ async function main() {
   console.log(`Limit:     ${batchLimit}`);
   console.log(`Dry-Run:   ${dryRun}`);
   console.log(`Force:     ${force}`);
+  console.log(`App URL:   ${resolvedAppUrl} (Target domain for all CTA buttons)`);
   console.log(`Resend:    ${process.env.RESEND_API_KEY ? 'Configured ✓' : 'Not Set (Simulation Mode) ⚠️'}`);
   console.log(`========================================================\n`);
 
@@ -87,7 +100,7 @@ async function main() {
       dryRun,
       force,
       runner: 'github_actions',
-      appUrl: process.env.APP_URL || 'https://ndangira.rw'
+      appUrl: resolvedAppUrl
     });
 
     console.log(`\n========================================================`);
@@ -98,11 +111,11 @@ async function main() {
     console.log(`Cooldown:   ${summary.skippedCooldownCount}`);
     console.log(`Failed:     ${summary.failedCount}`);
     console.log(`Vacancies:  ${summary.vacanciesFeaturedCount} featured`);
+    console.log(`Base Domain:${resolvedAppUrl}`);
     console.log(`========================================================\n`);
 
     if (summary.failedCount > 0 && summary.sentCount === 0 && !dryRun) {
       console.warn("⚠️ Warning: No emails were sent and errors occurred.");
-      // Do not exit with 1 if partial or unverified so GitHub Actions doesn't break daily runs
     }
 
     process.exit(0);

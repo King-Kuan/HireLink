@@ -1,3 +1,5 @@
+import { normalizeActionUrl, resolveAppUrl } from './urlHelper.js';
+
 export interface PasswordResetEmailParams {
   recipientEmail: string;
   recipientName?: string;
@@ -27,6 +29,8 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
     resetLink,
     expiresInMinutes = 60
   } = params;
+
+  const normalizedResetLink = normalizeActionUrl(resetLink);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -239,7 +243,7 @@ export function generatePasswordResetEmailHtml(params: PasswordResetEmailParams)
 
               <!-- CTA Button -->
               <div class="cta-container">
-                <a href="${resetLink}" class="btn-primary" target="_blank">
+                <a href="${normalizedResetLink}" class="btn-primary" target="_blank">
                   Reset Password Now
                 </a>
               </div>
@@ -315,8 +319,10 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
     institutionName = 'HireLink Partner',
     role = 'Staff Member',
     reason = '',
-    actionUrl = 'https://hirelink.rw'
+    actionUrl
   } = params;
+
+  const normalizedActionUrl = normalizeActionUrl(actionUrl);
 
   let badgeText = 'SYSTEM NOTIFICATION';
   let badgeBg = 'rgba(99, 102, 241, 0.1)';
@@ -580,7 +586,7 @@ export function generateSystemNotificationEmailHtml(params: SystemNotificationEm
 
               <!-- CTA Button -->
               <div class="cta-container">
-                <a href="${actionUrl}" class="btn-primary" target="_blank">
+                <a href="${normalizedActionUrl}" class="btn-primary" target="_blank">
                   Access HireLink System
                 </a>
               </div>
@@ -617,8 +623,10 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
     companyName,
     stage,
     note,
-    actionUrl = 'https://hirelink.rw'
+    actionUrl
   } = params;
+
+  const normalizedActionUrl = normalizeActionUrl(actionUrl);
 
   // Determine theme colors, badges, titles, and explanations based on stage
   let badgeText = 'Application Update';
@@ -915,7 +923,7 @@ export function generateCandidateStatusEmailHtml(params: CandidateStatusEmailPar
 
               <!-- CTA Button -->
               <div class="cta-container">
-                <a href="${actionUrl}" class="btn-primary" target="_blank">
+                <a href="${normalizedActionUrl}" class="btn-primary" target="_blank">
                   Access Candidate Portal
                 </a>
               </div>
@@ -982,9 +990,11 @@ export function generateAppealDecisionEmailHtml(params: AppealDecisionEmailParam
     decision,
     reason = 'Your appeal claim has been reviewed by the authorization board.',
     adminNotes = '',
-    actionUrl = 'https://ndangira.rw',
+    actionUrl,
     reviewerRole = 'Directorate & Security Board'
   } = params;
+
+  const normalizedActionUrl = normalizeActionUrl(actionUrl);
 
   const isApproved = decision === 'approved';
   const badgeColor = isApproved ? '#10b981' : '#f43f5e';
@@ -1196,7 +1206,7 @@ export function generateAppealDecisionEmailHtml(params: AppealDecisionEmailParam
                 </div>
 
                 <div class="cta-container">
-                  <a href="${actionUrl}" class="btn-primary" target="_blank">
+                  <a href="${normalizedActionUrl}" class="btn-primary" target="_blank">
                     Log In to Take Your Assessment Now
                   </a>
                 </div>
@@ -1206,7 +1216,7 @@ export function generateAppealDecisionEmailHtml(params: AppealDecisionEmailParam
                 </div>
 
                 <div class="cta-container">
-                  <a href="${actionUrl}" class="btn-primary" target="_blank">
+                  <a href="${normalizedActionUrl}" class="btn-primary" target="_blank">
                     View Application Status
                   </a>
                 </div>
@@ -1259,8 +1269,10 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
     senderRole = 'Central Coordinator',
     senderName = 'HireLink Coordinator',
     institutionName = '',
-    actionUrl = 'https://hirelink.rw'
+    actionUrl
   } = params;
+
+  const normalizedActionUrl = normalizeActionUrl(actionUrl);
 
   // Format linebreaks in message safely
   const formattedMessage = message
@@ -1472,7 +1484,7 @@ export function generateCoordinatorDirectorEmailHtml(params: CoordinatorDirector
 
               <!-- CTA Button -->
               <div class="cta-container">
-                <a href="${actionUrl}" class="btn-primary" target="_blank">
+                <a href="${normalizedActionUrl}" class="btn-primary" target="_blank">
                   Open HireLink Dashboard
                 </a>
               </div>
@@ -1564,17 +1576,20 @@ export function generateApplicantMarketingEmailHtml(params: ApplicantMarketingEm
     recipientEmail,
     recipientName = 'Candidate',
     vacancies = [],
-    appUrl = 'https://ndangira.rw',
+    appUrl,
     profileComplete = false,
-    unsubscribeUrl = `${appUrl}/?notifications=manage`
+    unsubscribeUrl
   } = params;
 
+  const targetAppUrl = normalizeActionUrl(appUrl);
+  const targetUnsubscribeUrl = normalizeActionUrl(unsubscribeUrl || `${targetAppUrl}/?notifications=manage`);
   const currentYear = new Date().getFullYear();
   const firstName = recipientName.split(' ')[0] || 'there';
 
   const vacanciesHtml = vacancies.length > 0
     ? vacancies.slice(0, 4).map(v => {
-        const shareLink = v.shareUrl || `${appUrl}/?id=${encodeURIComponent(v.id)}`;
+        const rawShare = v.shareUrl || `${targetAppUrl}/?id=${encodeURIComponent(v.id)}`;
+        const shareLink = normalizeActionUrl(rawShare);
         const reqCert = v.requiredCertificate && v.requiredCertificate !== 'None' && v.requiredCertificate !== 'None / No Certificate Required'
           ? v.requiredCertificate
           : 'Open Qualification (No Degree Required)';
@@ -1732,7 +1747,7 @@ export function generateApplicantMarketingEmailHtml(params: ApplicantMarketingEm
                       </span>
                     </td>
                     <td align="right">
-                      <a href="${appUrl}" target="_blank" style="font-size: 12px; font-weight: 700; color: #2563eb; text-decoration: none;">
+                      <a href="${targetAppUrl}" target="_blank" style="font-size: 12px; font-weight: 700; color: #2563eb; text-decoration: none;">
                         Browse All →
                       </a>
                     </td>
@@ -1762,7 +1777,7 @@ export function generateApplicantMarketingEmailHtml(params: ApplicantMarketingEm
                               : 'Institutional hiring policy requires your National ID, Passport Photo, and Credentials to be complete before applying. Completed profiles get priority screening.'
                             }
                           </p>
-                          <a href="${appUrl}" target="_blank" style="font-size: 12px; font-weight: 800; color: #166534; text-decoration: underline;">
+                          <a href="${targetAppUrl}" target="_blank" style="font-size: 12px; font-weight: 800; color: #166534; text-decoration: underline;">
                             ${profileComplete ? 'Review Your Saved Profile →' : 'Update & Complete Profile Now →'}
                           </a>
                         </td>
@@ -1774,7 +1789,7 @@ export function generateApplicantMarketingEmailHtml(params: ApplicantMarketingEm
 
               <!-- Main Primary CTA Button -->
               <div style="text-align: center; margin: 26px 0 20px 0;">
-                <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff; font-size: 14px; font-weight: 800; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 14px rgba(37,99,235,0.35); text-transform: uppercase; letter-spacing: 0.5px;">
+                <a href="${targetAppUrl}" target="_blank" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff; font-size: 14px; font-weight: 800; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 14px rgba(37,99,235,0.35); text-transform: uppercase; letter-spacing: 0.5px;">
                   Explore All Open Vacancies on HireLink
                 </a>
               </div>
@@ -1803,7 +1818,7 @@ export function generateApplicantMarketingEmailHtml(params: ApplicantMarketingEm
               </div>
               <p style="font-size: 10px; color: #475569; margin: 0;">
                 © ${currentYear} HireLink Platform. All rights reserved. • 
-                <a href="${unsubscribeUrl}" target="_blank" style="color: #64748b; text-decoration: underline;">Notification Preferences</a>
+                <a href="${targetUnsubscribeUrl}" target="_blank" style="color: #64748b; text-decoration: underline;">Notification Preferences</a>
               </p>
             </div>
 
@@ -1830,10 +1845,13 @@ export function generateRecruiterMarketingEmailHtml(params: RecruiterMarketingEm
     companyName = 'Your Institution',
     activeVacanciesCount = 0,
     totalCandidatePool = 500,
-    appUrl = 'https://ndangira.rw',
+    appUrl,
     supportEmail = 'support@ndangira.rw',
-    unsubscribeUrl = `${appUrl}/?notifications=manage`
+    unsubscribeUrl
   } = params;
+
+  const targetAppUrl = normalizeActionUrl(appUrl);
+  const targetUnsubscribeUrl = normalizeActionUrl(unsubscribeUrl || `${targetAppUrl}/?notifications=manage`);
 
   const currentYear = new Date().getFullYear();
 
@@ -1976,7 +1994,7 @@ export function generateRecruiterMarketingEmailHtml(params: RecruiterMarketingEm
                   <li>Ensure 100% merit-based transparency for your leadership</li>
                 </ul>
                 <div style="text-align: center;">
-                  <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%); color: #ffffff; font-size: 13px; font-weight: 800; text-decoration: none; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(14,165,233,0.3);">
+                  <a href="${targetAppUrl}" target="_blank" style="display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%); color: #ffffff; font-size: 13px; font-weight: 800; text-decoration: none; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(14,165,233,0.3);">
                     + Post a New Vacancy (2 Minutes)
                   </a>
                 </div>
@@ -2020,7 +2038,7 @@ export function generateRecruiterMarketingEmailHtml(params: RecruiterMarketingEm
                     <a href="mailto:${supportEmail}?subject=HireLink%20Recruitment%20Support%20Request%20-%20${encodeURIComponent(companyName)}" style="display: inline-block; padding: 10px 20px; background-color: transparent; border: 1px solid #475569; color: #cbd5e1; font-size: 12px; font-weight: 700; text-decoration: none; border-radius: 8px; margin-right: 8px;">
                       Email Dedicated Support
                     </a>
-                    <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #1e293b; border: 1px solid #334155; color: #ffffff; font-size: 12px; font-weight: 700; text-decoration: none; border-radius: 8px;">
+                    <a href="${targetAppUrl}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #1e293b; border: 1px solid #334155; color: #ffffff; font-size: 12px; font-weight: 700; text-decoration: none; border-radius: 8px;">
                       Open Recruiter Dashboard →
                     </a>
                   </td>
@@ -2041,7 +2059,7 @@ export function generateRecruiterMarketingEmailHtml(params: RecruiterMarketingEm
               </div>
               <p style="font-size: 10px; color: #475569; margin: 0;">
                 © ${currentYear} HireLink. All rights reserved. • 
-                <a href="${unsubscribeUrl}" target="_blank" style="color: #475569; text-decoration: underline;">Employer Preferences</a>
+                <a href="${targetUnsubscribeUrl}" target="_blank" style="color: #475569; text-decoration: underline;">Employer Preferences</a>
               </p>
             </div>
 
@@ -2067,10 +2085,13 @@ export function generateDirectorMarketingEmailHtml(params: DirectorMarketingEmai
     directorName = 'Director',
     institutionName = 'Your Institution',
     activeVacanciesCount = 0,
-    appUrl = 'https://ndangira.rw',
+    appUrl,
     supportEmail = 'support@ndangira.rw',
-    unsubscribeUrl = `${appUrl}/?notifications=manage`
+    unsubscribeUrl
   } = params;
+
+  const targetAppUrl = normalizeActionUrl(appUrl);
+  const targetUnsubscribeUrl = normalizeActionUrl(unsubscribeUrl || `${targetAppUrl}/?notifications=manage`);
 
   const currentYear = new Date().getFullYear();
 
@@ -2183,7 +2204,7 @@ export function generateDirectorMarketingEmailHtml(params: DirectorMarketingEmai
                   </table>
                 </div>
                 <div style="text-align: center;">
-                  <a href="${appUrl}" target="_blank" style="display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; font-size: 13px; font-weight: 800; text-decoration: none; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(245,158,11,0.3);">
+                  <a href="${targetAppUrl}" target="_blank" style="display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; font-size: 13px; font-weight: 800; text-decoration: none; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(245,158,11,0.3);">
                     Open Director Portal & Post Openings
                   </a>
                 </div>
@@ -2252,7 +2273,7 @@ export function generateDirectorMarketingEmailHtml(params: DirectorMarketingEmai
               </div>
               <p style="font-size: 10px; color: #475569; margin: 0;">
                 © ${currentYear} HireLink Platform. All rights reserved. • 
-                <a href="${unsubscribeUrl}" target="_blank" style="color: #475569; text-decoration: underline;">Manage Subscriptions</a>
+                <a href="${targetUnsubscribeUrl}" target="_blank" style="color: #475569; text-decoration: underline;">Manage Subscriptions</a>
               </p>
             </div>
 

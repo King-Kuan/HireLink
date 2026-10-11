@@ -15,6 +15,7 @@ import {
   sendMarketingPreviewEmail,
   fetchActivePublishedVacancies
 } from './src/services/marketingEmailService.js';
+import { resolveAppUrl, normalizeActionUrl } from './src/utils/urlHelper.js';
 
 const app = express();
 const PORT = 3000;
@@ -46,7 +47,7 @@ app.post('/api/send-reset-email', async (req, res) => {
       recipientEmail: email,
       recipientName: recipientName || email.split('@')[0],
       resetToken,
-      resetLink,
+      resetLink: normalizeActionUrl(resetLink, req),
       expiresInMinutes: 60
     });
 
@@ -148,7 +149,7 @@ app.post('/api/send-status-email', async (req, res) => {
       companyName,
       stage,
       note,
-      actionUrl
+      actionUrl: normalizeActionUrl(actionUrl, req)
     });
 
     const resend = getResendClient();
@@ -248,7 +249,7 @@ app.post('/api/send-system-email', async (req, res) => {
       institutionName: institutionName || 'HireLink Partner',
       role: role || 'Staff Member',
       reason: reason || '',
-      actionUrl: actionUrl || 'https://ndangira.rw'
+      actionUrl: normalizeActionUrl(actionUrl, req)
     });
 
     const resend = getResendClient();
@@ -338,7 +339,7 @@ app.post('/api/send-coordinator-email', async (req, res) => {
     const senderRole = (req.body.senderRole || 'Central Coordinator').trim();
     const senderName = (req.body.senderName || 'HireLink Coordinator').trim();
     const institutionName = (req.body.institutionName || '').trim();
-    const actionUrl = (req.body.actionUrl || 'https://ndangira.rw').trim();
+    const actionUrl = normalizeActionUrl(req.body.actionUrl, req);
 
     if (!recipientEmail || !subject || !message) {
       return res.status(400).json({
@@ -448,7 +449,7 @@ app.post('/api/send-appeal-email', async (req, res) => {
       decision,
       reason: reason || '',
       adminNotes: adminNotes || '',
-      actionUrl: actionUrl || 'https://ndangira.rw',
+      actionUrl: normalizeActionUrl(actionUrl, req),
       reviewerRole: reviewerRole || 'Directorate & Security Board'
     });
 
@@ -552,8 +553,11 @@ app.post('/api/send-periodical-emails', async (req, res) => {
       batchLimit = 35,
       dryRun = false,
       force = false,
-      runner = 'api_trigger'
+      runner = 'api_trigger',
+      appUrl
     } = req.body || {};
+
+    const resolvedAppUrl = appUrl ? normalizeActionUrl(appUrl, req) : resolveAppUrl(req);
 
     const summary = await dispatchPeriodicalMarketingEmails({
       audience: audience as any,
@@ -561,12 +565,13 @@ app.post('/api/send-periodical-emails', async (req, res) => {
       dryRun: Boolean(dryRun),
       force: Boolean(force),
       runner: runner as any,
-      appUrl: process.env.APP_URL || 'https://ndangira.rw'
+      appUrl: resolvedAppUrl
     });
 
     return res.json({
       success: true,
       message: `Periodical marketing email campaign completed.`,
+      appUrl: resolvedAppUrl,
       summary
     });
   } catch (error: any) {
@@ -581,7 +586,7 @@ app.post('/api/send-periodical-emails', async (req, res) => {
 // API Route: Send Immediate 1-Click Marketing Test Preview
 app.post('/api/send-marketing-preview', async (req, res) => {
   try {
-    const { recipientEmail, templateType = 'applicant' } = req.body || {};
+    const { recipientEmail, templateType = 'applicant', appUrl } = req.body || {};
 
     if (!recipientEmail || !recipientEmail.includes('@')) {
       return res.status(400).json({
@@ -589,10 +594,12 @@ app.post('/api/send-marketing-preview', async (req, res) => {
       });
     }
 
+    const resolvedAppUrl = appUrl ? normalizeActionUrl(appUrl, req) : resolveAppUrl(req);
+
     const result = await sendMarketingPreviewEmail({
       recipientEmail: recipientEmail.trim(),
       templateType: templateType as any,
-      appUrl: process.env.APP_URL || 'https://ndangira.rw'
+      appUrl: resolvedAppUrl
     });
 
     return res.json(result);
@@ -608,13 +615,15 @@ app.post('/api/send-marketing-preview', async (req, res) => {
 // API Route: Retrieve Marketing System Status & Recent Dispatch Logs
 app.get('/api/marketing-stats', async (req, res) => {
   try {
-    const vacancies = await fetchActivePublishedVacancies(10, process.env.APP_URL || 'https://ndangira.rw');
+    const appUrl = resolveAppUrl(req);
+    const vacancies = await fetchActivePublishedVacancies(10, appUrl);
 
     return res.json({
       status: 'ok',
       resendConfigured: !!process.env.RESEND_API_KEY,
       fromEmail: process.env.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>',
       cronSecretConfigured: !!(process.env.CRON_SECRET || process.env.MARKETING_DISPATCH_SECRET),
+      appUrl,
       publishedVacanciesCount: vacancies.length,
       sampleVacancies: vacancies.slice(0, 3),
       timestamp: new Date().toISOString()
@@ -632,7 +641,9 @@ app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'ok', 
     timestamp: new Date().toISOString(),
-    resendConfigured: !!process.env.RESEND_API_KEY 
+    resendConfigured: !!process.env.RESEND_API_KEY,
+    cronSecretConfigured: !!(process.env.CRON_SECRET || process.env.MARKETING_DISPATCH_SECRET),
+    appUrl: resolveAppUrl(req)
   });
 });
 
