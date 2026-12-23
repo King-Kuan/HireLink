@@ -9,7 +9,7 @@ import {
   orderBy, 
   limit as firestoreLimit 
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db } from '../firebase.js';
 import { 
   generateApplicantMarketingEmailHtml,
   generateRecruiterMarketingEmailHtml,
@@ -18,7 +18,7 @@ import {
   ApplicantMarketingEmailParams,
   RecruiterMarketingEmailParams,
   DirectorMarketingEmailParams
-} from '../utils/emailTemplate';
+} from '../utils/emailTemplate.js';
 import { resolveAppUrl, normalizeActionUrl } from '../utils/urlHelper.js';
 
 export interface DispatchOptions {
@@ -53,7 +53,60 @@ export interface DispatchSummary {
   skippedCooldownCount: number;
   failedCount: number;
   vacanciesFeaturedCount: number;
+  expiredVacanciesExcludedCount?: number;
+  totalActiveVacanciesCount?: number;
   results: DispatchResultItem[];
+}
+
+export interface ActiveVacancyDigestResult {
+  featuredVacancies: MarketingVacancySummary[];
+  totalActiveCount: number;
+  expiredExcludedCount: number;
+  countsByCompany: Record<string, number>;
+}
+
+/**
+ * Determines whether a job posting's application deadline has passed.
+ * - Date-only strings (YYYY-MM-DD) are treated as valid through the end of that UTC day (23:59:59.999Z).
+ * - Full ISO/datetime strings are compared directly against nowMs.
+ * - Missing or unparseable deadlines return false (treated as open-ended).
+ */
+export function isJobExpired(deadline?: string | null, nowMs: number = Date.now()): boolean {
+  if (!deadline || typeof deadline !== 'string') return false;
+  const trimmed = deadline.trim();
+  if (!trimmed) return false;
+
+  let deadlineMs: number;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    deadlineMs = Date.parse(`${trimmed}T23:59:59.999Z`);
+  } else {
+    deadlineMs = Date.parse(trimmed);
+  }
+
+  if (Number.isNaN(deadlineMs)) return false;
+  return nowMs > deadlineMs;
+}
+
+function isDomainVerificationError(errorMessage?: string): boolean {
+  if (!errorMessage) return false;
+  const msg = errorMessage.toLowerCase();
+  return (
+    msg.includes('not verified') ||
+    msg.includes('verify a domain') ||
+    msg.includes('domain is not verified') ||
+    msg.includes('invalid `from`') ||
+    msg.includes('invalid from')
+  );
+}
+
+function formatResendErrorMessage(errorMessage: string, fallbackUsed: boolean): string {
+  const lower = errorMessage.toLowerCase();
+  if (lower.includes('only send testing emails to your own email address') || lower.includes('testing emails')) {
+    return fallbackUsed
+      ? `${errorMessage} (Sender domain is not verified on Resend yet, so only your verified Resend account email can receive test emails until the domain is verified in Resend.)`
+      : errorMessage;
+  }
+  return errorMessage;
 }
 
 // Throttle helper to respect Resend's 2 requests/second rate limit
@@ -71,13 +124,17 @@ export function getResendClient(): Resend | null {
 }
 
 /**
- * Fetches recent active published vacancies from non-disabled companies.
+ * Scans published vacancies from active institutions, strictly excluding expired,
+ * non-published, or deletion-requested jobs.
  */
-export async function fetchActivePublishedVacancies(maxCount = 6, appUrl?: string): Promise<MarketingVacancySummary[]> {
+export async function fetchActiveVacancyDigest(maxFeaturedCount = 6, appUrl?: string): Promise<ActiveVacancyDigestResult> {
   try {
     const targetUrl = appUrl ? normalizeActionUrl(appUrl) : resolveAppUrl();
     const companiesSnap = await getDocs(collection(db, 'companies'));
-    const vacancies: MarketingVacancySummary[] = [];
+    const allActiveVacancies: (MarketingVacancySummary & { sortTime: number })[] = [];
+    const countsByCompany: Record<string, number> = {};
+    let expiredExcludedCount = 0;
+    const nowMs = Date.now();
 
     for (const compDoc of companiesSnap.docs) {
       const compData = compDoc.data();
@@ -90,40 +147,81 @@ export async function fetchActivePublishedVacancies(maxCount = 6, appUrl?: strin
         const jobsSnap = await getDocs(collection(db, 'companies', compDoc.id, 'jobs'));
         for (const jDoc of jobsSnap.docs) {
           const jData = jDoc.data();
-          if (jData.status === 'published') {
-            const titleSlug = (jData.title || 'vacancy')
-              .toLowerCase()
-              .trim()
-              .replace(/[^\w\s-]/g, '')
-              .replace(/[\s_-]+/g, '-')
-              .replace(/^-+|-+$/g, '');
-
-            vacancies.push({
-              id: jDoc.id,
-              title: jData.title || 'Institutional Vacancy',
-              companyName: compData.name || jData.companyName || 'Accredited Institution',
-              requiredCertificate: jData.requiredCertificate || 'Open Qualification',
-              employmentType: jData.employmentType || 'Contract Position',
-              deadline: jData.deadline || undefined,
-              shareUrl: normalizeActionUrl(`${targetUrl}/?vacancy=${encodeURIComponent(titleSlug)}&id=${encodeURIComponent(jDoc.id)}`),
-              category: jData.category || undefined
-            });
-
-            if (vacancies.length >= maxCount) {
-              return vacancies;
-            }
+          // Strictly require published status and exclude deletion-requested vacancies
+          if (jData.status !== 'published' || jData.deletionRequested === true) {
+            continue;
           }
+
+          // Strictly exclude expired vacancies from outbound emails
+          if (isJobExpired(jData.deadline, nowMs)) {
+            expiredExcludedCount++;
+            continue;
+          }
+
+          const titleSlug = (jData.title || 'vacancy')
+            .toLowerCase()
+            .trim()
+            .replace(/[^\w\s-]/g, '')
+            .replace(/[\s_-]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+
+          const companyName = compData.name || jData.companyName || 'Accredited Institution';
+          const companyKey = companyName.trim().toLowerCase();
+          countsByCompany[companyKey] = (countsByCompany[companyKey] || 0) + 1;
+
+          const createdRaw = jData.publishedAt || jData.createdAt || '';
+          const parsedCreated = createdRaw ? Date.parse(createdRaw) : 0;
+
+          allActiveVacancies.push({
+            id: jDoc.id,
+            title: jData.title || 'Institutional Vacancy',
+            companyName,
+            requiredCertificate: jData.requiredCertificate || 'Open Qualification',
+            employmentType: jData.employmentType || 'Contract Position',
+            deadline: jData.deadline || undefined,
+            shareUrl: normalizeActionUrl(`${targetUrl}/?vacancy=${encodeURIComponent(titleSlug)}&id=${encodeURIComponent(jDoc.id)}`),
+            category: jData.category || undefined,
+            sortTime: Number.isNaN(parsedCreated) ? 0 : parsedCreated
+          });
         }
       } catch (jobErr) {
         console.warn(`[MarketingService] Error reading jobs for company ${compDoc.id}:`, jobErr);
       }
     }
 
-    return vacancies;
+    // Prioritize most recently published active vacancies
+    allActiveVacancies.sort((a, b) => b.sortTime - a.sortTime);
+    const featuredVacancies: MarketingVacancySummary[] = allActiveVacancies
+      .slice(0, Math.max(0, maxFeaturedCount))
+      .map(({ sortTime: _sortTime, ...rest }) => rest);
+
+    if (expiredExcludedCount > 0) {
+      console.log(`✓ Excluded ${expiredExcludedCount} expired published vacanc${expiredExcludedCount === 1 ? 'y' : 'ies'} from email digest.`);
+    }
+
+    return {
+      featuredVacancies,
+      totalActiveCount: allActiveVacancies.length,
+      expiredExcludedCount,
+      countsByCompany
+    };
   } catch (err) {
     console.error("[MarketingService] Error fetching published vacancies:", err);
-    return [];
+    return {
+      featuredVacancies: [],
+      totalActiveCount: 0,
+      expiredExcludedCount: 0,
+      countsByCompany: {}
+    };
   }
+}
+
+/**
+ * Fetches recent active (non-expired) published vacancies from non-disabled companies.
+ */
+export async function fetchActivePublishedVacancies(maxCount = 6, appUrl?: string): Promise<MarketingVacancySummary[]> {
+  const digest = await fetchActiveVacancyDigest(maxCount, appUrl);
+  return digest.featuredVacancies;
 }
 
 /**
@@ -212,9 +310,14 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
     console.warn("⚠️ RESEND_API_KEY is not configured. Emails will be recorded in simulated mode.");
   }
 
-  // 1. Fetch active vacancies for candidate digests
-  const vacancies = await fetchActivePublishedVacancies(4, appUrl);
-  console.log(`✓ Fetched ${vacancies.length} featured active vacancies for inclusion.`);
+  // 1. Fetch active (non-expired) vacancies for candidate digests & accurate institution counts
+  const vacancyDigest = await fetchActiveVacancyDigest(4, appUrl);
+  const vacancies = vacancyDigest.featuredVacancies;
+  const getCompanyActiveCount = (companyName?: string): number => {
+    if (!companyName) return 0;
+    return vacancyDigest.countsByCompany[companyName.trim().toLowerCase()] || 0;
+  };
+  console.log(`✓ Fetched ${vacancies.length} featured active vacancies (${vacancyDigest.totalActiveCount} total active, ${vacancyDigest.expiredExcludedCount} expired excluded).`);
 
   // 2. Fetch target users from Firestore
   interface TargetRecipient {
@@ -279,7 +382,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
             name: uData.name || 'Hiring Recruiter',
             audience: 'recruiter',
             companyName: uData.companyName || uData.institutionName || 'Your Institution',
-            activeVacanciesCount: vacancies.filter(v => v.companyName === (uData.companyName || uData.institutionName)).length
+            activeVacanciesCount: getCompanyActiveCount(uData.companyName || uData.institutionName)
           });
         }
       });
@@ -296,7 +399,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
             name: uData.name || 'Director',
             audience: 'director',
             companyName: uData.companyName || uData.institutionName || 'Institutional Directorate',
-            activeVacanciesCount: vacancies.filter(v => v.companyName === (uData.companyName || uData.institutionName)).length
+            activeVacanciesCount: getCompanyActiveCount(uData.companyName || uData.institutionName)
           });
         }
       });
@@ -311,7 +414,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
             name: cData.directorName || 'Director',
             audience: 'director',
             companyName: cData.name || 'Accredited Institution',
-            activeVacanciesCount: vacancies.filter(v => v.companyName === cData.name).length
+            activeVacanciesCount: getCompanyActiveCount(cData.name)
           });
         }
       });
@@ -435,6 +538,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
       const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>';
 
       let response: any;
+      let usedOnboardingFallback = false;
       try {
         response = await resend.emails.send({
           from: fromEmail,
@@ -445,9 +549,14 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
           text: textContent
         });
 
-        // Fallback for unverified domains on free tier: retry with onboarding@resend.dev
-        if (response?.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+        // Fallback for unverified domains: retry with onboarding@resend.dev
+        if (
+          response?.error &&
+          !fromEmail.includes('onboarding@resend.dev') &&
+          (isDomainVerificationError(response.error.message) || (fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL))
+        ) {
           console.warn(`⚠️ Custom domain unverified on Resend. Retrying ${target.email} with onboarding@resend.dev...`);
+          usedOnboardingFallback = true;
           response = await resend.emails.send({
             from: 'HireLink <onboarding@resend.dev>',
             to: [target.email],
@@ -463,7 +572,8 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
       }
 
       if (response?.error) {
-        console.warn(`❌ Resend returned error for ${target.email}:`, response.error.message);
+        const friendlyError = formatResendErrorMessage(response.error.message || 'Unknown Resend error', usedOnboardingFallback);
+        console.warn(`❌ Resend returned error for ${target.email}:`, friendlyError);
         failedCount++;
         await recordMarketingEmailLog({
           recipientEmail: target.email,
@@ -473,7 +583,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
           status: 'failed',
           vacanciesCount: vacancies.length,
           runner,
-          error: response.error.message
+          error: friendlyError
         });
         results.push({
           email: target.email,
@@ -481,7 +591,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
           audience: target.audience,
           status: 'failed',
           subject: emailSubject,
-          error: response.error.message
+          error: friendlyError
         });
       } else {
         const messageId = response?.data?.id || `res_${Date.now()}`;
@@ -526,7 +636,7 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
   }
 
   const summary: DispatchSummary = {
-    success: failedCount === 0 || sentCount > 0,
+    success: failedCount === 0 || sentCount > 0 || simulatedCount > 0,
     timestamp: new Date().toISOString(),
     audience,
     runner,
@@ -536,6 +646,8 @@ export async function dispatchPeriodicalMarketingEmails(options: DispatchOptions
     skippedCooldownCount,
     failedCount,
     vacanciesFeaturedCount: vacancies.length,
+    expiredVacanciesExcludedCount: vacancyDigest.expiredExcludedCount,
+    totalActiveVacanciesCount: vacancyDigest.totalActiveCount,
     results
   };
 
@@ -639,6 +751,7 @@ export async function sendMarketingPreviewEmail(params: {
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>';
 
     let response: any;
+    let usedOnboardingFallback = false;
     try {
       response = await resend.emails.send({
         from: fromEmail,
@@ -649,7 +762,12 @@ export async function sendMarketingPreviewEmail(params: {
         text: `HireLink Marketing Preview (${templateType}) sent to ${recipientEmail}. Visit ${appUrl}`
       });
 
-      if (response?.error && fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL) {
+      if (
+        response?.error &&
+        !fromEmail.includes('onboarding@resend.dev') &&
+        (isDomainVerificationError(response.error.message) || (fromEmail.includes('ndangira.rw') && !process.env.RESEND_FROM_EMAIL))
+      ) {
+        usedOnboardingFallback = true;
         response = await resend.emails.send({
           from: 'HireLink <onboarding@resend.dev>',
           to: [recipientEmail],
@@ -668,10 +786,11 @@ export async function sendMarketingPreviewEmail(params: {
     }
 
     if (response?.error) {
+      const friendlyError = formatResendErrorMessage(response.error.message || 'Unknown Resend error', usedOnboardingFallback);
       return {
         success: false,
         simulated: false,
-        message: `Resend error: ${response.error.message}`
+        message: `Resend error: ${friendlyError}`
       };
     }
 

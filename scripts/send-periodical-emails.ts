@@ -21,7 +21,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { dispatchPeriodicalMarketingEmails } from '../src/services/marketingEmailService';
+import { dispatchPeriodicalMarketingEmails } from '../src/services/marketingEmailService.js';
 import { resolveAppUrl, normalizeActionUrl } from '../src/utils/urlHelper.js';
 
 function parseArgs() {

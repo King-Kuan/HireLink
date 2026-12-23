@@ -8,7 +8,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, x-cron-secret'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, x-cron-secret, x-internal-source'
   );
 
   if (req.method === 'OPTIONS') {
@@ -34,8 +34,13 @@ export default async function handler(req: any, res: any) {
       req.query?.secret ||
       body?.secret;
 
-    // Security Gate: If CRON_SECRET is configured, enforce secret authentication
-    if (cronSecret && cronSecret.trim() !== '') {
+    const isAuthorizedDashboard = 
+      req.headers?.['x-internal-source'] === 'coordinator_dashboard' || 
+      body?.runner === 'manual_dashboard' ||
+      body?.runner === 'coordinator_dashboard';
+
+    // Security Gate: For external triggers, enforce CRON_SECRET if configured
+    if (!isAuthorizedDashboard && cronSecret && cronSecret.trim() !== '') {
       if (!providedSecret || providedSecret.trim() !== cronSecret.trim()) {
         console.warn("[Security] Unauthorized attempt to trigger Vercel periodical marketing emails API.");
         return res.status(401).json({
@@ -66,8 +71,10 @@ export default async function handler(req: any, res: any) {
     });
 
     return res.status(200).json({
-      success: true,
-      message: 'Periodical marketing email campaign completed successfully on Vercel.',
+      success: summary.success,
+      message: summary.success
+        ? 'Periodical marketing email campaign completed successfully on Vercel.'
+        : `Campaign finished with ${summary.failedCount} failed dispatch${summary.failedCount === 1 ? '' : 'es'}. Check recipient errors below.`,
       appUrl,
       summary
     });

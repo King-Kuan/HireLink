@@ -21,7 +21,10 @@ import {
   Sliders, 
   Layers, 
   HelpCircle,
-  FileText
+  FileText,
+  X,
+  Play,
+  Ban
 } from 'lucide-react';
 import { collection, onSnapshot, query, orderBy, limit as firestoreLimit } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -58,46 +61,87 @@ export default function MarketingEmailCenter({
   const [isDryRun, setIsDryRun] = useState(false);
   const [isForceSend, setIsForceSend] = useState(false);
   const [isRunningCampaign, setIsRunningCampaign] = useState(false);
+  const [showBatchConfirmModal, setShowBatchConfirmModal] = useState(false);
   const [campaignResult, setCampaignResult] = useState<any | null>(null);
+  const [campaignError, setCampaignError] = useState<string | null>(null);
+  const [showResultDetails, setShowResultDetails] = useState(false);
+
+  // Styled Toast Feedback
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'warning'; title: string; message: string } | null>(null);
+  const showToast = (type: 'success' | 'error' | 'warning', title: string, message: string) => {
+    setToast({ type, title, message });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   // System Stats & Real-time Logs
   const [recentLogs, setRecentLogs] = useState<any[]>([]);
+  const [isRefreshingStats, setIsRefreshingStats] = useState(false);
   const [stats, setStats] = useState<{
     publishedVacanciesCount: number;
+    expiredVacanciesExcludedCount: number;
     resendConfigured: boolean;
     cronSecretConfigured: boolean;
+    fromEmail: string;
   }>({
     publishedVacanciesCount: 0,
+    expiredVacanciesExcludedCount: 0,
     resendConfigured: false,
-    cronSecretConfigured: false
+    cronSecretConfigured: false,
+    fromEmail: ''
   });
 
   const [copiedSecret, setCopiedSecret] = useState<string | null>(null);
 
+  const loadMarketingStats = React.useCallback(async () => {
+    setIsRefreshingStats(true);
+    try {
+      const res = await fetch('/api/marketing-stats');
+      const text = await res.text();
+      if (!text) return;
+      let data: any = null;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        console.warn("Non-JSON marketing-stats response:", text);
+        return;
+      }
+      if (data && data.status === 'ok') {
+        setStats({
+          publishedVacanciesCount: Number(data.publishedVacanciesCount) || 0,
+          expiredVacanciesExcludedCount: Number(data.expiredVacanciesExcludedCount) || 0,
+          resendConfigured: Boolean(data.resendConfigured),
+          cronSecretConfigured: Boolean(data.cronSecretConfigured),
+          fromEmail: typeof data.fromEmail === 'string' ? data.fromEmail : ''
+        });
+      }
+    } catch (err) {
+      console.warn("Could not load marketing stats:", err);
+    } finally {
+      setIsRefreshingStats(false);
+    }
+  }, []);
+
   // 1. Fetch live marketing stats from server with resilient JSON response handling
   useEffect(() => {
-    fetch('/api/marketing-stats')
-      .then(async (res) => {
-        const text = await res.text();
-        if (!text) return null;
-        try {
-          return JSON.parse(text);
-        } catch (e) {
-          console.warn("Non-JSON marketing-stats response:", text);
-          return null;
-        }
-      })
-      .then(data => {
-        if (data && data.status === 'ok') {
-          setStats({
-            publishedVacanciesCount: data.publishedVacanciesCount || 0,
-            resendConfigured: Boolean(data.resendConfigured),
-            cronSecretConfigured: Boolean(data.cronSecretConfigured)
-          });
-        }
-      })
-      .catch(err => console.warn("Could not load marketing stats:", err));
-  }, []);
+    loadMarketingStats();
+  }, [loadMarketingStats]);
+
+  // Escape key closes confirmation modal
+  useEffect(() => {
+    if (!showBatchConfirmModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isRunningCampaign) {
+        setShowBatchConfirmModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showBatchConfirmModal, isRunningCampaign]);
 
   // 2. Listen to real-time marketing email logs in Firestore
   useEffect(() => {
@@ -185,10 +229,30 @@ export default function MarketingEmailCenter({
     }
   }, [activeAudience, testEmailAddress, currentUser, currentOrigin]);
 
+  // Parse API response safely and preserve diagnostic details when server returns HTML or non-JSON
+  const parseApiResponse = async (response: Response) => {
+    const responseText = await response.text();
+    let data: any = null;
+    if (responseText && responseText.trim().length > 0) {
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        data = null;
+      }
+    }
+    const nonJsonSnippet = !data && responseText
+      ? responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)
+      : '';
+    return { data, nonJsonSnippet };
+  };
+
   // Handle Send Immediate Test Email
   const handleSendTestEmail = async () => {
-    if (!testEmailAddress || !testEmailAddress.includes('@')) {
-      alert("Please provide a valid recipient email address.");
+    const cleanEmail = testEmailAddress.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const msg = 'Please enter a valid recipient email address (e.g., name@domain.com).';
+      setTestSendResult({ success: false, message: msg });
+      showToast('warning', 'Invalid Email Address', msg);
       return;
     }
 
@@ -200,59 +264,61 @@ export default function MarketingEmailCenter({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          recipientEmail: testEmailAddress.trim(),
+          recipientEmail: cleanEmail,
           templateType: activeAudience,
           appUrl: window.location.origin
         })
       });
 
-      const responseText = await response.text();
-      let data: any = {};
-      if (responseText && responseText.trim().length > 0) {
-        try {
-          data = JSON.parse(responseText);
-        } catch {
-          console.warn("Non-JSON server response:", responseText);
-        }
-      }
+      const { data, nonJsonSnippet } = await parseApiResponse(response);
 
-      if (response.ok && data.success) {
-        setTestSendResult({
-          success: true,
-          message: data.message || `Test email dispatched to ${testEmailAddress}!`
-        });
+      if (response.ok && data?.success) {
+        const msg = data.message || `Test email dispatched to ${cleanEmail}!`;
+        setTestSendResult({ success: true, message: msg });
+        showToast(data.simulated ? 'warning' : 'success', data.simulated ? 'Test Preview Simulated' : 'Test Email Sent', msg);
       } else {
-        setTestSendResult({
-          success: false,
-          message: data.error || data.message || (response.ok ? `Test preview processed for ${testEmailAddress}` : 'Failed to dispatch test email.')
-        });
+        const detailedError =
+          data?.error ||
+          data?.message ||
+          (nonJsonSnippet
+            ? `Server returned HTTP ${response.status}: ${nonJsonSnippet}`
+            : `Server returned HTTP ${response.status} (${response.statusText || 'Unknown Error'}). Check server logs and RESEND_API_KEY configuration.`);
+        setTestSendResult({ success: false, message: detailedError });
+        showToast('error', 'Test Email Failed', detailedError);
       }
     } catch (err: any) {
-      setTestSendResult({
-        success: false,
-        message: err?.message || 'Network error sending test email.'
-      });
+      const msg = err?.message || 'Network error while reaching /api/send-marketing-preview.';
+      setTestSendResult({ success: false, message: msg });
+      showToast('error', 'Network Error', msg);
     } finally {
       setIsSendingTest(false);
     }
   };
 
-  // Handle Trigger Batch Campaign via API
-  const handleTriggerBatchCampaign = async () => {
-    if (!confirm(`Are you sure you want to trigger the marketing email batch for "${batchAudience.toUpperCase()}" with a limit of ${batchLimit} recipients?`)) {
-      return;
-    }
+  // Open styled confirmation modal before launching campaign runner
+  const handleRequestBatchCampaign = () => {
+    setCampaignError(null);
+    setShowBatchConfirmModal(true);
+  };
 
+  // Handle Trigger Batch Campaign via API (no native confirm/alert popups)
+  const executeBatchCampaign = async () => {
+    const safeLimit = Math.min(100, Math.max(1, Number(batchLimit) || 35));
     setIsRunningCampaign(true);
     setCampaignResult(null);
+    setCampaignError(null);
+    setShowResultDetails(false);
 
     try {
       const response = await fetch('/api/send-periodical-emails', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-source': 'coordinator_dashboard'
+        },
         body: JSON.stringify({
           audience: batchAudience,
-          batchLimit,
+          batchLimit: safeLimit,
           dryRun: isDryRun,
           force: isForceSend,
           runner: 'manual_dashboard',
@@ -260,28 +326,61 @@ export default function MarketingEmailCenter({
         })
       });
 
-      const responseText = await response.text();
-      let data: any = {};
-      if (responseText && responseText.trim().length > 0) {
-        try {
-          data = JSON.parse(responseText);
-        } catch {
-          console.warn("Non-JSON server response from batch trigger:", responseText);
-        }
-      }
+      const { data, nonJsonSnippet } = await parseApiResponse(response);
 
-      if (response.ok && data.success) {
-        setCampaignResult(data.summary || {
-          sentCount: batchLimit,
+      if (response.ok && data?.summary) {
+        setCampaignResult(data.summary);
+        setShowBatchConfirmModal(false);
+        loadMarketingStats();
+
+        const { sentCount = 0, simulatedCount = 0, failedCount = 0, skippedCooldownCount = 0 } = data.summary;
+        if (failedCount > 0 && sentCount === 0 && simulatedCount === 0) {
+          const firstErr = data.summary.results?.find((r: any) => r.error)?.error;
+          const errMsg = firstErr || data.message || `All ${failedCount} dispatches failed.`;
+          setCampaignError(errMsg);
+          setShowResultDetails(true);
+          showToast('error', 'Batch Completed With Errors', errMsg);
+        } else if (failedCount > 0) {
+          setShowResultDetails(true);
+          showToast(
+            'warning',
+            'Batch Completed Partially',
+            `Sent: ${sentCount} • Simulated: ${simulatedCount} • Skipped: ${skippedCooldownCount} • Failed: ${failedCount}`
+          );
+        } else {
+          showToast(
+            'success',
+            isDryRun ? 'Dry-Run Simulation Complete' : 'Campaign Runner Completed',
+            `Sent: ${sentCount} • Simulated: ${simulatedCount} • Cooldown Skipped: ${skippedCooldownCount}`
+          );
+        }
+      } else if (response.ok && data?.success) {
+        setCampaignResult({
+          sentCount: 0,
           simulatedCount: 0,
           skippedCooldownCount: 0,
-          failedCount: 0
+          failedCount: 0,
+          results: []
         });
+        setShowBatchConfirmModal(false);
+        showToast('success', 'Campaign Finished', data.message || 'Campaign cycle completed.');
       } else {
-        alert(data.error || 'Campaign batch processed or simulated by server.');
+        const detailedError =
+          data?.error ||
+          data?.details ||
+          data?.message ||
+          (nonJsonSnippet
+            ? `Server returned HTTP ${response.status}: ${nonJsonSnippet}`
+            : `Server returned HTTP ${response.status} (${response.statusText || 'Failed to start campaign runner'}).`);
+        setCampaignError(detailedError);
+        setShowBatchConfirmModal(false);
+        showToast('error', 'Campaign Runner Failed', detailedError);
       }
     } catch (err: any) {
-      alert(`Error running campaign: ${err?.message || err}`);
+      const msg = err?.message || 'Network error starting campaign runner.';
+      setCampaignError(msg);
+      setShowBatchConfirmModal(false);
+      showToast('error', 'Network Error', msg);
     } finally {
       setIsRunningCampaign(false);
     }
@@ -290,6 +389,7 @@ export default function MarketingEmailCenter({
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
     setCopiedSecret(key);
+    showToast('success', 'Copied to Clipboard', `${text}`);
     setTimeout(() => setCopiedSecret(null), 3000);
   };
 
@@ -341,20 +441,39 @@ export default function MarketingEmailCenter({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-            <div className="p-3 bg-slate-800/80 border border-slate-700 rounded-2xl text-xs space-y-1">
+            <div className="p-3.5 bg-slate-800/80 border border-slate-700 rounded-2xl text-xs space-y-1.5 min-w-[260px]">
               <div className="flex items-center justify-between gap-4 text-slate-400 font-semibold">
-                <span>Resend Free Tier:</span>
+                <span>Resend Status:</span>
                 <span className={`font-mono font-bold ${stats.resendConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
                   {stats.resendConfigured ? '✓ Configured' : 'Simulated Mode'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4 text-slate-400 font-semibold">
-                <span>Trigger Runner:</span>
-                <span className="text-indigo-300 font-mono font-bold">GitHub Actions</span>
+                <span>Active Open Jobs:</span>
+                <span className="text-emerald-300 font-mono font-bold">
+                  {stats.publishedVacanciesCount} Eligible
+                </span>
               </div>
               <div className="flex items-center justify-between gap-4 text-slate-400 font-semibold">
-                <span>Vercel Cron Bypass:</span>
-                <span className="text-emerald-400 font-bold">Active (Zero Cron Limits)</span>
+                <span>Expired Jobs Excluded:</span>
+                <span className="text-indigo-300 font-mono font-bold">
+                  {stats.expiredVacanciesExcludedCount} Filtered Out
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 text-slate-400 font-semibold pt-1 border-t border-slate-700/80">
+                <span>Trigger Runner:</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-indigo-300 font-mono font-bold">GitHub / Dashboard</span>
+                  <button
+                    type="button"
+                    onClick={loadMarketingStats}
+                    disabled={isRefreshingStats}
+                    title="Refresh live email statistics"
+                    className="p-1 rounded-lg bg-slate-700/70 hover:bg-slate-600 text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${isRefreshingStats ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -476,23 +595,41 @@ export default function MarketingEmailCenter({
                 Test how the <strong>{activeAudience.toUpperCase()}</strong> email renders in real email clients (Gmail, Apple Mail, Outlook). Dispatched via Resend.
               </p>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-slate-700 block">Recipient Email Address:</label>
                 <input
                   type="email"
                   value={testEmailAddress}
                   onChange={(e) => setTestEmailAddress(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !isSendingTest) {
+                      handleSendTestEmail();
+                    }
+                  }}
                   placeholder="your.email@domain.com"
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                 />
+                <p className="text-[10px] text-slate-500 leading-snug">
+                  Tip: If your custom domain is not yet verified in Resend, test emails can only be delivered to your verified Resend account email.
+                </p>
               </div>
 
               {testSendResult && (
-                <div className={`p-3 rounded-xl text-xs font-semibold flex items-start gap-2 ${
+                <div className={`p-3 rounded-xl text-xs font-semibold flex items-start justify-between gap-2 ${
                   testSendResult.success ? 'bg-emerald-50 text-emerald-900 border border-emerald-300' : 'bg-rose-50 text-rose-900 border border-rose-300'
                 }`}>
-                  {testSendResult.success ? <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" /> : <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />}
-                  <span>{testSendResult.message}</span>
+                  <div className="flex items-start gap-2 min-w-0">
+                    {testSendResult.success ? <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" /> : <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />}
+                    <span className="break-words">{testSendResult.message}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTestSendResult(null)}
+                    className="p-0.5 rounded-md hover:bg-black/5 shrink-0 cursor-pointer"
+                    aria-label="Dismiss message"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               )}
 
@@ -576,32 +713,130 @@ export default function MarketingEmailCenter({
                 </label>
               </div>
 
-              {campaignResult && (
-                <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs space-y-1 text-emerald-950 font-medium">
-                  <p className="font-extrabold text-emerald-900">✓ Campaign Cycle Completed:</p>
-                  <div className="grid grid-cols-2 gap-1 text-[11px]">
-                    <span>Sent: <strong>{campaignResult.sentCount}</strong></span>
-                    <span>Simulated: <strong>{campaignResult.simulatedCount}</strong></span>
-                    <span>Cooldown Skipped: <strong>{campaignResult.skippedCooldownCount}</strong></span>
-                    <span>Failed: <strong>{campaignResult.failedCount}</strong></span>
+              {campaignError && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-900 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="font-extrabold">Campaign Runner Error</p>
+                      <p className="text-[11px] break-words">{campaignError}</p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setCampaignError(null)}
+                    className="p-0.5 rounded-md hover:bg-rose-100 shrink-0 cursor-pointer"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {campaignResult && (
+                <div className={`p-3.5 rounded-xl text-xs space-y-2 border ${
+                  campaignResult.failedCount > 0 && campaignResult.sentCount === 0 && campaignResult.simulatedCount === 0
+                    ? 'bg-rose-50 border-rose-300 text-rose-950'
+                    : campaignResult.failedCount > 0
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                }`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-extrabold flex items-center gap-1.5">
+                      {campaignResult.failedCount > 0 && campaignResult.sentCount === 0 && campaignResult.simulatedCount === 0 ? (
+                        <AlertTriangle className="h-4 w-4 text-rose-600" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      )}
+                      <span>{isDryRun ? 'Dry-Run Completed' : 'Campaign Cycle Completed'}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setCampaignResult(null)}
+                      className="p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                      aria-label="Dismiss summary"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <div className="bg-white/70 rounded-lg px-2 py-1 flex items-center justify-between">
+                      <span>Sent</span>
+                      <strong className="font-mono">{campaignResult.sentCount ?? 0}</strong>
+                    </div>
+                    <div className="bg-white/70 rounded-lg px-2 py-1 flex items-center justify-between">
+                      <span>Simulated</span>
+                      <strong className="font-mono">{campaignResult.simulatedCount ?? 0}</strong>
+                    </div>
+                    <div className="bg-white/70 rounded-lg px-2 py-1 flex items-center justify-between">
+                      <span>Cooldown</span>
+                      <strong className="font-mono">{campaignResult.skippedCooldownCount ?? 0}</strong>
+                    </div>
+                    <div className="bg-white/70 rounded-lg px-2 py-1 flex items-center justify-between">
+                      <span>Failed</span>
+                      <strong className={`font-mono ${campaignResult.failedCount > 0 ? 'text-rose-700' : ''}`}>
+                        {campaignResult.failedCount ?? 0}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {(campaignResult.expiredVacanciesExcludedCount ?? 0) > 0 && (
+                    <p className="text-[10px] font-semibold opacity-80">
+                      ✓ Automatically excluded {campaignResult.expiredVacanciesExcludedCount} expired job{campaignResult.expiredVacanciesExcludedCount === 1 ? '' : 's'} from this run.
+                    </p>
+                  )}
+
+                  {Array.isArray(campaignResult.results) && campaignResult.results.length > 0 && (
+                    <div className="pt-1 border-t border-black/10">
+                      <button
+                        type="button"
+                        onClick={() => setShowResultDetails((v) => !v)}
+                        className="text-[11px] font-bold underline underline-offset-2 cursor-pointer"
+                      >
+                        {showResultDetails ? 'Hide recipient details' : `View ${campaignResult.results.length} recipient result${campaignResult.results.length === 1 ? '' : 's'}`}
+                      </button>
+                      {showResultDetails && (
+                        <div className="mt-2 max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                          {campaignResult.results.map((item: any, idx: number) => (
+                            <div key={`${item.email}-${idx}`} className="p-2 rounded-lg bg-white/85 border border-black/10 text-[10px] space-y-0.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold truncate">{item.email}</span>
+                                <span className={`px-1.5 py-0.5 rounded font-black uppercase shrink-0 ${
+                                  item.status === 'sent' ? 'bg-emerald-100 text-emerald-800' :
+                                  item.status === 'simulated' ? 'bg-indigo-100 text-indigo-800' :
+                                  item.status === 'skipped_cooldown' ? 'bg-slate-200 text-slate-700' :
+                                  'bg-rose-100 text-rose-800'
+                                }`}>
+                                  {item.status.replace('_', ' ')}
+                                </span>
+                              </div>
+                              {item.error && (
+                                <p className="text-rose-700 break-words">{item.error}</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={handleTriggerBatchCampaign}
+                onClick={handleRequestBatchCampaign}
                 disabled={isRunningCampaign}
                 className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isRunningCampaign ? (
                   <>
                     <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Processing Campaign Cycle...</span>
+                    <span>Running Campaign Dispatch...</span>
                   </>
                 ) : (
                   <>
-                    <RefreshCw className="h-3.5 w-3.5" />
+                    <Play className="h-3.5 w-3.5" />
                     <span>Run Periodical Campaign Batch Now</span>
                   </>
                 )}
@@ -612,12 +847,13 @@ export default function MarketingEmailCenter({
             <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200/80 space-y-2 text-xs">
               <div className="flex items-center gap-1.5 font-extrabold text-indigo-950">
                 <ShieldCheck className="h-4 w-4 text-indigo-600" />
-                <span>Resend Free Tier & Rate-Limiting Protection</span>
+                <span>Deliverability & Safety Guardrails</span>
               </div>
               <ul className="text-[11px] text-indigo-900 space-y-1 pl-4 list-disc leading-relaxed">
-                <li><strong>600ms Throttle:</strong> Automatically spaces emails so Resend's 2 req/sec threshold is never breached.</li>
-                <li><strong>7-Day Cooldown:</strong> Protects users from repeated emails within 7 days.</li>
-                <li><strong>Domain Fallback:</strong> Automatically routes through verified domain or onboarding sandbox.</li>
+                <li><strong>Expired Jobs Excluded:</strong> Past-deadline, closed, and deletion-requested jobs are never included in emails.</li>
+                <li><strong>600ms Throttle:</strong> Automatically spaces emails so Resend's 2 req/sec limit is never breached.</li>
+                <li><strong>7-Day Cooldown:</strong> Protects users from duplicate emails within 7 days.</li>
+                <li><strong>Domain Fallback:</strong> Automatically routes through verified domain or Resend sandbox.</li>
               </ul>
             </div>
 
@@ -768,6 +1004,153 @@ export default function MarketingEmailCenter({
           </div>
         )}
       </div>
+
+      {/* Styled Batch Campaign Confirmation Modal */}
+      {showBatchConfirmModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+          onClick={() => !isRunningCampaign && setShowBatchConfirmModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="batch-confirm-title"
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-slate-900 px-6 py-5 text-white flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                  isDryRun
+                    ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/30'
+                    : 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/30'
+                }`}>
+                  {isDryRun ? <ShieldCheck className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                  <span>{isDryRun ? 'Dry-Run Simulation' : 'Live Campaign Dispatch'}</span>
+                </span>
+                <h3 id="batch-confirm-title" className="text-lg font-black tracking-tight">
+                  Start Periodical Email Runner?
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={isRunningCampaign}
+                onClick={() => setShowBatchConfirmModal(false)}
+                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer disabled:opacity-50"
+                aria-label="Close modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Confirm the configuration below before starting the batch runner. Only active, non-expired published vacancies will be featured in outbound digests.
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Audience</p>
+                  <p className="font-black text-slate-900 mt-0.5 uppercase">{batchAudience}</p>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Batch Limit</p>
+                  <p className="font-black text-slate-900 mt-0.5 font-mono">{Math.min(100, Math.max(1, Number(batchLimit) || 35))} users</p>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Execution Mode</p>
+                  <p className={`font-black mt-0.5 ${isDryRun ? 'text-indigo-600' : 'text-emerald-700'}`}>
+                    {isDryRun ? 'Preview Only' : 'Live Send'}
+                  </p>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">7-Day Cooldown</p>
+                  <p className={`font-black mt-0.5 ${isForceSend ? 'text-amber-600' : 'text-slate-900'}`}>
+                    {isForceSend ? 'Overridden' : 'Enforced'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-900 flex items-center gap-2">
+                <Ban className="h-4 w-4 text-indigo-600 shrink-0" />
+                <span>
+                  <strong>{stats.publishedVacanciesCount}</strong> active open job{stats.publishedVacanciesCount === 1 ? '' : 's'} eligible
+                  {stats.expiredVacanciesExcludedCount > 0 && ` • ${stats.expiredVacanciesExcludedCount} expired excluded`}.
+                </span>
+              </div>
+
+              {!isDryRun && isForceSend && (
+                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] text-amber-900 flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>Cooldown override is active — recipients emailed within the last 7 days may receive another message.</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isRunningCampaign}
+                  onClick={() => setShowBatchConfirmModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isRunningCampaign}
+                  onClick={executeBatchCampaign}
+                  className={`px-5 py-2.5 rounded-xl text-white text-xs font-black shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
+                    isDryRun ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-slate-900 hover:bg-slate-800'
+                  }`}
+                >
+                  {isRunningCampaign ? (
+                    <>
+                      <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Starting Runner...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{isDryRun ? 'Run Dry-Run Simulation' : 'Start Campaign Runner'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Styled Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm w-[calc(100vw-2.5rem)]">
+          <div className={`rounded-2xl shadow-2xl border p-4 flex items-start gap-3 ${
+            toast.type === 'success'
+              ? 'bg-emerald-950 border-emerald-700 text-emerald-50'
+              : toast.type === 'warning'
+              ? 'bg-amber-950 border-amber-700 text-amber-50'
+              : 'bg-rose-950 border-rose-700 text-rose-50'
+          }`}>
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
+            ) : (
+              <AlertTriangle className={`h-5 w-5 shrink-0 mt-0.5 ${toast.type === 'warning' ? 'text-amber-400' : 'text-rose-400'}`} />
+            )}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-xs font-black">{toast.title}</p>
+              <p className="text-[11px] opacity-90 break-words leading-snug">{toast.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="p-1 rounded-lg hover:bg-white/10 shrink-0 cursor-pointer"
+              aria-label="Close notification"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   );

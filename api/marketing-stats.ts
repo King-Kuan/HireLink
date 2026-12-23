@@ -1,4 +1,4 @@
-import { fetchActivePublishedVacancies } from '../src/services/marketingEmailService.js';
+import { fetchActiveVacancyDigest } from '../src/services/marketingEmailService.js';
 import { resolveAppUrl } from '../src/utils/urlHelper.js';
 
 export default async function handler(req: any, res: any) {
@@ -16,7 +16,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     const appUrl = resolveAppUrl(req);
-    const vacancies = await fetchActivePublishedVacancies(10, appUrl);
+    const digest = await fetchActiveVacancyDigest(10, appUrl);
 
     return res.status(200).json({
       status: 'ok',
@@ -24,8 +24,9 @@ export default async function handler(req: any, res: any) {
       fromEmail: process.env.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>',
       cronSecretConfigured: !!(process.env.CRON_SECRET || process.env.MARKETING_DISPATCH_SECRET),
       appUrl,
-      publishedVacanciesCount: vacancies.length,
-      sampleVacancies: vacancies.slice(0, 3),
+      publishedVacanciesCount: digest.totalActiveCount,
+      expiredVacanciesExcludedCount: digest.expiredExcludedCount,
+      sampleVacancies: digest.featuredVacancies.slice(0, 3),
       timestamp: new Date().toISOString()
     });
   } catch (err: any) {

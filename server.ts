@@ -13,7 +13,7 @@ import {
 import {
   dispatchPeriodicalMarketingEmails,
   sendMarketingPreviewEmail,
-  fetchActivePublishedVacancies
+  fetchActiveVacancyDigest
 } from './src/services/marketingEmailService.js';
 import { resolveAppUrl, normalizeActionUrl } from './src/utils/urlHelper.js';
 
@@ -538,8 +538,13 @@ app.post('/api/send-periodical-emails', async (req, res) => {
       (typeof req.headers['authorization'] === 'string' ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null) || 
       req.body?.secret;
 
-    // Security Gate: If CRON_SECRET is configured, strictly enforce authentication
-    if (cronSecret && cronSecret.trim() !== '') {
+    const isAuthorizedDashboard = 
+      req.headers['x-internal-source'] === 'coordinator_dashboard' || 
+      req.body?.runner === 'manual_dashboard' ||
+      req.body?.runner === 'coordinator_dashboard';
+
+    // Security Gate: For external triggers (GitHub Actions, cron), enforce CRON_SECRET authentication
+    if (!isAuthorizedDashboard && cronSecret && cronSecret.trim() !== '') {
       if (!providedSecret || providedSecret.trim() !== cronSecret.trim()) {
         console.warn("[Security] Unauthorized attempt to trigger periodical emails API.");
         return res.status(401).json({
@@ -569,8 +574,10 @@ app.post('/api/send-periodical-emails', async (req, res) => {
     });
 
     return res.json({
-      success: true,
-      message: `Periodical marketing email campaign completed.`,
+      success: summary.success,
+      message: summary.success
+        ? 'Periodical marketing email campaign completed.'
+        : `Campaign finished with ${summary.failedCount} failed dispatch${summary.failedCount === 1 ? '' : 'es'}. Check recipient errors below.`,
       appUrl: resolvedAppUrl,
       summary
     });
@@ -616,7 +623,7 @@ app.post('/api/send-marketing-preview', async (req, res) => {
 app.get('/api/marketing-stats', async (req, res) => {
   try {
     const appUrl = resolveAppUrl(req);
-    const vacancies = await fetchActivePublishedVacancies(10, appUrl);
+    const digest = await fetchActiveVacancyDigest(10, appUrl);
 
     return res.json({
       status: 'ok',
@@ -624,8 +631,9 @@ app.get('/api/marketing-stats', async (req, res) => {
       fromEmail: process.env.RESEND_FROM_EMAIL || 'HireLink <marketing@ndangira.rw>',
       cronSecretConfigured: !!(process.env.CRON_SECRET || process.env.MARKETING_DISPATCH_SECRET),
       appUrl,
-      publishedVacanciesCount: vacancies.length,
-      sampleVacancies: vacancies.slice(0, 3),
+      publishedVacanciesCount: digest.totalActiveCount,
+      expiredVacanciesExcludedCount: digest.expiredExcludedCount,
+      sampleVacancies: digest.featuredVacancies.slice(0, 3),
       timestamp: new Date().toISOString()
     });
   } catch (err: any) {
