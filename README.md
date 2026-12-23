@@ -1,6 +1,6 @@
 # HireLink
 
-**HireLink** (`ndangira.rw`) is a multi-tenant recruitment, AI-proctored assessment, and credential verification platform designed for institutions, educators, employers, and job candidates in Rwanda.
+**HireLink** is a multi-tenant recruitment, AI-proctored assessment, and credential verification platform designed for institutions, educators, employers, and job candidates in Rwanda.
 
 Built with React, TypeScript, Vite, Tailwind CSS, Express, Firebase Firestore, and Resend, HireLink connects national registrars, central coordinators, institutional directors, recruiters, examiners, and applicants inside a single cloud workspace.
 
